@@ -694,9 +694,26 @@ def mongo_get_all_locations() -> List[Dict[str, Any]]:
 def mongo_save_location(location_dict: dict) -> Dict[str, Any]:
     db = get_mongo_db()
     if db is None: return location_dict
-    pincode = str(location_dict.get("pincode"))
+    pincode = str(location_dict.get("pincode") or "").strip()
+    city = str(location_dict.get("city") or location_dict.get("area") or "").strip()
+    loc_id = str(location_dict.get("id") or "").strip()
+
+    # Match strictly by village + pincode (or unique id) so multiple villages can share a pincode
+    if city and pincode:
+        query = {
+            "pincode": pincode,
+            "$or": [
+                {"city": {"$regex": f"^{re.escape(city)}$", "$options": "i"}},
+                {"area": {"$regex": f"^{re.escape(city)}$", "$options": "i"}}
+            ]
+        }
+    elif loc_id:
+        query = {"id": loc_id}
+    else:
+        query = {"pincode": pincode}
+
     db.locations.update_one(
-        {"pincode": pincode},
+        query,
         {"$set": location_dict},
         upsert=True
     )
@@ -706,14 +723,18 @@ def mongo_delete_location(identifier: str) -> bool:
     db = get_mongo_db()
     if db is None: return False
     clean_id = str(identifier).strip()
-    res = db.locations.delete_many({
-        "$or": [
-            {"id": clean_id},
-            {"pincode": clean_id},
-            {"city": clean_id},
-            {"area": clean_id}
-        ]
-    })
+    or_clauses = [
+        {"id": clean_id},
+        {"city": {"$regex": f"^{re.escape(clean_id)}$", "$options": "i"}},
+        {"area": {"$regex": f"^{re.escape(clean_id)}$", "$options": "i"}}
+    ]
+    if len(clean_id) == 24:
+        try:
+            from bson import ObjectId
+            or_clauses.append({"_id": ObjectId(clean_id)})
+        except Exception:
+            pass
+    res = db.locations.delete_one({"$or": or_clauses})
     return res.deleted_count > 0
 
 def mongo_get_all_categories() -> List[Dict[str, Any]]:

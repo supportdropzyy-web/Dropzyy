@@ -711,13 +711,42 @@ def seed_initial_data(db: Session):
         db.add_all([c1, c2, c3])
         db.commit()
 
-    # Seed Serviceable Locations
+    # Seed Serviceable Locations (Savda & Nearby 28 Villages)
     if db.query(models.Location).count() == 0:
-        l1 = models.Location(city="Mumbai", pincode="400001", delivery_time="Standard Delivery")
-        l2 = models.Location(city="Nashik", pincode="422001", delivery_time="Standard Delivery")
-        l3 = models.Location(city="Pune", pincode="411001", delivery_time="Standard Delivery")
-        l4 = models.Location(city="Thane", pincode="400601", delivery_time="Standard Delivery")
-        db.add_all([l1, l2, l3, l4])
+        default_villages = [
+            ("Savda", "425502", 0.0, 29.0),
+            ("Waghode Kh.", "425502", 2.0, 29.0),
+            ("Faizpur", "425503", 4.0, 29.0),
+            ("Maskawad Bk.", "425502", 4.0, 29.0),
+            ("Maskawad Kh.", "425502", 5.0, 29.0),
+            ("Maskawad Sim", "425502", 5.0, 29.0),
+            ("Waghode Bk.", "425502", 5.0, 29.0),
+            ("Kochur Bk.", "425502", 5.0, 29.0),
+            ("Kochur Kh.", "425502", 6.0, 35.0),
+            ("Thorgavhan", "425501", 6.0, 35.0),
+            ("Sunode", "425502", 7.0, 41.0),
+            ("Hambardi", "425503", 7.0, 41.0),
+            ("Virode / Viroda", "425524", 8.0, 47.0),
+            ("Amode / Amoda", "425524", 9.0, 53.0),
+            ("Pimprud", "425524", 9.0, 53.0),
+            ("Bamnod", "425503", 9.0, 53.0),
+            ("Wadhode Pr. Savda", "425524", 9.0, 53.0),
+            ("Vanoli", "425503", 10.0, 59.0),
+            ("Karanji", "425503", 10.0, 59.0),
+            ("Andalwadi", "425502", 11.0, 65.0),
+            ("Mhaiswadi", "425503", 11.0, 65.0),
+            ("Tandalwadi", "425502", 12.0, 71.0),
+            ("Dasanur", "425506", 13.0, 77.0),
+            ("Padalse", "425519", 13.0, 77.0),
+            ("Singanur", "425506", 14.0, 83.0),
+            ("Chinawal", "425505", 14.0, 83.0),
+            ("Bhalod", "425304", 15.0, 89.0),
+            ("Marul", "425524", 15.0, 89.0),
+        ]
+        db.add_all([
+            models.Location(city=v_name, area=v_name, pincode=v_pin, distance_km=v_km, delivery_charge=v_fee, delivery_time="Standard Delivery")
+            for (v_name, v_pin, v_km, v_fee) in default_villages
+        ])
         db.commit()
 
     # Seed Platform Categories
@@ -4888,19 +4917,29 @@ def get_locations(db: Session = Depends(get_db)):
 @app.post("/api/locations", response_model=schemas.LocationResponse)
 def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
     pin_clean = str(loc_data.pincode).strip()
+    city_clean = str(loc_data.city or "").strip()
+    city_lower = city_clean.lower()
     
+    all_l = []
     if mongo_db.is_mongo_active():
         all_l = mongo_db.mongo_get_all_locations()
-        if any(str(l.get("pincode", "")).strip() == pin_clean for l in all_l):
-            raise HTTPException(status_code=400, detail=f"Pincode '{pin_clean}' already exists!")
+        if any(
+            str(l.get("pincode", "")).strip() == pin_clean
+            and str(l.get("city") or l.get("area") or "").strip().lower() == city_lower
+            for l in all_l
+        ):
+            raise HTTPException(status_code=400, detail=f"Location '{city_clean}' ({pin_clean}) already exists!")
 
-    existing = db.query(models.Location).filter(models.Location.pincode == pin_clean).first()
+    existing = db.query(models.Location).filter(
+        models.Location.pincode == pin_clean,
+        models.Location.city.ilike(city_clean)
+    ).first()
     if existing:
-        raise HTTPException(status_code=400, detail=f"Pincode '{pin_clean}' already exists!")
+        raise HTTPException(status_code=400, detail=f"Location '{city_clean}' ({pin_clean}) already exists!")
 
     new_loc = models.Location(
-        city=loc_data.city,
-        area=loc_data.city,
+        city=city_clean,
+        area=city_clean,
         pincode=pin_clean,
         delivery_time=loc_data.delivery_time or "Standard Delivery",
         delivery_charge=loc_data.delivery_charge,
@@ -4910,10 +4949,15 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
     db.commit()
     db.refresh(new_loc)
 
+    final_id = str(new_loc.id)
     if mongo_db.is_mongo_active():
         try:
+            existing_ids = {str(l.get("id") or "") for l in all_l}
+            if final_id in existing_ids:
+                numeric_ids = [int(str(x)) for x in existing_ids if str(x).isdigit()]
+                final_id = str((max(numeric_ids) if numeric_ids else 100) + 1)
             mongo_db.mongo_save_location({
-                "id": str(new_loc.id),
+                "id": final_id,
                 "city": new_loc.city,
                 "area": new_loc.city,
                 "pincode": new_loc.pincode,
@@ -4921,13 +4965,13 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
                 "delivery_charge": new_loc.delivery_charge,
                 "distance_km": new_loc.distance_km
             })
-            print(f"[MONGODB SYNC SUCCESS] Location '{new_loc.pincode}' ({new_loc.city}) saved to MongoDB Atlas!")
+            print(f"[MONGODB SYNC SUCCESS] Location '{new_loc.city}' ({new_loc.pincode}) saved to MongoDB Atlas!")
         except Exception as err:
             print(f"[MONGODB SYNC ERROR] Could not save location: {err}")
             raise HTTPException(status_code=500, detail=f"Failed to save location: {str(err)}")
 
     return schemas.LocationResponse(
-        id=new_loc.id,
+        id=int(final_id) if str(final_id).isdigit() else final_id,
         city=new_loc.city or "Savda",
         pincode=new_loc.pincode,
         delivery_time=new_loc.delivery_time or "Standard Delivery",
@@ -4942,13 +4986,16 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
     
     if clean_id.isdigit():
         target_loc = db.query(models.Location).filter(models.Location.id == int(clean_id)).first()
-    if not target_loc and data.pincode:
-        target_loc = db.query(models.Location).filter(models.Location.pincode == str(data.pincode).strip()).first()
+    if not target_loc and data.city and data.pincode:
+        target_loc = db.query(models.Location).filter(
+            models.Location.pincode == str(data.pincode).strip(),
+            models.Location.city.ilike(str(data.city).strip())
+        ).first()
 
     if target_loc:
         if data.city is not None:
-            target_loc.city = data.city
-            target_loc.area = data.city
+            target_loc.city = data.city.strip()
+            target_loc.area = data.city.strip()
         if data.pincode is not None: target_loc.pincode = str(data.pincode).strip()
         if data.delivery_time is not None: target_loc.delivery_time = data.delivery_time
         if data.delivery_charge is not None: target_loc.delivery_charge = data.delivery_charge
@@ -4962,15 +5009,25 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
             db_m = mongo_db.get_mongo_db()
             update_fields = {}
             if data.city is not None:
-                update_fields["city"] = data.city
-                update_fields["area"] = data.city
+                update_fields["city"] = data.city.strip()
+                update_fields["area"] = data.city.strip()
             if data.pincode is not None: update_fields["pincode"] = str(data.pincode).strip()
             if data.delivery_time is not None: update_fields["delivery_time"] = data.delivery_time
             if data.delivery_charge is not None: update_fields["delivery_charge"] = data.delivery_charge
             if data.distance_km is not None: update_fields["distance_km"] = data.distance_km
 
+            or_clauses = [{"id": clean_id}, {"city": clean_id}, {"area": clean_id}]
+            if len(clean_id) == 24:
+                try:
+                    from bson import ObjectId
+                    or_clauses.append({"_id": ObjectId(clean_id)})
+                except Exception:
+                    pass
+            if data.city and data.pincode:
+                or_clauses.append({"city": str(data.city).strip(), "pincode": str(data.pincode).strip()})
+
             db_m.locations.update_one(
-                {"$or": [{"id": clean_id}, {"pincode": clean_id}, {"city": clean_id}]},
+                {"$or": or_clauses},
                 {"$set": update_fields}
             )
         except Exception as e:

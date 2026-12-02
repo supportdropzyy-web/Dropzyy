@@ -3456,6 +3456,29 @@ body.modal-open #mobileFloatingCartBar,
     white-space: nowrap;
 }
 
+.loc-zone-chip {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 4px 9px;
+    border-radius: 14px;
+    border: 1.5px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #334155;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.loc-zone-chip:hover {
+    border-color: #10B981;
+    color: #047857;
+}
+
+.loc-zone-chip.active {
+    background: #10B981;
+    color: #FFFFFF;
+    border-color: #10B981;
+}
+
 /* --- Voice Search Mic & VEG Toggle Switch --- */
 .mic-trigger-btn {
     width: 38px;
