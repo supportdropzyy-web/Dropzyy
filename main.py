@@ -1489,13 +1489,7 @@ def send_telegram_audio_alert(token: str, chat_id: str, title: str = "New Order 
         return False
 
 
-def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, total_amount: float, db: Session = None) -> bool:
-    """
-    Multi-Store Telegram Dispatcher with Customer Privacy Protection:
-    1. Admin: Full master order containing all stores, grand total, and full customer details.
-    2. Each Supplier: ONLY their store's items, store subtotal, and customer details PROTECTED for privacy.
-    """
-    import re
+def _load_telegram_config():
     from dotenv import load_dotenv
     dotenv_path = os.path.join(os.path.dirname(__file__), ".env")
     if os.path.exists(dotenv_path):
@@ -1503,8 +1497,105 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
     else:
         load_dotenv(override=True)
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-    admin_chat_id = os.getenv("TELEGRAM_ADMIN_CHAT_ID", os.getenv("TELEGRAM_CHAT_ID", "")).strip()
+    admin_raw = os.getenv("TELEGRAM_ADMIN_CHAT_ID", os.getenv("TELEGRAM_CHAT_ID", "")).strip()
+    return token, _parse_telegram_chat_ids(admin_raw)
 
+
+def _parse_telegram_chat_ids(raw_value: str) -> List[str]:
+    if not raw_value:
+        return []
+    raw_ids = str(raw_value).replace(";", ",").replace("\n", ",")
+    seen = []
+    for cid in raw_ids.split(","):
+        clean = cid.strip()
+        if clean and clean.lstrip("-").isdigit() and clean not in seen:
+            seen.append(clean)
+    return seen
+
+
+def _group_items_by_supplier(items: list) -> dict:
+    supplier_groups = {}
+    for itm in (items or []):
+        store_key = (
+            itm.get("supplier_company_name") or
+            itm.get("supplier_name") or
+            itm.get("restaurant_name") or
+            itm.get("supplier_username") or
+            itm.get("supplier") or
+            "Dropzyy Store"
+        ).strip()
+        if store_key not in supplier_groups:
+            supplier_groups[store_key] = []
+        supplier_groups[store_key].append(itm)
+    return supplier_groups
+
+
+def _resolve_supplier_telegram_chat_ids(store_name: str, store_items: list = None, db: Session = None) -> List[str]:
+    import re
+    sup_chat_id = None
+    sup_user_ids = [
+        str(i.get("supplier_user_id")).strip()
+        for i in (store_items or [])
+        if i.get("supplier_user_id") is not None and str(i.get("supplier_user_id")).strip()
+    ]
+
+    if db:
+        sup_user = None
+        for uid in sup_user_ids:
+            if uid.isdigit():
+                sup_user = db.query(models.User).filter(models.User.id == int(uid)).first()
+                if sup_user and sup_user.telegram_chat_id:
+                    break
+        if not sup_user or not sup_user.telegram_chat_id:
+            sup_user = db.query(models.User).filter(
+                models.User.role == "supplier",
+                (models.User.supplier_company_name.ilike(f"%{store_name}%")) |
+                (models.User.username.ilike(f"%{store_name}%")) |
+                (models.User.full_name.ilike(f"%{store_name}%"))
+            ).first()
+        if sup_user and sup_user.telegram_chat_id:
+            sup_chat_id = sup_user.telegram_chat_id.strip()
+
+    # Check MongoDB Atlas if not found in SQLite
+    if not sup_chat_id and mongo_db.is_mongo_active():
+        try:
+            db_m = mongo_db.get_mongo_db()
+            if db_m is not None:
+                or_clauses = [
+                    {"supplier_company_name": {"$regex": re.escape(store_name), "$options": "i"}},
+                    {"restaurant_name": {"$regex": re.escape(store_name), "$options": "i"}},
+                    {"username": {"$regex": re.escape(store_name), "$options": "i"}},
+                    {"full_name": {"$regex": re.escape(store_name), "$options": "i"}}
+                ]
+                for uid in sup_user_ids:
+                    if uid.isdigit():
+                        or_clauses.append({"id": int(uid)})
+                    or_clauses.append({"id": uid})
+                m_sup = db_m.users.find_one({"role": "supplier", "$or": or_clauses})
+                if m_sup and m_sup.get("telegram_chat_id"):
+                    sup_chat_id = str(m_sup.get("telegram_chat_id")).strip()
+        except Exception as m_err:
+            print(f"[MONGO FIND SUPPLIER TELEGRAM ERR]: {m_err}")
+
+    # Fallback to .env mapping (e.g. TELEGRAM_CHAT_ID_URBAN_TADKA)
+    if not sup_chat_id:
+        env_var_name = "TELEGRAM_CHAT_ID_" + re.sub(r"[^A-Za-z0-9]", "_", store_name).upper()
+        sup_chat_id = os.getenv(env_var_name, "").strip()
+
+    # Fallback for Urban Tadka if not set
+    if not sup_chat_id and ("urban" in store_name.lower() or "tadka" in store_name.lower()):
+        sup_chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+
+    return _parse_telegram_chat_ids(sup_chat_id or "")
+
+
+def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, total_amount: float, db: Session = None) -> bool:
+    """
+    Multi-Store Telegram Dispatcher with Customer Privacy Protection:
+    1. Admin: Full master order containing all stores, grand total, and full customer details.
+    2. Each Supplier: ONLY their store's items, store subtotal, and customer details PROTECTED for privacy.
+    """
+    token, admin_chat_ids = _load_telegram_config()
     if not token:
         return False
 
@@ -1517,7 +1608,7 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
     # ========================================================
     # 1. DISPATCH TO MASTER ADMIN (Full Order + Customer Info)
     # ========================================================
-    if admin_chat_id:
+    if admin_chat_ids:
         admin_item_lines = []
         for item in (items or []):
             t = item.get("title") or item.get("name") or "Item"
@@ -1544,81 +1635,33 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
             f"⚡ <b>Status:</b> Ready for Rider Assignment!"
         )
 
-        admin_payload = {
-            "chat_id": admin_chat_id,
-            "text": admin_message,
-            "parse_mode": "HTML",
-            "reply_markup": {
-                "inline_keyboard": [
-                    [
-                        {"text": "🟢 Open Master Order in Dropzyy", "url": f"https://dropzyy.onrender.com/?open_order={order_id}"}
+        for admin_cid in admin_chat_ids:
+            admin_payload = {
+                "chat_id": admin_cid,
+                "text": admin_message,
+                "parse_mode": "HTML",
+                "reply_markup": {
+                    "inline_keyboard": [
+                        [
+                            {"text": "🟢 Open Master Order in Dropzyy", "url": f"https://dropzyy.onrender.com/?open_order={order_id}"}
+                        ]
                     ]
-                ]
+                }
             }
-        }
-        try:
-            requests.post(f"https://api.telegram.org/bot{token}/sendMessage", json=admin_payload, timeout=8)
-            print(f"[TELEGRAM ADMIN SUCCESS] Sent master order #{order_id} to Admin ({admin_chat_id})")
-        except Exception as e:
-            print(f"[TELEGRAM ADMIN EXCEPTION] {e}")
+            try:
+                requests.post(f"https://api.telegram.org/bot{token}/sendMessage", json=admin_payload, timeout=8)
+                print(f"[TELEGRAM ADMIN SUCCESS] Sent master order #{order_id} to Admin ({admin_cid})")
+            except Exception as e:
+                print(f"[TELEGRAM ADMIN EXCEPTION] {e}")
 
     # ========================================================
     # 2. GROUP ITEMS BY STORE & DISPATCH WITH PRIVACY
     # ========================================================
-    supplier_groups = {}
-    for itm in (items or []):
-        store_key = (
-            itm.get("supplier_company_name") or
-            itm.get("supplier_name") or
-            itm.get("restaurant_name") or
-            itm.get("supplier_username") or
-            itm.get("supplier") or
-            "Dropzyy Store"
-        ).strip()
-        if store_key not in supplier_groups:
-            supplier_groups[store_key] = []
-        supplier_groups[store_key].append(itm)
+    supplier_groups = _group_items_by_supplier(items)
 
     for store_name, store_items in supplier_groups.items():
-        sup_chat_id = None
-        if db:
-            sup_user = db.query(models.User).filter(
-                models.User.role == "supplier",
-                (models.User.supplier_company_name.ilike(f"%{store_name}%")) |
-                (models.User.username.ilike(f"%{store_name}%")) |
-                (models.User.full_name.ilike(f"%{store_name}%"))
-            ).first()
-            if sup_user and sup_user.telegram_chat_id:
-                sup_chat_id = sup_user.telegram_chat_id.strip()
-
-        # Check MongoDB Atlas if not found in SQLite
-        if not sup_chat_id and mongo_db.is_mongo_active():
-            try:
-                db_m = mongo_db.get_mongo_db()
-                if db_m is not None:
-                    m_sup = db_m.users.find_one({
-                        "role": "supplier",
-                        "$or": [
-                            {"supplier_company_name": {"$regex": re.escape(store_name), "$options": "i"}},
-                            {"username": {"$regex": re.escape(store_name), "$options": "i"}},
-                            {"full_name": {"$regex": re.escape(store_name), "$options": "i"}}
-                        ]
-                    })
-                    if m_sup and m_sup.get("telegram_chat_id"):
-                        sup_chat_id = str(m_sup.get("telegram_chat_id")).strip()
-            except Exception as m_err:
-                print(f"[MONGO FIND SUPPLIER TELEGRAM ERR]: {m_err}")
-
-        # Fallback to .env mapping (e.g. TELEGRAM_CHAT_ID_URBAN_TADKA)
-        if not sup_chat_id:
-            env_var_name = "TELEGRAM_CHAT_ID_" + re.sub(r"[^A-Za-z0-9]", "_", store_name).upper()
-            sup_chat_id = os.getenv(env_var_name, "").strip()
-
-        # Fallback for Urban Tadka if not set
-        if not sup_chat_id and ("urban" in store_name.lower() or "tadka" in store_name.lower()):
-            sup_chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-
-        if not sup_chat_id:
+        target_chat_ids = _resolve_supplier_telegram_chat_ids(store_name, store_items, db)
+        if not target_chat_ids:
             continue
 
         store_subtotal = sum(float(i.get("price", 0)) * int(i.get("quantity") or i.get("qty") or 1) for i in store_items)
@@ -1650,13 +1693,6 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
             f"⚡ <b>Kitchen Status:</b> Ready for Preparation!"
         )
 
-        # Parse all worker chat IDs (comma/semicolon/newline separated)
-        raw_ids = str(sup_chat_id).replace(";", ",").replace("\n", ",")
-        target_chat_ids = [cid.strip() for cid in raw_ids.split(",") if cid.strip() and cid.strip().lstrip("-").isdigit()]
-
-        if not target_chat_ids:
-            continue
-
         for cid in target_chat_ids:
             sup_payload = {
                 "chat_id": cid,
@@ -1675,6 +1711,133 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
                 print(f"[TELEGRAM SUPPLIER SUCCESS] Sent store order #{order_id} to {store_name} worker ({cid}) with privacy protection!")
             except Exception as e:
                 print(f"[TELEGRAM SUPPLIER EXCEPTION {cid}] {e}")
+
+    return True
+
+
+def send_order_cancel_telegram_alert(
+    order_id: str,
+    customer_info: dict,
+    items: list,
+    total_amount: float,
+    cancelled_by: str = "Customer",
+    cancel_reason: str = "",
+    cancelled_at: str = "",
+    db: Session = None
+) -> bool:
+    """
+    Dispatch instant Telegram cancellation alerts to BOTH Admin and every affected Restaurant/Supplier
+    when an order is cancelled by Customer, Admin, or Supplier.
+    """
+    import html as html_lib
+    token, admin_chat_ids = _load_telegram_config()
+    if not token:
+        return False
+
+    customer_info = customer_info or {}
+    c_name = html_lib.escape(str(customer_info.get("name") or customer_info.get("fullName") or "Customer"))
+    c_phone = html_lib.escape(str(customer_info.get("phone") or "N/A"))
+    c_addr = html_lib.escape(str(customer_info.get("address") or "N/A"))
+    c_pay = html_lib.escape(str(customer_info.get("payment") or "COD").upper())
+    c_city = html_lib.escape(str(customer_info.get("city") or customer_info.get("area") or "Savda"))
+    safe_by = html_lib.escape(str(cancelled_by or "Customer"))
+    safe_reason = html_lib.escape(str(cancel_reason or f"Cancelled by {cancelled_by}"))
+    safe_at = html_lib.escape(str(cancelled_at or datetime.datetime.now().strftime("%d %b %Y, %I:%M %p")))
+
+    # 1. Notify Admin Chat ID(s) with full Order ID, who cancelled, customer info & items
+    if admin_chat_ids:
+        admin_item_lines = []
+        for item in (items or []):
+            t = html_lib.escape(str(item.get("title") or item.get("name") or "Item"))
+            q = item.get("quantity") or item.get("qty") or 1
+            p = item.get("price") or 0
+            s = html_lib.escape(str(item.get("supplier_name") or item.get("supplier_company_name") or item.get("supplier") or ""))
+            sup_suffix = f" [<i>{s}</i>]" if s else ""
+            admin_item_lines.append(f"• <b>{t}</b> (x{q}){sup_suffix} — ₹{p}")
+
+        admin_items_str = "\n".join(admin_item_lines[:10]) if admin_item_lines else "• Order items"
+        if len(admin_item_lines) > 10:
+            admin_items_str += f"\n• ...and {len(admin_item_lines) - 10} more item(s)"
+
+        admin_cancel_msg = (
+            f"❌ <b>DROPZYY ORDER CANCELLED (ADMIN ALERT)</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"🆔 <b>Cancelled Order ID:</b> <code>#{html_lib.escape(str(order_id))}</code>\n"
+            f"🚫 <b>Cancelled By:</b> <b>{safe_by}</b>\n"
+            f"📝 <b>Reason:</b> {safe_reason}\n"
+            f"🕒 <b>Time:</b> {safe_at}\n"
+            f"💰 <b>Order Total:</b> <b>₹{float(total_amount or 0):.2f}</b> ({c_pay})\n\n"
+            f"📦 <b>Cancelled Items ({len(items or [])}):</b>\n{admin_items_str}\n\n"
+            f"👤 <b>Customer:</b> {c_name}\n"
+            f"📞 <b>Phone:</b> <code>{c_phone}</code>\n"
+            f"📍 <b>Address:</b> {c_addr}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"⚠️ <b>Status:</b> CANCELLED — Stop Dispatch / Preparation!"
+        )
+
+        for admin_cid in admin_chat_ids:
+            try:
+                requests.post(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    json={
+                        "chat_id": admin_cid,
+                        "text": admin_cancel_msg,
+                        "parse_mode": "HTML"
+                    },
+                    timeout=8
+                )
+                print(f"[TELEGRAM CANCEL ADMIN SUCCESS] Sent cancel alert for #{order_id} (by {cancelled_by}) to Admin ({admin_cid})")
+            except Exception as e:
+                print(f"[TELEGRAM CANCEL ADMIN EXCEPTION] {e}")
+
+    # 2. Notify Each Restaurant / Supplier whose items were in this cancelled order
+    supplier_groups = _group_items_by_supplier(items)
+    for store_name, store_items in supplier_groups.items():
+        target_chat_ids = _resolve_supplier_telegram_chat_ids(store_name, store_items, db)
+        if not target_chat_ids:
+            continue
+
+        store_subtotal = sum(float(i.get("price", 0)) * int(i.get("quantity") or i.get("qty") or 1) for i in store_items)
+        sup_item_lines = []
+        for i in store_items:
+            t = html_lib.escape(str(i.get("title") or i.get("name") or "Food Item"))
+            q = i.get("quantity") or i.get("qty") or 1
+            p = i.get("price") or 0
+            sup_item_lines.append(f"• <b>{t}</b> (x{q}) — ₹{p}")
+
+        sup_items_str = "\n".join(sup_item_lines[:8])
+        if len(sup_item_lines) > 8:
+            sup_items_str += f"\n• ...and {len(sup_item_lines) - 8} more item(s)"
+
+        supplier_cancel_msg = (
+            f"❌ <b>ORDER CANCELLED - STOP PREPARATION!</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"🏪 <b>Store:</b> <b>{html_lib.escape(str(store_name))}</b>\n"
+            f"🆔 <b>Cancelled Order ID:</b> <code>#{html_lib.escape(str(order_id))}</code>\n"
+            f"🚫 <b>Cancelled By:</b> <b>{safe_by}</b>\n"
+            f"📝 <b>Reason:</b> {safe_reason}\n"
+            f"🕒 <b>Time:</b> {safe_at}\n"
+            f"💰 <b>Store Subtotal:</b> <b>₹{store_subtotal:.2f}</b>\n\n"
+            f"🍳 <b>Cancelled Items ({len(store_items)}):</b>\n{sup_items_str}\n\n"
+            f"🔒 <b>Customer:</b> [Protected • {c_city}]\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"⚠️ <b>Action Required:</b> Do NOT prepare or pack this order!"
+        )
+
+        for cid in target_chat_ids:
+            try:
+                requests.post(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    json={
+                        "chat_id": cid,
+                        "text": supplier_cancel_msg,
+                        "parse_mode": "HTML"
+                    },
+                    timeout=8
+                )
+                print(f"[TELEGRAM CANCEL SUPPLIER SUCCESS] Sent cancel alert for #{order_id} to {store_name} ({cid})")
+            except Exception as e:
+                print(f"[TELEGRAM CANCEL SUPPLIER EXCEPTION {cid}] {e}")
 
     return True
 
@@ -4169,6 +4332,39 @@ def delete_order(order_id: str, db: Session = Depends(get_db), _admin: dict = De
         db.commit()
     return {"message": f"Order {order_id} deleted successfully"}
 
+def _extract_order_alert_data(order, m_order):
+    delivery_info = {}
+    items_list = []
+    total_amount = 0.0
+
+    if m_order:
+        delivery_info = m_order.get("delivery") or {}
+        items_list = m_order.get("items") or []
+        try:
+            total_amount = float(m_order.get("total", 0) or 0)
+        except Exception:
+            total_amount = 0.0
+
+    if order:
+        if not delivery_info and getattr(order, "delivery_json", None):
+            try:
+                delivery_info = json.loads(order.delivery_json) or {}
+            except Exception:
+                pass
+        if not items_list and getattr(order, "items_json", None):
+            try:
+                items_list = json.loads(order.items_json) or []
+            except Exception:
+                pass
+        if not total_amount and getattr(order, "total", None):
+            try:
+                total_amount = float(order.total or 0)
+            except Exception:
+                pass
+
+    return delivery_info, items_list, total_amount
+
+
 @app.put("/api/orders/{order_id}/cancel")
 def cancel_order(
     order_id: str, 
@@ -4193,6 +4389,12 @@ def cancel_order(
 
     if not order and not m_order:
         raise HTTPException(status_code=404, detail="Order not found")
+
+    prev_status = (
+        (m_order.get("status") if m_order else None)
+        or (order.status if order else None)
+        or ""
+    ).strip().lower()
 
     # Enforce 3-minute (180s) cancellation window for customers
     is_admin = False
@@ -4264,6 +4466,23 @@ def cancel_order(
         order.cancelled_at = now_str
         db.commit()
         db.refresh(order)
+
+    # Send instant Telegram cancellation alert to Admin & affected Restaurant(s)
+    if prev_status != "cancelled":
+        try:
+            delivery_info, items_list, total_amount = _extract_order_alert_data(order, m_order)
+            send_order_cancel_telegram_alert(
+                order_id=str_order_id,
+                customer_info=delivery_info,
+                items=items_list,
+                total_amount=total_amount,
+                cancelled_by=cancelled_by,
+                cancel_reason=reason,
+                cancelled_at=now_str,
+                db=db
+            )
+        except Exception as tg_err:
+            print(f"[TELEGRAM CANCEL DISPATCH ERR]: {tg_err}")
 
     return {
         "message": "Order cancelled successfully", 
@@ -4367,6 +4586,19 @@ _sent_delivery_email_ids = set()
 @app.put("/api/orders/{order_id}/status")
 def update_order_status(order_id: str, payload: dict, db: Session = Depends(get_db), _caller: dict = Depends(require_supplier)):
     new_status = payload.get("status", "Placed")
+    order = db.query(models.Order).filter(models.Order.id == str(order_id)).first()
+    m_order = None
+    if mongo_db.is_mongo_active():
+        m_db = mongo_db.get_mongo_db()
+        if m_db is not None:
+            m_order = m_db.orders.find_one({"id": str(order_id)})
+
+    prev_status = (
+        (m_order.get("status") if m_order else None)
+        or (order.status if order else None)
+        or ""
+    ).strip().lower()
+
     if mongo_db.is_mongo_active():
         mongo_db.mongo_update_order_status(
             str(order_id), 
@@ -4376,7 +4608,6 @@ def update_order_status(order_id: str, payload: dict, db: Session = Depends(get_
             cancelled_at=payload.get("cancelled_at")
         )
 
-    order = db.query(models.Order).filter(models.Order.id == str(order_id)).first()
     if order:
         order.status = new_status
         if str(new_status).lower() == "cancelled":
@@ -4386,6 +4617,28 @@ def update_order_status(order_id: str, payload: dict, db: Session = Depends(get_
             order.cancelled_at = payload.get("cancelled_at") or datetime.datetime.now().strftime("%d %b %Y, %I:%M %p")
         db.commit()
         db.refresh(order)
+
+    # Dispatch Telegram cancellation alert if transitioned to Cancelled via status endpoint
+    if str(new_status).lower() == "cancelled" and prev_status != "cancelled":
+        try:
+            caller_role = str((_caller or {}).get("role", "")).lower()
+            default_by = "Admin" if caller_role in ["admin", "sub_admin"] else ("Supplier" if caller_role == "supplier" else "Customer")
+            c_by = payload.get("cancelled_by") or default_by
+            c_reason = payload.get("cancel_reason") or f"Cancelled by {c_by}"
+            c_at = payload.get("cancelled_at") or datetime.datetime.now().strftime("%d %b %Y, %I:%M %p")
+            delivery_info, items_list, total_amount = _extract_order_alert_data(order, m_order)
+            send_order_cancel_telegram_alert(
+                order_id=str(order_id),
+                customer_info=delivery_info,
+                items=items_list,
+                total_amount=total_amount,
+                cancelled_by=c_by,
+                cancel_reason=c_reason,
+                cancelled_at=c_at,
+                db=db
+            )
+        except Exception as tg_err:
+            print(f"[TELEGRAM STATUS CANCEL DISPATCH ERR]: {tg_err}")
 
     # When order status is set to Delivered, send EmailJS delivery bill via EmailJS REST API over HTTPS Port 443!
     if str(new_status).lower() == "delivered":

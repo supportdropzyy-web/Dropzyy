@@ -3590,8 +3590,8 @@ function updateCartUI() {
         cartItemsContainer.innerHTML = `
             <div class="empty-cart-view" style="text-align: center; padding: 40px 0;">
                 <i class="fa-solid fa-basket-shopping" style="font-size: 3.5rem; color: #CBD5E1; margin-bottom: 14px;"></i>
-                <h4 style="font-size: 1.1rem; margin-bottom: 6px;">Aapki Kirana Cart khali hai!</h4>
-                <p style="color: #64748B; font-size: 0.85rem;">Add Atta, Dal, Oil, Milk, Sabzi to get started.</p>
+                <h4 style="font-size: 1.1rem; margin-bottom: 6px;">Aapka Food Cart khali hai!</h4>
+                <p style="color: #64748B; font-size: 0.85rem;">Add delicious food items or groceries to get started.</p>
             </div>
         `;
     } else {
