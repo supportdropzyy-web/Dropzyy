@@ -296,6 +296,7 @@ class LocationCreate(BaseModel):
     delivery_time: Optional[str] = "Standard Delivery"
     delivery_charge: Optional[float] = None
     distance_km: Optional[float] = None
+    min_order_value: Optional[float] = None
 
 class LocationUpdate(BaseModel):
     city: Optional[str] = None
@@ -303,6 +304,7 @@ class LocationUpdate(BaseModel):
     delivery_time: Optional[str] = None
     delivery_charge: Optional[float] = None
     distance_km: Optional[float] = None
+    min_order_value: Optional[float] = None
 
 class LocationResponse(BaseModel):
     id: Union[int, str]
@@ -311,6 +313,7 @@ class LocationResponse(BaseModel):
     delivery_time: str
     delivery_charge: Optional[float] = None
     distance_km: Optional[float] = None
+    min_order_value: Optional[float] = None
 
     class Config:
         from_attributes = True

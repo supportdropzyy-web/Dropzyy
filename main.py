@@ -208,6 +208,16 @@ def auto_migrate_db():
                 conn.commit()
             except Exception:
                 pass
+        for col, col_type in [
+            ("delivery_charge", "FLOAT DEFAULT NULL"),
+            ("distance_km", "FLOAT DEFAULT NULL"),
+            ("min_order_value", "FLOAT DEFAULT NULL")
+        ]:
+            try:
+                conn.execute(text(f"ALTER TABLE locations ADD COLUMN {col} {col_type}"))
+                conn.commit()
+            except Exception:
+                pass
 
     # Seed Default Delivery Settings if none exist
     try:
@@ -5144,13 +5154,15 @@ def get_locations(db: Session = Depends(get_db)):
                 loc_id = l.get("id") or str(l.get("_id") or (idx + 1))
                 d_charge = float(l.get("delivery_charge")) if l.get("delivery_charge") is not None and str(l.get("delivery_charge")).strip() != "" else None
                 d_km = float(l.get("distance_km")) if l.get("distance_km") is not None and str(l.get("distance_km")).strip() != "" else None
+                d_min = float(l.get("min_order_value")) if l.get("min_order_value") is not None and str(l.get("min_order_value")).strip() != "" else None
                 res.append(schemas.LocationResponse(
                     id=int(loc_id) if str(loc_id).isdigit() else loc_id,
                     city=str(l.get("city") or l.get("area") or "Savda"),
                     pincode=str(l.get("pincode", "")),
                     delivery_time=str(l.get("delivery_time", "Standard Delivery")),
                     delivery_charge=d_charge,
-                    distance_km=d_km
+                    distance_km=d_km,
+                    min_order_value=d_min
                 ))
             return res
 
@@ -5163,7 +5175,8 @@ def get_locations(db: Session = Depends(get_db)):
             pincode=l.pincode,
             delivery_time=l.delivery_time or "Standard Delivery",
             delivery_charge=l.delivery_charge,
-            distance_km=l.distance_km
+            distance_km=l.distance_km,
+            min_order_value=getattr(l, "min_order_value", None)
         ))
     return res
 
@@ -5196,7 +5209,8 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         pincode=pin_clean,
         delivery_time=loc_data.delivery_time or "Standard Delivery",
         delivery_charge=loc_data.delivery_charge,
-        distance_km=loc_data.distance_km
+        distance_km=loc_data.distance_km,
+        min_order_value=loc_data.min_order_value
     )
     db.add(new_loc)
     db.commit()
@@ -5216,7 +5230,8 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
                 "pincode": new_loc.pincode,
                 "delivery_time": new_loc.delivery_time,
                 "delivery_charge": new_loc.delivery_charge,
-                "distance_km": new_loc.distance_km
+                "distance_km": new_loc.distance_km,
+                "min_order_value": new_loc.min_order_value
             })
             print(f"[MONGODB SYNC SUCCESS] Location '{new_loc.city}' ({new_loc.pincode}) saved to MongoDB Atlas!")
         except Exception as err:
@@ -5229,12 +5244,16 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         pincode=new_loc.pincode,
         delivery_time=new_loc.delivery_time or "Standard Delivery",
         delivery_charge=new_loc.delivery_charge,
-        distance_km=new_loc.distance_km
+        distance_km=new_loc.distance_km,
+        min_order_value=new_loc.min_order_value
     )
 
 @app.put("/api/locations/{location_id}", response_model=schemas.LocationResponse)
 def update_location(location_id: str, data: schemas.LocationUpdate, db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
     clean_id = str(location_id).strip()
+    fields_set = getattr(data, "model_fields_set", None)
+    if fields_set is None:
+        fields_set = getattr(data, "__fields_set__", set())
     target_loc = None
     
     if clean_id.isdigit():
@@ -5251,8 +5270,12 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
             target_loc.area = data.city.strip()
         if data.pincode is not None: target_loc.pincode = str(data.pincode).strip()
         if data.delivery_time is not None: target_loc.delivery_time = data.delivery_time
-        if data.delivery_charge is not None: target_loc.delivery_charge = data.delivery_charge
-        if data.distance_km is not None: target_loc.distance_km = data.distance_km
+        if "delivery_charge" in fields_set or data.delivery_charge is not None:
+            target_loc.delivery_charge = data.delivery_charge
+        if "distance_km" in fields_set or data.distance_km is not None:
+            target_loc.distance_km = data.distance_km
+        if "min_order_value" in fields_set or data.min_order_value is not None:
+            target_loc.min_order_value = data.min_order_value
         db.commit()
         db.refresh(target_loc)
 
@@ -5266,8 +5289,12 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
                 update_fields["area"] = data.city.strip()
             if data.pincode is not None: update_fields["pincode"] = str(data.pincode).strip()
             if data.delivery_time is not None: update_fields["delivery_time"] = data.delivery_time
-            if data.delivery_charge is not None: update_fields["delivery_charge"] = data.delivery_charge
-            if data.distance_km is not None: update_fields["distance_km"] = data.distance_km
+            if "delivery_charge" in fields_set or data.delivery_charge is not None:
+                update_fields["delivery_charge"] = data.delivery_charge
+            if "distance_km" in fields_set or data.distance_km is not None:
+                update_fields["distance_km"] = data.distance_km
+            if "min_order_value" in fields_set or data.min_order_value is not None:
+                update_fields["min_order_value"] = data.min_order_value
 
             or_clauses = [{"id": clean_id}, {"city": clean_id}, {"area": clean_id}]
             if len(clean_id) == 24:
@@ -5286,13 +5313,18 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
         except Exception as e:
             print(f"[MONGO LOCATION UPDATE ERR]: {e}")
 
+    res_charge = data.delivery_charge if "delivery_charge" in fields_set else (data.delivery_charge if data.delivery_charge is not None else (target_loc.delivery_charge if target_loc else None))
+    res_km = data.distance_km if "distance_km" in fields_set else (data.distance_km if data.distance_km is not None else (target_loc.distance_km if target_loc else None))
+    res_min = data.min_order_value if "min_order_value" in fields_set else (data.min_order_value if data.min_order_value is not None else (getattr(target_loc, "min_order_value", None) if target_loc else None))
+
     return schemas.LocationResponse(
         id=target_loc.id if target_loc else clean_id,
         city=data.city or (target_loc.city if target_loc else "Savda"),
         pincode=data.pincode or (target_loc.pincode if target_loc else ""),
         delivery_time=data.delivery_time or (target_loc.delivery_time if target_loc else "Standard Delivery"),
-        delivery_charge=data.delivery_charge if data.delivery_charge is not None else (target_loc.delivery_charge if target_loc else None),
-        distance_km=data.distance_km if data.distance_km is not None else (target_loc.distance_km if target_loc else None)
+        delivery_charge=res_charge,
+        distance_km=res_km,
+        min_order_value=res_min
     )
 
 @app.delete("/api/locations/{location_id}")

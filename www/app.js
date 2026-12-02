@@ -1392,7 +1392,8 @@ async function fetchLocationsFromAPI() {
                     pincode: String(l.pincode),
                     delivery_time: l.delivery_time || 'Standard Delivery',
                     delivery_charge: (l.delivery_charge !== undefined && l.delivery_charge !== null && l.delivery_charge !== '') ? parseFloat(l.delivery_charge) : null,
-                    distance_km: (l.distance_km !== undefined && l.distance_km !== null && l.distance_km !== '') ? parseFloat(l.distance_km) : null
+                    distance_km: (l.distance_km !== undefined && l.distance_km !== null && l.distance_km !== '') ? parseFloat(l.distance_km) : null,
+                    min_order_value: (l.min_order_value !== undefined && l.min_order_value !== null && l.min_order_value !== '') ? parseFloat(l.min_order_value) : null
                 }));
                 if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
                 if (typeof renderAdminLocationsList === 'function') renderAdminLocationsList();
@@ -3461,6 +3462,20 @@ window.calculateOrderDeliveryFee = function(subtotal, totalItems, destination) {
     return parseFloat(settings.standard_delivery_fee || 30);
 };
 
+// Resolve effective minimum order value (per-village override first, falling back to global min_order_value)
+window.getEffectiveMinOrderValue = function(destination) {
+    const loc = (destination && typeof destination === 'object')
+        ? destination
+        : (typeof window.getActiveOrderDestination === 'function' ? window.getActiveOrderDestination() : null);
+
+    if (loc && loc.min_order_value !== undefined && loc.min_order_value !== null && loc.min_order_value !== '' && !isNaN(Number(loc.min_order_value))) {
+        return parseFloat(loc.min_order_value);
+    }
+
+    const settings = (typeof state !== 'undefined' && state.deliverySettings) ? state.deliverySettings : null;
+    return parseFloat((settings && settings.min_order_value !== undefined && settings.min_order_value !== null) ? settings.min_order_value : 50);
+};
+
 function updateCartUI() {
     const totalItems = state.cart.reduce((sum, item) => sum + item.qty, 0);
     const subtotal = state.cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
@@ -3502,18 +3517,31 @@ function updateCartUI() {
     const activeDestName = activeDest ? (activeDest.area || activeDest.city || 'Savda') : 'Savda';
     const activeDestPin = activeDest ? (activeDest.pincode || '') : '';
     const activeDestKm = (activeDest && activeDest.distance_km !== undefined && activeDest.distance_km !== null && activeDest.distance_km !== '') ? activeDest.distance_km : null;
+    const activeMinOrder = window.getEffectiveMinOrderValue(activeDest);
 
     const shipping = window.calculateOrderDeliveryFee(subtotal, totalItems, activeDest);
     const grandTotal = Math.max(0, subtotal - discountAmount + (totalItems > 0 ? shipping : 0));
 
-    // Sync Cart Drawer Delivery Village Bar
+    // Sync Cart Drawer Delivery Village Bar & Min Order Notice
     const cVName = document.getElementById('cartSelectedVillageName');
     const cVPin = document.getElementById('cartSelectedVillagePin');
     const cVDist = document.getElementById('cartSelectedVillageDist');
+    const cVMinText = document.getElementById('cartSelectedVillageMinText');
+    const cMinNotice = document.getElementById('cartMinOrderNotice');
     const cShipLabel = document.getElementById('cartShippingLabel');
     if (cVName) cVName.textContent = activeDestName;
     if (cVPin) cVPin.textContent = activeDestPin;
     if (cVDist) cVDist.textContent = activeDestKm !== null ? `• ${activeDestKm} KM` : '';
+    if (cVMinText) cVMinText.textContent = `Min Order: ₹${activeMinOrder}`;
+    if (cMinNotice) {
+        if (totalItems > 0 && subtotal < activeMinOrder) {
+            const needAmt = Math.ceil(activeMinOrder - subtotal);
+            cMinNotice.innerHTML = `<i class="fa-solid fa-circle-info"></i> Min order for <strong>${activeDestName}</strong> is <strong>₹${activeMinOrder}</strong> — add ₹${needAmt} more to checkout`;
+            cMinNotice.classList.remove('hidden');
+        } else {
+            cMinNotice.classList.add('hidden');
+        }
+    }
     if (cShipLabel) cShipLabel.textContent = `Delivery Fee (${activeDestName})`;
 
     const settings = state.deliverySettings || { free_delivery_threshold: 300, standard_delivery_fee: 30, charge_type: 'threshold' };
@@ -4717,6 +4745,11 @@ function renderAdminLocationsList() {
             ? `<span style="background: #EFF6FF; color: #1E40AF; font-weight: 700; font-size: 0.76rem; padding: 3px 8px; border-radius: 6px; border: 1px solid #BFDBFE;"><i class="fa-solid fa-route"></i> ${l.distance_km} KM</span>`
             : `<span style="background: #F8FAFC; color: #94A3B8; font-size: 0.72rem; padding: 3px 6px; border-radius: 6px;">No KM</span>`;
 
+        const hasMinOrder = (l.min_order_value !== null && l.min_order_value !== undefined && l.min_order_value !== '' && !isNaN(Number(l.min_order_value)));
+        const minOrderBadge = hasMinOrder
+            ? `<span style="background: #FEF3C7; color: #92400E; font-weight: 700; font-size: 0.76rem; padding: 3px 8px; border-radius: 6px; border: 1px solid #FDE68A;"><i class="fa-solid fa-cart-shopping"></i> Min: ₹${l.min_order_value}</span>`
+            : `<span style="background: #F8FAFC; color: #64748B; font-weight: 600; font-size: 0.72rem; padding: 3px 6px; border-radius: 6px; border: 1px solid #E2E8F0;">Min: Global</span>`;
+
         const safeEditId = String(l.id || areaName).replace(/'/g, "\\'");
         return `
             <div class="supplier-item-row" style="padding: 10px 14px; background: #FFF; border-radius: 10px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
@@ -4728,11 +4761,12 @@ function renderAdminLocationsList() {
                     <div style="display: flex; align-items: center; gap: 6px; margin-top: 5px; flex-wrap: wrap;">
                         ${chargeBadge}
                         ${distanceBadge}
+                        ${minOrderBadge}
                         <span style="font-size: 0.74rem; color: #64748B;"><i class="fa-solid fa-clock"></i> ${l.delivery_time || 'Standard Delivery'}</span>
                     </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px;">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="openEditLocationModal('${safeEditId}')" style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-weight: 700; font-size: 0.76rem; padding: 4px 10px; border-radius: 6px;" title="Edit Delivery Charge & Distance">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="openEditLocationModal('${safeEditId}')" style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-weight: 700; font-size: 0.76rem; padding: 4px 10px; border-radius: 6px;" title="Edit Delivery Charge, Distance & Min Order">
                         <i class="fa-solid fa-pen-to-square"></i> Edit
                     </button>
                     <button type="button" class="btn btn-secondary btn-sm text-danger" onclick="deleteLocationByAdmin('${safeEditId}')" title="Delete Location" style="border-radius: 6px; padding: 4px 8px;">
@@ -4755,6 +4789,7 @@ window.openEditLocationModal = function(locIdOrArea) {
     const pinInput = document.getElementById('editLocationPincodeInput');
     const chargeInput = document.getElementById('editLocationChargeInput');
     const distInput = document.getElementById('editLocationDistanceInput');
+    const minOrderInput = document.getElementById('editLocationMinOrderInput');
     const timeInput = document.getElementById('editLocationTimeInput');
 
     if (idInput) idInput.value = loc.id;
@@ -4762,6 +4797,7 @@ window.openEditLocationModal = function(locIdOrArea) {
     if (pinInput) pinInput.value = loc.pincode || '';
     if (chargeInput) chargeInput.value = (loc.delivery_charge !== null && loc.delivery_charge !== undefined) ? loc.delivery_charge : '';
     if (distInput) distInput.value = (loc.distance_km !== null && loc.distance_km !== undefined) ? loc.distance_km : '';
+    if (minOrderInput) minOrderInput.value = (loc.min_order_value !== null && loc.min_order_value !== undefined) ? loc.min_order_value : '';
     if (timeInput) timeInput.value = loc.delivery_time || 'Standard Delivery';
 
     const modal = document.getElementById('adminEditLocationModal');
@@ -4784,6 +4820,8 @@ window.handleUpdateLocationSubmit = async function(e) {
     const pincode = document.getElementById('editLocationPincodeInput').value.trim();
     const chargeVal = document.getElementById('editLocationChargeInput').value.trim();
     const distVal = document.getElementById('editLocationDistanceInput').value.trim();
+    const minOrderEl = document.getElementById('editLocationMinOrderInput');
+    const minOrderVal = minOrderEl ? minOrderEl.value.trim() : '';
     const timeVal = document.getElementById('editLocationTimeInput').value.trim();
 
     if (!area || !pincode) {
@@ -4793,6 +4831,7 @@ window.handleUpdateLocationSubmit = async function(e) {
 
     const delivery_charge = chargeVal !== '' ? parseFloat(chargeVal) : null;
     const distance_km = distVal !== '' ? parseFloat(distVal) : null;
+    const min_order_value = minOrderVal !== '' ? parseFloat(minOrderVal) : null;
     const delivery_time = timeVal || 'Standard Delivery';
 
     const payload = {
@@ -4800,7 +4839,8 @@ window.handleUpdateLocationSubmit = async function(e) {
         pincode: pincode,
         delivery_time: delivery_time,
         delivery_charge: delivery_charge,
-        distance_km: distance_km
+        distance_km: distance_km,
+        min_order_value: min_order_value
     };
 
     try {
@@ -4824,6 +4864,7 @@ window.handleUpdateLocationSubmit = async function(e) {
                     pincode: pincode,
                     delivery_charge: delivery_charge,
                     distance_km: distance_km,
+                    min_order_value: min_order_value,
                     delivery_time: delivery_time
                 };
             }
@@ -4834,7 +4875,8 @@ window.handleUpdateLocationSubmit = async function(e) {
             if (typeof updateCartUI === 'function') updateCartUI();
             const chargeTxt = delivery_charge !== null ? `₹${delivery_charge}` : 'Standard';
             const distTxt = distance_km !== null ? `${distance_km} KM` : 'No KM';
-            showToast(` Updated <strong>${area}</strong>: Delivery fee ${chargeTxt}, Distance ${distTxt}!`, 'success');
+            const minTxt = min_order_value !== null ? `, Min ₹${min_order_value}` : ', Min Global';
+            showToast(` Updated <strong>${area}</strong>: Fee ${chargeTxt}, ${distTxt}${minTxt}!`, 'success');
         } else {
             showToast('Failed to update location pricing on server.', 'error');
         }
@@ -5120,12 +5162,14 @@ window.handleCreateLocationSubmit = async function(e) {
     const pincodeInput = document.getElementById('locationPincodeInput');
     const chargeInput = document.getElementById('locationDeliveryChargeInput');
     const distInput = document.getElementById('locationDistanceKmInput');
+    const minOrderInput = document.getElementById('locationMinOrderInput');
     const timeInput = document.getElementById('locationDeliveryTimeInput');
 
     const area = areaInput ? areaInput.value.trim() : '';
     const pincode = pincodeInput ? pincodeInput.value.trim() : '';
     const chargeVal = chargeInput ? chargeInput.value.trim() : '';
     const distVal = distInput ? distInput.value.trim() : '';
+    const minOrderVal = minOrderInput ? minOrderInput.value.trim() : '';
     const timeVal = timeInput ? timeInput.value.trim() : '';
 
     if (!area || !pincode) {
@@ -5147,6 +5191,7 @@ window.handleCreateLocationSubmit = async function(e) {
     if (delivery_charge === null && distance_km !== null && !isNaN(distance_km)) {
         delivery_charge = computeVillageFeeFromKm(distance_km);
     }
+    const min_order_value = minOrderVal !== '' ? parseFloat(minOrderVal) : null;
     const delivery_time = timeVal || 'Standard Delivery';
 
     const newLoc = {
@@ -5156,7 +5201,8 @@ window.handleCreateLocationSubmit = async function(e) {
         pincode,
         delivery_time,
         delivery_charge,
-        distance_km
+        distance_km,
+        min_order_value
     };
 
     try {
@@ -5172,7 +5218,8 @@ window.handleCreateLocationSubmit = async function(e) {
                 pincode: pincode, 
                 delivery_time: delivery_time,
                 delivery_charge: delivery_charge,
-                distance_km: distance_km
+                distance_km: distance_km,
+                min_order_value: min_order_value
             })
         }, 15000);
 
@@ -9318,15 +9365,20 @@ function setupEventListeners() {
             const subtotal = state.cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
             const totalItems = state.cart.reduce((sum, item) => sum + item.qty, 0);
 
-            // Validate Minimum Order Value
-            const minCartVal = parseFloat((state.deliverySettings && state.deliverySettings.min_order_value) || 50);
+            // Resolve exact destination village & validate per-village (or global fallback) Minimum Order Value
+            const checkoutDest = (typeof window.findMatchingLocation === 'function' ? window.findMatchingLocation(state.serviceableLocations, city, pincode, null) : null)
+                || (typeof window.getActiveOrderDestination === 'function' ? window.getActiveOrderDestination() : null);
+            const destLabel = checkoutDest ? (checkoutDest.area || checkoutDest.city || city) : city;
+            const minCartVal = typeof window.getEffectiveMinOrderValue === 'function'
+                ? window.getEffectiveMinOrderValue(checkoutDest)
+                : parseFloat((state.deliverySettings && state.deliverySettings.min_order_value) || 50);
             if (subtotal < minCartVal) {
-                showToast(`Minimum order amount required to checkout is <strong>₹${minCartVal}</strong>! Please add more items.`, 'warning');
+                showToast(`Minimum order amount for <strong>${destLabel}</strong> is <strong>₹${minCartVal}</strong>! Please add ₹${Math.ceil(minCartVal - subtotal)} more items.`, 'warning');
                 return;
             }
 
             const discountAmount = window.calculateCouponDiscount(subtotal);
-            const shipping = window.calculateOrderDeliveryFee(subtotal, totalItems);
+            const shipping = window.calculateOrderDeliveryFee(subtotal, totalItems, checkoutDest);
             const grandTotal = Math.max(0, subtotal - discountAmount + (subtotal > 0 ? shipping : 0));
             const appliedCouponCode = state.appliedCoupon ? state.appliedCoupon.code : null;
 
@@ -14835,6 +14887,7 @@ window.renderCartAddressPromptList = function() {
             ? window.calculateOrderDeliveryFee(subtotal, totalItems, loc)
             : getEffectiveVillageFee(loc);
         const baseFee = getEffectiveVillageFee(loc);
+        const minOrderVal = typeof window.getEffectiveMinOrderValue === 'function' ? window.getEffectiveMinOrderValue(loc) : null;
         const kmText = (loc.distance_km !== undefined && loc.distance_km !== null && loc.distance_km !== '') ? `${loc.distance_km} KM` : '';
         const isSel = activeDest && (String(activeDest.id) === String(loc.id) || (String(activeDest.pincode) === String(loc.pincode) && String(activeDest.area || activeDest.city).toLowerCase() === String(aName).toLowerCase()));
         const safeId = String(loc.id || '').replace(/'/g, "\\'");
@@ -14854,7 +14907,7 @@ window.renderCartAddressPromptList = function() {
                         ${isSel ? '<i class="fa-solid fa-circle-check text-primary" style="font-size: 0.8rem;"></i>' : ''}
                     </div>
                     <div style="font-size: 0.75rem; color: #64748B; margin-top: 2px;">
-                        Pincode: <strong>${loc.pincode}</strong>${kmText ? ` • Distance: <strong>${kmText}</strong>` : ''}
+                        Pincode: <strong>${loc.pincode}</strong>${kmText ? ` • <strong>${kmText}</strong>` : ''}${minOrderVal !== null ? ` • Min Order: <strong>₹${minOrderVal}</strong>` : ''}
                     </div>
                 </div>
                 <div style="flex-shrink: 0; text-align: right;">
