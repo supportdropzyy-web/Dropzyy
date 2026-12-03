@@ -147,6 +147,7 @@ class Location(Base):
     delivery_charge = Column(Float, nullable=True, default=None)  # Custom delivery fee for this location in INR
     distance_km = Column(Float, nullable=True, default=None)      # Distance from store/hub in KM
     min_order_value = Column(Float, nullable=True, default=None)  # Optional per-location minimum order amount (falls back to global)
+    is_active = Column(Boolean, default=True)                     # True = Online for delivery, False = Temporarily Offline
 
 class Category(Base):
     __tablename__ = "categories"

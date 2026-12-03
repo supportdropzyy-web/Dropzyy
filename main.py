@@ -211,7 +211,8 @@ def auto_migrate_db():
         for col, col_type in [
             ("delivery_charge", "FLOAT DEFAULT NULL"),
             ("distance_km", "FLOAT DEFAULT NULL"),
-            ("min_order_value", "FLOAT DEFAULT NULL")
+            ("min_order_value", "FLOAT DEFAULT NULL"),
+            ("is_active", "BOOLEAN DEFAULT 1")
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE locations ADD COLUMN {col} {col_type}"))
@@ -5143,6 +5144,14 @@ def delete_coupon(coupon_id: str, db: Session = Depends(get_db), _admin: dict = 
         pass
     return {"message": "Coupon deleted"}
 
+def _parse_loc_is_active(val) -> bool:
+    if val is None:
+        return True
+    if val in [False, 0, "false", "0", "False"]:
+        return False
+    return bool(val)
+
+
 # SERVICEABLE LOCATIONS API ENDPOINTS
 @app.get("/api/locations", response_model=List[schemas.LocationResponse])
 def get_locations(db: Session = Depends(get_db)):
@@ -5162,7 +5171,8 @@ def get_locations(db: Session = Depends(get_db)):
                     delivery_time=str(l.get("delivery_time", "Standard Delivery")),
                     delivery_charge=d_charge,
                     distance_km=d_km,
-                    min_order_value=d_min
+                    min_order_value=d_min,
+                    is_active=_parse_loc_is_active(l.get("is_active", True))
                 ))
             return res
 
@@ -5176,7 +5186,8 @@ def get_locations(db: Session = Depends(get_db)):
             delivery_time=l.delivery_time or "Standard Delivery",
             delivery_charge=l.delivery_charge,
             distance_km=l.distance_km,
-            min_order_value=getattr(l, "min_order_value", None)
+            min_order_value=getattr(l, "min_order_value", None),
+            is_active=_parse_loc_is_active(getattr(l, "is_active", True))
         ))
     return res
 
@@ -5185,6 +5196,7 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
     pin_clean = str(loc_data.pincode).strip()
     city_clean = str(loc_data.city or "").strip()
     city_lower = city_clean.lower()
+    is_active_val = True if loc_data.is_active is None else _parse_loc_is_active(loc_data.is_active)
     
     all_l = []
     if mongo_db.is_mongo_active():
@@ -5210,7 +5222,8 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         delivery_time=loc_data.delivery_time or "Standard Delivery",
         delivery_charge=loc_data.delivery_charge,
         distance_km=loc_data.distance_km,
-        min_order_value=loc_data.min_order_value
+        min_order_value=loc_data.min_order_value,
+        is_active=is_active_val
     )
     db.add(new_loc)
     db.commit()
@@ -5231,7 +5244,8 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
                 "delivery_time": new_loc.delivery_time,
                 "delivery_charge": new_loc.delivery_charge,
                 "distance_km": new_loc.distance_km,
-                "min_order_value": new_loc.min_order_value
+                "min_order_value": new_loc.min_order_value,
+                "is_active": is_active_val
             })
             print(f"[MONGODB SYNC SUCCESS] Location '{new_loc.city}' ({new_loc.pincode}) saved to MongoDB Atlas!")
         except Exception as err:
@@ -5245,7 +5259,8 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         delivery_time=new_loc.delivery_time or "Standard Delivery",
         delivery_charge=new_loc.delivery_charge,
         distance_km=new_loc.distance_km,
-        min_order_value=new_loc.min_order_value
+        min_order_value=new_loc.min_order_value,
+        is_active=is_active_val
     )
 
 @app.put("/api/locations/{location_id}", response_model=schemas.LocationResponse)
@@ -5276,6 +5291,8 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
             target_loc.distance_km = data.distance_km
         if "min_order_value" in fields_set or data.min_order_value is not None:
             target_loc.min_order_value = data.min_order_value
+        if "is_active" in fields_set or data.is_active is not None:
+            target_loc.is_active = _parse_loc_is_active(data.is_active)
         db.commit()
         db.refresh(target_loc)
 
@@ -5295,6 +5312,8 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
                 update_fields["distance_km"] = data.distance_km
             if "min_order_value" in fields_set or data.min_order_value is not None:
                 update_fields["min_order_value"] = data.min_order_value
+            if "is_active" in fields_set or data.is_active is not None:
+                update_fields["is_active"] = _parse_loc_is_active(data.is_active)
 
             or_clauses = [{"id": clean_id}, {"city": clean_id}, {"area": clean_id}]
             if len(clean_id) == 24:
@@ -5316,6 +5335,7 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
     res_charge = data.delivery_charge if "delivery_charge" in fields_set else (data.delivery_charge if data.delivery_charge is not None else (target_loc.delivery_charge if target_loc else None))
     res_km = data.distance_km if "distance_km" in fields_set else (data.distance_km if data.distance_km is not None else (target_loc.distance_km if target_loc else None))
     res_min = data.min_order_value if "min_order_value" in fields_set else (data.min_order_value if data.min_order_value is not None else (getattr(target_loc, "min_order_value", None) if target_loc else None))
+    res_active = _parse_loc_is_active(data.is_active) if ("is_active" in fields_set or data.is_active is not None) else _parse_loc_is_active(getattr(target_loc, "is_active", True) if target_loc else True)
 
     return schemas.LocationResponse(
         id=target_loc.id if target_loc else clean_id,
@@ -5324,8 +5344,65 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
         delivery_time=data.delivery_time or (target_loc.delivery_time if target_loc else "Standard Delivery"),
         delivery_charge=res_charge,
         distance_km=res_km,
-        min_order_value=res_min
+        min_order_value=res_min,
+        is_active=res_active
     )
+
+@app.put("/api/locations/{location_id}/toggle-status")
+def toggle_location_status(location_id: str, payload: dict, db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
+    """Toggle a village/pincode Online or Offline for customer delivery."""
+    clean_id = str(location_id).strip()
+    is_active = _parse_loc_is_active(payload.get("is_active", True))
+    city_hint = str(payload.get("city") or payload.get("area") or "").strip()
+    pin_hint = str(payload.get("pincode") or "").strip()
+
+    target_loc = None
+    if clean_id.isdigit():
+        target_loc = db.query(models.Location).filter(models.Location.id == int(clean_id)).first()
+    if not target_loc and city_hint and pin_hint:
+        target_loc = db.query(models.Location).filter(
+            models.Location.pincode == pin_hint,
+            models.Location.city.ilike(city_hint)
+        ).first()
+    elif not target_loc and city_hint:
+        target_loc = db.query(models.Location).filter(models.Location.city.ilike(city_hint)).first()
+
+    if target_loc:
+        target_loc.is_active = is_active
+        db.commit()
+        db.refresh(target_loc)
+
+    if mongo_db.is_mongo_active():
+        try:
+            db_m = mongo_db.get_mongo_db()
+            or_clauses = [{"id": clean_id}, {"city": clean_id}, {"area": clean_id}]
+            if len(clean_id) == 24:
+                try:
+                    from bson import ObjectId
+                    or_clauses.append({"_id": ObjectId(clean_id)})
+                except Exception:
+                    pass
+            if city_hint and pin_hint:
+                or_clauses.append({"city": city_hint, "pincode": pin_hint})
+                or_clauses.append({"area": city_hint, "pincode": pin_hint})
+            elif city_hint:
+                or_clauses.append({"city": city_hint})
+
+            db_m.locations.update_one(
+                {"$or": or_clauses},
+                {"$set": {"is_active": is_active}}
+            )
+        except Exception as e:
+            print(f"[MONGO LOCATION TOGGLE ERR]: {e}")
+
+    return {
+        "status": "success",
+        "success": True,
+        "id": target_loc.id if target_loc else clean_id,
+        "city": city_hint or (target_loc.city if target_loc else ""),
+        "is_active": is_active,
+        "message": f"Location is now {'ONLINE 🟢' if is_active else 'OFFLINE 🔴'}"
+    }
 
 @app.delete("/api/locations/{location_id}")
 def delete_location(location_id: str, db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):

@@ -1393,7 +1393,8 @@ async function fetchLocationsFromAPI() {
                     delivery_time: l.delivery_time || 'Standard Delivery',
                     delivery_charge: (l.delivery_charge !== undefined && l.delivery_charge !== null && l.delivery_charge !== '') ? parseFloat(l.delivery_charge) : null,
                     distance_km: (l.distance_km !== undefined && l.distance_km !== null && l.distance_km !== '') ? parseFloat(l.distance_km) : null,
-                    min_order_value: (l.min_order_value !== undefined && l.min_order_value !== null && l.min_order_value !== '') ? parseFloat(l.min_order_value) : null
+                    min_order_value: (l.min_order_value !== undefined && l.min_order_value !== null && l.min_order_value !== '') ? parseFloat(l.min_order_value) : null,
+                    is_active: l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false'
                 }));
                 if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
                 if (typeof renderAdminLocationsList === 'function') renderAdminLocationsList();
@@ -3340,9 +3341,18 @@ window.findMatchingLocation = function(locations, cityStr, pinStr, idStr) {
     return null;
 };
 
+// Return ONLY Online (active) serviceable villages for customer-facing selectors & delivery calculation
+window.getActiveServiceableLocations = function() {
+    const all = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
+        ? state.serviceableLocations
+        : DEFAULT_LOCATIONS;
+    return all.filter(l => l && l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false');
+};
+
 // Helper to determine customer destination for location-based and distance-based delivery fees
 window.getActiveOrderDestination = function() {
-    const locations = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
+    const locations = window.getActiveServiceableLocations();
+    const fallbackAll = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
         ? state.serviceableLocations
         : DEFAULT_LOCATIONS;
 
@@ -3355,7 +3365,8 @@ window.getActiveOrderDestination = function() {
         const cityVal = cityInput ? String(cityInput.value || '').trim() : '';
 
         if (isCheckoutOpen && (cityVal || pinVal)) {
-            const mCheckout = window.findMatchingLocation(locations, cityVal, pinVal, null);
+            const mCheckout = window.findMatchingLocation(locations, cityVal, pinVal, null)
+                || window.findMatchingLocation(fallbackAll, cityVal, pinVal, null);
             if (mCheckout) return mCheckout;
         }
     }
@@ -3369,7 +3380,6 @@ window.getActiveOrderDestination = function() {
                 if (parsed && (parsed.pincode || parsed.area || parsed.city || parsed.id)) {
                     const matched = window.findMatchingLocation(locations, parsed.area || parsed.city, parsed.pincode, parsed.id);
                     if (matched) return matched;
-                    return parsed;
                 }
             }
         }
@@ -3386,8 +3396,8 @@ window.getActiveOrderDestination = function() {
         }
     }
 
-    // Default to first location in list (Savda hub)
-    return locations[0] || null;
+    // Default to first active location in list (Savda hub)
+    return locations[0] || fallbackAll[0] || null;
 };
 
 window.calculateOrderDeliveryFee = function(subtotal, totalItems, destination) {
@@ -4719,6 +4729,16 @@ function renderAdminLocationsList() {
         return;
     }
 
+    const onlineCount = state.serviceableLocations.filter(l => l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false').length;
+    const offlineCount = state.serviceableLocations.length - onlineCount;
+    const summaryEl = document.getElementById('adminLocationsStatusSummary');
+    if (summaryEl) {
+        summaryEl.textContent = offlineCount > 0 ? `${onlineCount} Online • ${offlineCount} Offline` : `${onlineCount} Online`;
+        summaryEl.style.background = offlineCount > 0 ? '#FEF3C7' : '#ECFDF5';
+        summaryEl.style.color = offlineCount > 0 ? '#92400E' : '#047857';
+        summaryEl.style.borderColor = offlineCount > 0 ? '#FDE68A' : '#A7F3D0';
+    }
+
     const filterInput = document.getElementById('adminLocationFilterInput');
     const q = filterInput ? String(filterInput.value || '').trim().toLowerCase() : '';
     const filtered = state.serviceableLocations.filter(l => {
@@ -4735,6 +4755,11 @@ function renderAdminLocationsList() {
 
     container.innerHTML = filtered.map(l => {
         const areaName = l.area || l.city || 'Location';
+        const isLocActive = l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false';
+        const statusBadge = isLocActive
+            ? `<span style="background: #DCFCE7; color: #166534; font-weight: 800; font-size: 0.7rem; padding: 2px 7px; border-radius: 12px; border: 1px solid #86EFAC;">🟢 ONLINE</span>`
+            : `<span style="background: #FEE2E2; color: #991B1B; font-weight: 800; font-size: 0.7rem; padding: 2px 7px; border-radius: 12px; border: 1px solid #FCA5A5;">🔴 OFFLINE</span>`;
+
         const hasCustomCharge = (l.delivery_charge !== null && l.delivery_charge !== undefined && l.delivery_charge !== '' && !isNaN(Number(l.delivery_charge)));
         const chargeBadge = hasCustomCharge
             ? `<span style="background: #ECFDF5; color: #047857; font-weight: 700; font-size: 0.76rem; padding: 3px 8px; border-radius: 6px; border: 1px solid #A7F3D0;"><i class="fa-solid fa-indian-rupee-sign"></i> ₹${l.delivery_charge} Fee</span>`
@@ -4752,11 +4777,12 @@ function renderAdminLocationsList() {
 
         const safeEditId = String(l.id || areaName).replace(/'/g, "\\'");
         return `
-            <div class="supplier-item-row" style="padding: 10px 14px; background: #FFF; border-radius: 10px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
+            <div class="supplier-item-row" style="padding: 10px 14px; background: ${isLocActive ? '#FFF' : '#FFF5F5'}; border-radius: 10px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid ${isLocActive ? '#E2E8F0' : '#FCA5A5'}; box-shadow: 0 1px 3px rgba(0,0,0,0.03); opacity: ${isLocActive ? '1' : '0.92'};">
                 <div style="flex: 1;">
                     <div style="font-weight: 800; font-size: 0.98rem; color: #0F172A; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                        <span><i class="fa-solid fa-location-dot text-primary"></i> ${areaName}</span>
+                        <span><i class="fa-solid fa-location-dot ${isLocActive ? 'text-primary' : 'text-danger'}"></i> ${areaName}</span>
                         <span style="font-size: 0.8rem; font-weight: 600; color: #475569;">(${l.pincode})</span>
+                        ${statusBadge}
                     </div>
                     <div style="display: flex; align-items: center; gap: 6px; margin-top: 5px; flex-wrap: wrap;">
                         ${chargeBadge}
@@ -4765,7 +4791,10 @@ function renderAdminLocationsList() {
                         <span style="font-size: 0.74rem; color: #64748B;"><i class="fa-solid fa-clock"></i> ${l.delivery_time || 'Standard Delivery'}</span>
                     </div>
                 </div>
-                <div style="display: flex; align-items: center; gap: 6px;">
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="toggleLocationActiveStatus('${safeEditId}', ${isLocActive ? 'false' : 'true'})" style="background: ${isLocActive ? '#FEF2F2' : '#ECFDF5'}; color: ${isLocActive ? '#DC2626' : '#047857'}; border: 1px solid ${isLocActive ? '#FECACA' : '#A7F3D0'}; font-weight: 700; font-size: 0.76rem; padding: 4px 10px; border-radius: 6px; cursor: pointer;" title="${isLocActive ? 'Take this village offline (hide from customers)' : 'Bring this village online for delivery'}">
+                        <i class="fa-solid ${isLocActive ? 'fa-power-off' : 'fa-circle-check'}"></i> ${isLocActive ? 'Go Offline' : 'Go Online'}
+                    </button>
                     <button type="button" class="btn btn-secondary btn-sm" onclick="openEditLocationModal('${safeEditId}')" style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-weight: 700; font-size: 0.76rem; padding: 4px 10px; border-radius: 6px;" title="Edit Delivery Charge, Distance & Min Order">
                         <i class="fa-solid fa-pen-to-square"></i> Edit
                     </button>
@@ -4777,6 +4806,65 @@ function renderAdminLocationsList() {
         `;
     }).join('');
 }
+
+window.toggleLocationActiveStatus = async function(locIdOrArea, newStatus) {
+    if (!state.serviceableLocations) return;
+    const loc = state.serviceableLocations.find(l => String(l.id) === String(locIdOrArea))
+        || state.serviceableLocations.find(l => String(l.area || l.city || '').toLowerCase() === String(locIdOrArea).toLowerCase());
+    if (!loc) return;
+
+    const targetStatus = Boolean(newStatus);
+    const prevStatus = loc.is_active;
+    loc.is_active = targetStatus;
+
+    // Clear session selection if the currently selected village was just taken offline
+    if (!targetStatus) {
+        try {
+            const rawSel = JSON.parse(sessionStorage.getItem("dropzyy_selected_location") || 'null');
+            if (rawSel && (String(rawSel.id) === String(loc.id) || String(rawSel.area || rawSel.city || '').toLowerCase() === String(loc.area || loc.city || '').toLowerCase())) {
+                sessionStorage.removeItem("dropzyy_selected_location");
+                sessionStorage.removeItem("dropzyy_location_confirmed");
+            }
+        } catch(e) {}
+    }
+
+    renderAdminLocationsList();
+    renderServiceableCitiesDatalist();
+    if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
+    if (typeof window.renderCartAddressPromptList === 'function') window.renderCartAddressPromptList();
+    if (typeof updateCartUI === 'function') updateCartUI();
+
+    try {
+        const token = localStorage.getItem('dropzyy_auth_token') || (state.currentUser ? (state.currentUser.access_token || state.currentUser.token) : null);
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        const res = await fetchWithTimeout(`${API_BASE_URL}/locations/${encodeURIComponent(loc.id || loc.area)}/toggle-status`, {
+            method: 'PUT',
+            headers: headers,
+            body: JSON.stringify({
+                is_active: targetStatus,
+                city: loc.area || loc.city,
+                pincode: loc.pincode
+            })
+        }, 10000);
+
+        if (res && res.ok) {
+            showToast(
+                targetStatus
+                    ? `🟢 <strong>${loc.area || loc.city}</strong> (${loc.pincode}) is now <strong>ONLINE</strong> for orders!`
+                    : `🔴 <strong>${loc.area || loc.city}</strong> (${loc.pincode}) is now <strong>OFFLINE</strong> (hidden from customers).`,
+                targetStatus ? 'success' : 'info'
+            );
+        } else {
+            loc.is_active = prevStatus;
+            renderAdminLocationsList();
+            showToast('Could not update village status on server.', 'error');
+        }
+    } catch (err) {
+        showToast(`Updated locally (offline sync: ${err.message || err})`, 'info');
+    }
+};
 
 window.openEditLocationModal = function(locIdOrArea) {
     if (!state.serviceableLocations) return;
@@ -4791,6 +4879,7 @@ window.openEditLocationModal = function(locIdOrArea) {
     const distInput = document.getElementById('editLocationDistanceInput');
     const minOrderInput = document.getElementById('editLocationMinOrderInput');
     const timeInput = document.getElementById('editLocationTimeInput');
+    const activeSelect = document.getElementById('editLocationActiveSelect');
 
     if (idInput) idInput.value = loc.id;
     if (areaInput) areaInput.value = loc.area || loc.city || '';
@@ -4799,6 +4888,7 @@ window.openEditLocationModal = function(locIdOrArea) {
     if (distInput) distInput.value = (loc.distance_km !== null && loc.distance_km !== undefined) ? loc.distance_km : '';
     if (minOrderInput) minOrderInput.value = (loc.min_order_value !== null && loc.min_order_value !== undefined) ? loc.min_order_value : '';
     if (timeInput) timeInput.value = loc.delivery_time || 'Standard Delivery';
+    if (activeSelect) activeSelect.value = (loc.is_active === false || loc.is_active === 0 || loc.is_active === 'false') ? 'false' : 'true';
 
     const modal = document.getElementById('adminEditLocationModal');
     const overlay = document.getElementById('adminEditLocationOverlay');
@@ -4823,6 +4913,8 @@ window.handleUpdateLocationSubmit = async function(e) {
     const minOrderEl = document.getElementById('editLocationMinOrderInput');
     const minOrderVal = minOrderEl ? minOrderEl.value.trim() : '';
     const timeVal = document.getElementById('editLocationTimeInput').value.trim();
+    const activeSelect = document.getElementById('editLocationActiveSelect');
+    const is_active = activeSelect ? (activeSelect.value !== 'false') : true;
 
     if (!area || !pincode) {
         showToast('Please provide location area name and pincode', 'error');
@@ -4840,7 +4932,8 @@ window.handleUpdateLocationSubmit = async function(e) {
         delivery_time: delivery_time,
         delivery_charge: delivery_charge,
         distance_km: distance_km,
-        min_order_value: min_order_value
+        min_order_value: min_order_value,
+        is_active: is_active
     };
 
     try {
@@ -4865,18 +4958,21 @@ window.handleUpdateLocationSubmit = async function(e) {
                     delivery_charge: delivery_charge,
                     distance_km: distance_km,
                     min_order_value: min_order_value,
+                    is_active: is_active,
                     delivery_time: delivery_time
                 };
             }
             renderAdminLocationsList();
             renderServiceableCitiesDatalist();
             if (typeof renderHeaderLocationSelector === 'function') renderHeaderLocationSelector();
+            if (typeof window.renderCartAddressPromptList === 'function') window.renderCartAddressPromptList();
             closeEditLocationModal();
             if (typeof updateCartUI === 'function') updateCartUI();
             const chargeTxt = delivery_charge !== null ? `₹${delivery_charge}` : 'Standard';
             const distTxt = distance_km !== null ? `${distance_km} KM` : 'No KM';
             const minTxt = min_order_value !== null ? `, Min ₹${min_order_value}` : ', Min Global';
-            showToast(` Updated <strong>${area}</strong>: Fee ${chargeTxt}, ${distTxt}${minTxt}!`, 'success');
+            const stTxt = is_active ? '🟢 Online' : '🔴 Offline';
+            showToast(` Updated <strong>${area}</strong>: Fee ${chargeTxt}, ${distTxt}${minTxt} (${stTxt})!`, 'success');
         } else {
             showToast('Failed to update location pricing on server.', 'error');
         }
@@ -4888,18 +4984,21 @@ window.handleUpdateLocationSubmit = async function(e) {
 function renderServiceableCitiesDatalist() {
     const datalist = document.getElementById('serviceableCitiesDatalist');
     const quickContainer = document.getElementById('checkoutQuickLocations');
+    const activeLocations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
+        : (state.serviceableLocations || []);
 
     if (datalist) {
-        datalist.innerHTML = state.serviceableLocations.map(l => 
+        datalist.innerHTML = activeLocations.map(l => 
             `<option value="${l.area}">${l.area} (Pincode: ${l.pincode})</option>`
         ).join('');
     }
 
     if (quickContainer) {
-        if (!state.serviceableLocations || state.serviceableLocations.length === 0) {
-            quickContainer.innerHTML = '<span style="font-size:0.75rem; color:var(--text-muted);">No locations configured</span>';
+        if (!activeLocations || activeLocations.length === 0) {
+            quickContainer.innerHTML = '<span style="font-size:0.75rem; color:var(--text-muted);">No online locations configured</span>';
         } else {
-            quickContainer.innerHTML = state.serviceableLocations.map(l => {
+            quickContainer.innerHTML = activeLocations.map(l => {
                 const aSafe = String(l.area || l.city || '').replace(/'/g, "\\'");
                 const pSafe = String(l.pincode || '').replace(/'/g, "\\'");
                 const idSafe = String(l.id || '').replace(/'/g, "\\'");
@@ -4920,7 +5019,9 @@ window.handleCitySearchInput = function(query, mode) {
     if (!suggestionsContainer) return;
 
     const cleanQuery = (query || '').trim().toLowerCase();
-    const locations = state.serviceableLocations || [];
+    const locations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
+        : (state.serviceableLocations || []);
 
     const matches = locations.filter(l => {
         const area = String(l.area || l.city || '').toLowerCase();
@@ -4929,7 +5030,7 @@ window.handleCitySearchInput = function(query, mode) {
     });
 
     if (matches.length === 0) {
-        suggestionsContainer.innerHTML = '<div style="padding: 10px 14px; color: #64748B; font-size: 0.85rem; background: #FFF;">No matching serviceable villages found...</div>';
+        suggestionsContainer.innerHTML = '<div style="padding: 10px 14px; color: #64748B; font-size: 0.85rem; background: #FFF;">No active serviceable villages found...</div>';
     } else {
         suggestionsContainer.innerHTML = matches.map(l => {
             const name = l.area || l.city;
@@ -5026,7 +5127,10 @@ function setupCityPincodeAutoFill(cityInputId, pincodeInputId) {
         const query = cityEl.value.trim().toLowerCase();
         if (!query) return;
 
-        const match = state.serviceableLocations.find(l =>
+        const activeLocations = typeof window.getActiveServiceableLocations === 'function'
+            ? window.getActiveServiceableLocations()
+            : (state.serviceableLocations || []);
+        const match = activeLocations.find(l =>
             ((l.area || l.city || '').toLowerCase() === query) ||
             (`${l.area || l.city} (Pincode: ${l.pincode})`.toLowerCase() === query)
         );
@@ -5202,7 +5306,8 @@ window.handleCreateLocationSubmit = async function(e) {
         delivery_time,
         delivery_charge,
         distance_km,
-        min_order_value
+        min_order_value,
+        is_active: true
     };
 
     try {
@@ -5219,7 +5324,8 @@ window.handleCreateLocationSubmit = async function(e) {
                 delivery_time: delivery_time,
                 delivery_charge: delivery_charge,
                 distance_km: distance_km,
-                min_order_value: min_order_value
+                min_order_value: min_order_value,
+                is_active: true
             })
         }, 15000);
 
@@ -9345,19 +9451,32 @@ function setupEventListeners() {
                 return;
             }
 
-            // Strict Serviceable City & Location Validation against Admin Configured Locations
+            // Strict Serviceable City & Location Validation against Admin Configured ONLINE Locations
             const cityClean = city.toLowerCase();
             const pincodeClean = pincode.trim();
+            const activeLocations = typeof window.getActiveServiceableLocations === 'function'
+                ? window.getActiveServiceableLocations()
+                : (state.serviceableLocations || []);
 
-            const isCityServiceable = state.serviceableLocations.some(l => {
+            const offlineVillageMatch = (state.serviceableLocations || []).find(l => {
+                if (l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false') return false;
+                const areaStr = String(l.area || l.city || '').toLowerCase();
+                return areaStr && (areaStr === cityClean || `${areaStr} (pincode: ${String(l.pincode || '').trim()})` === cityClean);
+            });
+            if (offlineVillageMatch) {
+                showToast(`🔴 <strong>Delivery to ${offlineVillageMatch.area || offlineVillageMatch.city} is currently OFFLINE!</strong><br>Service to this village is temporarily paused. Please choose another online village.`, 'error');
+                return;
+            }
+
+            const isCityServiceable = activeLocations.some(l => {
                 const areaStr = String(l.area || l.city || '').toLowerCase();
                 const pinStr = String(l.pincode || '').trim();
                 return areaStr === cityClean || pinStr === pincodeClean || `${areaStr} (pincode: ${pinStr})` === cityClean;
             });
 
             if (!isCityServiceable) {
-                const availableLocations = state.serviceableLocations.map(l => `📍 ${l.area || l.city} (${l.pincode})`).join(', ');
-                showToast(`❌ <strong>Delivery Not Available to this address!</strong><br>We currently deliver only to Admin-configured locations: ${availableLocations}`, 'error');
+                const availableLocations = activeLocations.map(l => `📍 ${l.area || l.city} (${l.pincode})`).join(', ');
+                showToast(`❌ <strong>Delivery Not Available to this address!</strong><br>We currently deliver only to active Admin-configured locations: ${availableLocations}`, 'error');
                 return;
             }
 
@@ -14673,15 +14792,15 @@ window.renderHeaderLocationSelector = function() {
     const mArea = document.getElementById('mobileSelectedLocationArea');
     const mCity = document.getElementById('mobileSelectedLocationCity');
 
-    const locations = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
-        ? state.serviceableLocations
-        : DEFAULT_LOCATIONS;
+    const locations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
+        : ((typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0) ? state.serviceableLocations : DEFAULT_LOCATIONS);
 
-    const countText = `${locations.length} Villages`;
+    const countText = `${locations.length} Online`;
     if (badge) badge.textContent = countText;
     if (mBadge) mBadge.textContent = countText;
 
-    // Load active selected location from sessionStorage or default to first (Savda)
+    // Load active selected location from sessionStorage or default to first active (Savda)
     let rawSel = null;
     try {
         rawSel = JSON.parse(sessionStorage.getItem("dropzyy_selected_location") || 'null');
@@ -14748,8 +14867,8 @@ window.renderHeaderLocationSelector = function() {
 };
 
 window.selectDeliveryLocation = function(locIdOrPin, areaName, pincode) {
-    const locations = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
-        ? state.serviceableLocations
+    const locations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
         : DEFAULT_LOCATIONS;
 
     let loc = null;
@@ -14815,7 +14934,9 @@ window.openCartAddressPromptModal = function(addedProductName = null, fromCartCh
             const saved = (typeof getSavedUserAddress === 'function' ? getSavedUserAddress(state.currentUser.username) : null) || state.currentUser.address || {};
             const sCity = saved.city || state.currentUser.city || '';
             const sPin = saved.pincode || state.currentUser.pincode || '';
-            const locations = (state && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0) ? state.serviceableLocations : DEFAULT_LOCATIONS;
+            const locations = typeof window.getActiveServiceableLocations === 'function'
+                ? window.getActiveServiceableLocations()
+                : DEFAULT_LOCATIONS;
             const matched = (sCity || sPin) && typeof window.findMatchingLocation === 'function'
                 ? window.findMatchingLocation(locations, sCity, sPin, null)
                 : null;
@@ -14857,8 +14978,8 @@ window.renderCartAddressPromptList = function() {
     const listEl = document.getElementById('cartPromptVillagesList');
     if (!listEl) return;
 
-    const locations = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
-        ? state.serviceableLocations
+    const locations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
         : DEFAULT_LOCATIONS;
     const searchEl = document.getElementById('cartPromptSearchInput');
     const q = searchEl ? String(searchEl.value || '').trim().toLowerCase() : '';
@@ -14919,8 +15040,8 @@ window.renderCartAddressPromptList = function() {
 };
 
 window.selectCartPromptVillage = function(locId, areaName, pincode) {
-    const locations = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
-        ? state.serviceableLocations
+    const locations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
         : DEFAULT_LOCATIONS;
 
     const loc = (typeof window.findMatchingLocation === 'function')
