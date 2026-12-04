@@ -675,34 +675,34 @@ const DEFAULT_COUPONS = [
 ];
 
 const DEFAULT_LOCATIONS = [
-    { id: '1', region: 'Savda', area: 'Savda', city: 'Savda', pincode: '425502', latitude: 21.1500, longitude: 75.8800, delivery_charge: 29.0, distance_km: 0.0, delivery_time: 'Standard Delivery' },
-    { id: '2', region: 'Savda', area: 'Waghode Kh.', city: 'Waghode Kh.', pincode: '425502', latitude: 21.1420, longitude: 75.8640, delivery_charge: 29.0, distance_km: 2.0, delivery_time: 'Standard Delivery' },
-    { id: '3', region: 'Savda', area: 'Faizpur', city: 'Faizpur', pincode: '425503', latitude: 21.1700, longitude: 75.8500, delivery_charge: 29.0, distance_km: 4.0, delivery_time: 'Standard Delivery' },
-    { id: '4', region: 'Savda', area: 'Maskawad Bk.', city: 'Maskawad Bk.', pincode: '425502', latitude: 21.1450, longitude: 75.9150, delivery_charge: 29.0, distance_km: 4.0, delivery_time: 'Standard Delivery' },
-    { id: '5', region: 'Savda', area: 'Maskawad Kh.', city: 'Maskawad Kh.', pincode: '425502', latitude: 21.1454, longitude: 75.9208, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
-    { id: '6', region: 'Savda', area: 'Maskawad Sim', city: 'Maskawad Sim', pincode: '425502', latitude: 21.1458, longitude: 75.9085, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
-    { id: '7', region: 'Savda', area: 'Waghode Bk.', city: 'Waghode Bk.', pincode: '425502', latitude: 21.1350, longitude: 75.8500, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
-    { id: '8', region: 'Savda', area: 'Kochur Bk.', city: 'Kochur Bk.', pincode: '425502', latitude: 21.1813, longitude: 75.8898, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
-    { id: '9', region: 'Savda', area: 'Kochur Kh.', city: 'Kochur Kh.', pincode: '425502', latitude: 21.1860, longitude: 75.8960, delivery_charge: 35.0, distance_km: 6.0, delivery_time: 'Standard Delivery' },
-    { id: '10', region: 'Savda', area: 'Thorgavhan', city: 'Thorgavhan', pincode: '425501', latitude: 21.1101, longitude: 75.8868, delivery_charge: 35.0, distance_km: 6.0, delivery_time: 'Standard Delivery' },
-    { id: '11', region: 'Savda', area: 'Sunode', city: 'Sunode', pincode: '425502', latitude: 21.1189, longitude: 75.9365, delivery_charge: 41.0, distance_km: 7.0, delivery_time: 'Standard Delivery' },
-    { id: '12', region: 'Savda', area: 'Hambardi', city: 'Hambardi', pincode: '425503', latitude: 21.1833, longitude: 75.8083, delivery_charge: 41.0, distance_km: 7.0, delivery_time: 'Standard Delivery' },
-    { id: '13', region: 'Savda', area: 'Virode / Viroda', city: 'Virode / Viroda', pincode: '425524', latitude: 21.1314, longitude: 75.8461, delivery_charge: 47.0, distance_km: 8.0, delivery_time: 'Standard Delivery' },
-    { id: '14', region: 'Savda', area: 'Amode / Amoda', city: 'Amode / Amoda', pincode: '425524', latitude: 21.1486, longitude: 75.8283, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
-    { id: '15', region: 'Savda', area: 'Pimprud', city: 'Pimprud', pincode: '425524', latitude: 21.1240, longitude: 75.8250, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
-    { id: '16', region: 'Savda', area: 'Bamnod', city: 'Bamnod', pincode: '425503', latitude: 21.1345, longitude: 75.8025, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
-    { id: '17', region: 'Savda', area: 'Wadhode Pr. Savda', city: 'Wadhode Pr. Savda', pincode: '425524', latitude: 21.1520, longitude: 75.8150, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
-    { id: '18', region: 'Savda', area: 'Vanoli', city: 'Vanoli', pincode: '425503', latitude: 21.1760, longitude: 75.7920, delivery_charge: 59.0, distance_km: 10.0, delivery_time: 'Standard Delivery' },
-    { id: '19', region: 'Savda', area: 'Karanji', city: 'Karanji', pincode: '425503', latitude: 21.1920, longitude: 75.8600, delivery_charge: 59.0, distance_km: 10.0, delivery_time: 'Standard Delivery' },
-    { id: '20', region: 'Savda', area: 'Andalwadi', city: 'Andalwadi', pincode: '425502', latitude: 21.1398, longitude: 75.9445, delivery_charge: 65.0, distance_km: 11.0, delivery_time: 'Standard Delivery' },
-    { id: '21', region: 'Savda', area: 'Mhaiswadi', city: 'Mhaiswadi', pincode: '425503', latitude: 21.1680, longitude: 75.9350, delivery_charge: 65.0, distance_km: 11.0, delivery_time: 'Standard Delivery' },
-    { id: '22', region: 'Savda', area: 'Tandalwadi', city: 'Tandalwadi', pincode: '425502', latitude: 21.1096, longitude: 75.9565, delivery_charge: 71.0, distance_km: 12.0, delivery_time: 'Standard Delivery' },
-    { id: '23', region: 'Savda', area: 'Dasanur', city: 'Dasanur', pincode: '425506', latitude: 21.1450, longitude: 75.9390, delivery_charge: 77.0, distance_km: 13.0, delivery_time: 'Standard Delivery' },
-    { id: '24', region: 'Savda', area: 'Padalse', city: 'Padalse', pincode: '425519', latitude: 21.1090, longitude: 75.7987, delivery_charge: 77.0, distance_km: 13.0, delivery_time: 'Standard Delivery' },
-    { id: '25', region: 'Savda', area: 'Singanur', city: 'Singanur', pincode: '425506', latitude: 21.1472, longitude: 75.9539, delivery_charge: 83.0, distance_km: 14.0, delivery_time: 'Standard Delivery' },
-    { id: '26', region: 'Savda', area: 'Chinawal', city: 'Chinawal', pincode: '425505', latitude: 21.1958, longitude: 75.9269, delivery_charge: 83.0, distance_km: 14.0, delivery_time: 'Standard Delivery' },
-    { id: '27', region: 'Savda', area: 'Bhalod', city: 'Bhalod', pincode: '425304', latitude: 21.1638, longitude: 75.7706, delivery_charge: 89.0, distance_km: 15.0, delivery_time: 'Standard Delivery' },
-    { id: '28', region: 'Savda', area: 'Marul', city: 'Marul', pincode: '425524', latitude: 21.2119, longitude: 75.8040, delivery_charge: 89.0, distance_km: 15.0, delivery_time: 'Standard Delivery' }
+    { id: '1', region: 'Jalgaon', area: 'Savda', city: 'Savda', pincode: '425502', latitude: 21.1500, longitude: 75.8800, delivery_charge: 29.0, distance_km: 0.0, delivery_time: 'Standard Delivery' },
+    { id: '2', region: 'Jalgaon', area: 'Waghode Kh.', city: 'Waghode Kh.', pincode: '425502', latitude: 21.1420, longitude: 75.8640, delivery_charge: 29.0, distance_km: 2.0, delivery_time: 'Standard Delivery' },
+    { id: '3', region: 'Jalgaon', area: 'Faizpur', city: 'Faizpur', pincode: '425503', latitude: 21.1700, longitude: 75.8500, delivery_charge: 29.0, distance_km: 4.0, delivery_time: 'Standard Delivery' },
+    { id: '4', region: 'Jalgaon', area: 'Maskawad Bk.', city: 'Maskawad Bk.', pincode: '425502', latitude: 21.1450, longitude: 75.9150, delivery_charge: 29.0, distance_km: 4.0, delivery_time: 'Standard Delivery' },
+    { id: '5', region: 'Jalgaon', area: 'Maskawad Kh.', city: 'Maskawad Kh.', pincode: '425502', latitude: 21.1454, longitude: 75.9208, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
+    { id: '6', region: 'Jalgaon', area: 'Maskawad Sim', city: 'Maskawad Sim', pincode: '425502', latitude: 21.1458, longitude: 75.9085, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
+    { id: '7', region: 'Jalgaon', area: 'Waghode Bk.', city: 'Waghode Bk.', pincode: '425502', latitude: 21.1350, longitude: 75.8500, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
+    { id: '8', region: 'Jalgaon', area: 'Kochur Bk.', city: 'Kochur Bk.', pincode: '425502', latitude: 21.1813, longitude: 75.8898, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
+    { id: '9', region: 'Jalgaon', area: 'Kochur Kh.', city: 'Kochur Kh.', pincode: '425502', latitude: 21.1860, longitude: 75.8960, delivery_charge: 35.0, distance_km: 6.0, delivery_time: 'Standard Delivery' },
+    { id: '10', region: 'Jalgaon', area: 'Thorgavhan', city: 'Thorgavhan', pincode: '425501', latitude: 21.1101, longitude: 75.8868, delivery_charge: 35.0, distance_km: 6.0, delivery_time: 'Standard Delivery' },
+    { id: '11', region: 'Jalgaon', area: 'Sunode', city: 'Sunode', pincode: '425502', latitude: 21.1189, longitude: 75.9365, delivery_charge: 41.0, distance_km: 7.0, delivery_time: 'Standard Delivery' },
+    { id: '12', region: 'Jalgaon', area: 'Hambardi', city: 'Hambardi', pincode: '425503', latitude: 21.1833, longitude: 75.8083, delivery_charge: 41.0, distance_km: 7.0, delivery_time: 'Standard Delivery' },
+    { id: '13', region: 'Jalgaon', area: 'Virode / Viroda', city: 'Virode / Viroda', pincode: '425524', latitude: 21.1314, longitude: 75.8461, delivery_charge: 47.0, distance_km: 8.0, delivery_time: 'Standard Delivery' },
+    { id: '14', region: 'Jalgaon', area: 'Amode / Amoda', city: 'Amode / Amoda', pincode: '425524', latitude: 21.1486, longitude: 75.8283, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
+    { id: '15', region: 'Jalgaon', area: 'Pimprud', city: 'Pimprud', pincode: '425524', latitude: 21.1240, longitude: 75.8250, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
+    { id: '16', region: 'Jalgaon', area: 'Bamnod', city: 'Bamnod', pincode: '425503', latitude: 21.1345, longitude: 75.8025, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
+    { id: '17', region: 'Jalgaon', area: 'Wadhode Pr. Savda', city: 'Wadhode Pr. Savda', pincode: '425524', latitude: 21.1520, longitude: 75.8150, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
+    { id: '18', region: 'Jalgaon', area: 'Vanoli', city: 'Vanoli', pincode: '425503', latitude: 21.1760, longitude: 75.7920, delivery_charge: 59.0, distance_km: 10.0, delivery_time: 'Standard Delivery' },
+    { id: '19', region: 'Jalgaon', area: 'Karanji', city: 'Karanji', pincode: '425503', latitude: 21.1920, longitude: 75.8600, delivery_charge: 59.0, distance_km: 10.0, delivery_time: 'Standard Delivery' },
+    { id: '20', region: 'Jalgaon', area: 'Andalwadi', city: 'Andalwadi', pincode: '425502', latitude: 21.1398, longitude: 75.9445, delivery_charge: 65.0, distance_km: 11.0, delivery_time: 'Standard Delivery' },
+    { id: '21', region: 'Jalgaon', area: 'Mhaiswadi', city: 'Mhaiswadi', pincode: '425503', latitude: 21.1680, longitude: 75.9350, delivery_charge: 65.0, distance_km: 11.0, delivery_time: 'Standard Delivery' },
+    { id: '22', region: 'Jalgaon', area: 'Tandalwadi', city: 'Tandalwadi', pincode: '425502', latitude: 21.1096, longitude: 75.9565, delivery_charge: 71.0, distance_km: 12.0, delivery_time: 'Standard Delivery' },
+    { id: '23', region: 'Jalgaon', area: 'Dasanur', city: 'Dasanur', pincode: '425506', latitude: 21.1450, longitude: 75.9390, delivery_charge: 77.0, distance_km: 13.0, delivery_time: 'Standard Delivery' },
+    { id: '24', region: 'Jalgaon', area: 'Padalse', city: 'Padalse', pincode: '425519', latitude: 21.1090, longitude: 75.7987, delivery_charge: 77.0, distance_km: 13.0, delivery_time: 'Standard Delivery' },
+    { id: '25', region: 'Jalgaon', area: 'Singanur', city: 'Singanur', pincode: '425506', latitude: 21.1472, longitude: 75.9539, delivery_charge: 83.0, distance_km: 14.0, delivery_time: 'Standard Delivery' },
+    { id: '26', region: 'Jalgaon', area: 'Chinawal', city: 'Chinawal', pincode: '425505', latitude: 21.1958, longitude: 75.9269, delivery_charge: 83.0, distance_km: 14.0, delivery_time: 'Standard Delivery' },
+    { id: '27', region: 'Jalgaon', area: 'Bhalod', city: 'Bhalod', pincode: '425304', latitude: 21.1638, longitude: 75.7706, delivery_charge: 89.0, distance_km: 15.0, delivery_time: 'Standard Delivery' },
+    { id: '28', region: 'Jalgaon', area: 'Marul', city: 'Marul', pincode: '425524', latitude: 21.2119, longitude: 75.8040, delivery_charge: 89.0, distance_km: 15.0, delivery_time: 'Standard Delivery' }
 ];
 
 let storeCoupons = DEFAULT_COUPONS;
@@ -1385,24 +1385,29 @@ async function fetchLocationsFromAPI() {
         if (response && response.ok) {
             const data = await response.json();
             if (Array.isArray(data)) {
-                state.serviceableLocations = data.map(l => ({
-                    id: String(l.id),
-                    region: (l.region && String(l.region).trim()) ? String(l.region).trim() : 'Savda',
-                    area: l.city || l.area || 'Savda',
-                    city: l.city || l.area || 'Savda',
-                    pincode: String(l.pincode),
-                    latitude: (l.latitude !== undefined && l.latitude !== null && l.latitude !== '') ? parseFloat(l.latitude) : null,
-                    longitude: (l.longitude !== undefined && l.longitude !== null && l.longitude !== '') ? parseFloat(l.longitude) : null,
-                    delivery_time: l.delivery_time || 'Standard Delivery',
-                    delivery_charge: (l.delivery_charge !== undefined && l.delivery_charge !== null && l.delivery_charge !== '') ? parseFloat(l.delivery_charge) : null,
-                    distance_km: (l.distance_km !== undefined && l.distance_km !== null && l.distance_km !== '') ? parseFloat(l.distance_km) : null,
-                    min_order_value: (l.min_order_value !== undefined && l.min_order_value !== null && l.min_order_value !== '') ? parseFloat(l.min_order_value) : null,
-                    is_active: l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false'
-                }));
+                state.serviceableLocations = data.map(l => {
+                    const rawReg = (l.region && String(l.region).trim()) ? String(l.region).trim() : '';
+                    const cleanReg = (!rawReg || rawReg.toLowerCase() === 'savda') ? 'Jalgaon' : rawReg;
+                    return {
+                        id: String(l.id),
+                        region: cleanReg,
+                        area: l.city || l.area || 'Savda',
+                        city: l.city || l.area || 'Savda',
+                        pincode: String(l.pincode),
+                        latitude: (l.latitude !== undefined && l.latitude !== null && l.latitude !== '') ? parseFloat(l.latitude) : null,
+                        longitude: (l.longitude !== undefined && l.longitude !== null && l.longitude !== '') ? parseFloat(l.longitude) : null,
+                        delivery_time: l.delivery_time || 'Standard Delivery',
+                        delivery_charge: (l.delivery_charge !== undefined && l.delivery_charge !== null && l.delivery_charge !== '') ? parseFloat(l.delivery_charge) : null,
+                        distance_km: (l.distance_km !== undefined && l.distance_km !== null && l.distance_km !== '') ? parseFloat(l.distance_km) : null,
+                        min_order_value: (l.min_order_value !== undefined && l.min_order_value !== null && l.min_order_value !== '') ? parseFloat(l.min_order_value) : null,
+                        is_active: l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false'
+                    };
+                });
                 if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
                 if (typeof renderAdminLocationsList === 'function') renderAdminLocationsList();
                 if (typeof renderHeaderLocationSelector === 'function') renderHeaderLocationSelector();
                 if (typeof renderRestaurants === 'function') renderRestaurants();
+                if (typeof renderProducts === 'function') renderProducts();
                 if (typeof updateCartUI === 'function') updateCartUI();
             }
         }
@@ -1940,6 +1945,9 @@ window.renderRestaurants = function() {
                     supplier_company_name: sName,
                     full_name: sName,
                     role: 'supplier',
+                    city: (matchedReg && matchedReg.city) || p.supplier_city || p.city || '',
+                    region: (matchedReg && matchedReg.region) || p.region || '',
+                    location: (matchedReg && matchedReg.location) || '',
                     open_time: (matchedReg && matchedReg.open_time) || '10:00 AM',
                     close_time: (matchedReg && matchedReg.close_time) || '11:00 PM',
                     store_open: isStoreOpen,
@@ -2045,15 +2053,15 @@ window.renderRestaurants = function() {
     } else {
         // Customer / Visitor view: ONLY hide stores that are in EMERGENCY OFFLINE mode!
         // Stores that are Online remain visible on the website with live operating hours/timings (even if closed for the night/afternoon)
-        const activeRegions = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(true) : ['Savda'];
-        const activeCustomerRegion = typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : 'Savda';
+        const activeRegions = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(true) : ['Jalgaon'];
+        const activeCustomerRegion = typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
         displaySuppliers = suppliers.filter(sup => {
             const status = evaluateUserStoreHours(sup);
             // ONLY exclude if store is emergency offline (manually closed)
             if (status.isManuallyClosed || sup.store_open === false || sup.store_open === 0 || sup.store_open === 'false') {
                 return false; // Emergency offline: hide completely from customer website
             }
-            if (activeRegions.length > 1 && typeof window.getSupplierRegion === 'function') {
+            if (activeCustomerRegion && activeRegions.length > 1 && typeof window.getSupplierRegion === 'function') {
                 const supRegion = window.getSupplierRegion(sup);
                 if (supRegion && supRegion.toLowerCase() !== 'all' && supRegion.toLowerCase() !== activeCustomerRegion.toLowerCase()) {
                     return false;
@@ -2086,10 +2094,19 @@ window.renderRestaurants = function() {
     }
 
     if (displaySuppliers.length === 0) {
+        const selReg = typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
+        const emptyMsg = selReg
+            ? `No partner restaurants live in <strong>${selReg}</strong> region yet.`
+            : 'No partner restaurants or supplier stores registered yet.';
+        const switchHint = selReg
+            ? `<p style="margin: 6px 0 12px; font-size: 0.84rem; color: #64748B;">Showing stores only for <strong>${selReg}</strong>. Add a ${selReg} restaurant in Admin or switch village/region.</p>
+               <button type="button" class="btn btn-secondary btn-sm" onclick="toggleLocationDropdown(event)"><i class="fa-solid fa-location-dot text-danger"></i> Change Village / Region</button>`
+            : '';
         restaurantsGrid.innerHTML = `
             <div style="grid-column: 1 / -1; text-align: center; padding: 32px 20px; color: var(--text-muted); background: white; border-radius: 16px; border: 1.5px dashed #CBD5E1;">
                 <i class="fa-solid fa-store-slash" style="font-size: 2.2rem; margin-bottom: 10px; color: #94A3B8;"></i>
-                <p style="margin: 0; font-weight: 700; color: #334155; font-size: 1rem;">No partner restaurants or supplier stores registered yet.</p>
+                <p style="margin: 0; font-weight: 700; color: #334155; font-size: 1rem;">${emptyMsg}</p>
+                ${switchHint}
             </div>
         `;
         return;
@@ -2878,6 +2895,10 @@ window.clearRestaurantFilter = function() {
 
 // 7. RENDER PRODUCTS
 function renderProducts() {
+    const isAdminOrSupplier = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || state.currentUser.role === 'supplier');
+    const activeRegionsList = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(true) : ['Jalgaon'];
+    const activeCustomerReg = !isAdminOrSupplier && typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
+
     let filtered = state.products.filter(p => {
         const isOnline = isProductOnline(p);
         const canEdit = canUserEditProduct(p);
@@ -2885,6 +2906,28 @@ function renderProducts() {
         // Hide offline products from customers browsing the store
         if (!isOnline && !canEdit) {
             return false;
+        }
+
+        // Region Filter for Customer Product Grid: hide partner restaurant dishes from other regions
+        if (activeCustomerReg && activeRegionsList.length > 1 && typeof window.getSupplierRegion === 'function') {
+            const pRegion = (p.region && String(p.region).trim()) ? window.getLocationRegion({ region: p.region }) : null;
+            if (pRegion && pRegion.toLowerCase() !== 'all' && pRegion.toLowerCase() !== activeCustomerReg.toLowerCase()) {
+                return false;
+            }
+            const sName = String(p.supplier_name || p.supplierName || '').trim();
+            if (sName) {
+                const sLower = sName.toLowerCase();
+                const isPlatformGeneric = ['dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 'freshkart mandi', 'direct mandi', 'itc agro', 'fresh farm', 'ramesh kirana', 'amul anand dairy', 'amul dairy', 'maharashtra farmers', 'desi kirana', 'supplier', 'yashika rangoli'].some(k => sLower === k || sLower.includes(k));
+                if (!isPlatformGeneric) {
+                    const matchedRegUser = (typeof registeredUsers !== 'undefined' ? registeredUsers : []).find(u =>
+                        u && (u.role === 'supplier' || u.supplier_company_name) && window.isSameSupplierEntity && window.isSameSupplierEntity(u, { username: sLower, supplier_company_name: sName })
+                    );
+                    const supReg = matchedRegUser ? window.getSupplierRegion(matchedRegUser) : window.getSupplierRegion({ supplier_company_name: sName, city: p.supplier_city || p.city || '', region: p.region || '' });
+                    if (supReg && supReg.toLowerCase() !== 'all' && supReg.toLowerCase() !== activeCustomerReg.toLowerCase()) {
+                        return false;
+                    }
+                }
+            }
         }
 
         // Restaurant Filter: When clicking a restaurant, show ONLY their items!
@@ -4786,13 +4829,14 @@ function renderAdminLocationsList() {
     // Populate datalist & region filter chips
     const regionCounts = {};
     state.serviceableLocations.forEach(l => {
-        const r = (l.region && String(l.region).trim()) || 'Savda';
+        const rawR = (l.region && String(l.region).trim()) || '';
+        const r = (!rawR || rawR.toLowerCase() === 'savda') ? 'Jalgaon' : rawR;
         regionCounts[r] = (regionCounts[r] || 0) + 1;
     });
-    const uniqueRegions = Object.keys(regionCounts).sort((a, b) => a === 'Savda' ? -1 : b === 'Savda' ? 1 : a.localeCompare(b));
+    const uniqueRegions = Object.keys(regionCounts).sort((a, b) => a === 'Jalgaon' ? -1 : b === 'Jalgaon' ? 1 : a.localeCompare(b));
     const datalistEl = document.getElementById('adminRegionDatalist');
     if (datalistEl) {
-        const mergedRegions = Array.from(new Set([...uniqueRegions, 'Savda', 'Pune', 'Jalgaon', 'Bhusawal']));
+        const mergedRegions = Array.from(new Set([...uniqueRegions, 'Jalgaon', 'Pune', 'Bhusawal']));
         datalistEl.innerHTML = mergedRegions.map(r => `<option value="${r}"></option>`).join('');
     }
     if (window._adminLocationRegionFilter !== 'all' && !regionCounts[window._adminLocationRegionFilter]) {
@@ -4823,7 +4867,8 @@ function renderAdminLocationsList() {
     const filterInput = document.getElementById('adminLocationFilterInput');
     const q = filterInput ? String(filterInput.value || '').trim().toLowerCase() : '';
     const filtered = state.serviceableLocations.filter(l => {
-        const r = (l.region && String(l.region).trim()) || 'Savda';
+        const rawR = (l.region && String(l.region).trim()) || '';
+        const r = (!rawR || rawR.toLowerCase() === 'savda') ? 'Jalgaon' : rawR;
         if (window._adminLocationRegionFilter !== 'all' && r !== window._adminLocationRegionFilter) return false;
         if (!q) return true;
         const a = String(l.area || l.city || '').toLowerCase();
@@ -4838,7 +4883,8 @@ function renderAdminLocationsList() {
 
     container.innerHTML = filtered.map(l => {
         const areaName = l.area || l.city || 'Location';
-        const regionName = (l.region && String(l.region).trim()) || 'Savda';
+        const rawR = (l.region && String(l.region).trim()) || '';
+        const regionName = (!rawR || rawR.toLowerCase() === 'savda') ? 'Jalgaon' : rawR;
         const isLocActive = l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false';
         const statusBadge = isLocActive
             ? `<span style="background: #DCFCE7; color: #166534; font-weight: 800; font-size: 0.7rem; padding: 2px 7px; border-radius: 12px; border: 1px solid #86EFAC;">🟢 ONLINE</span>`
@@ -4976,7 +5022,8 @@ window.openEditLocationModal = function(locIdOrArea) {
     const activeSelect = document.getElementById('editLocationActiveSelect');
 
     if (idInput) idInput.value = loc.id;
-    if (regInput) regInput.value = (loc.region && String(loc.region).trim()) || 'Savda';
+    const rawEditReg = (loc.region && String(loc.region).trim()) || '';
+    if (regInput) regInput.value = (!rawEditReg || rawEditReg.toLowerCase() === 'savda') ? 'Jalgaon' : rawEditReg;
     if (areaInput) areaInput.value = loc.area || loc.city || '';
     if (pinInput) pinInput.value = loc.pincode || '';
     if (chargeInput) chargeInput.value = (loc.delivery_charge !== null && loc.delivery_charge !== undefined) ? loc.delivery_charge : '';
@@ -5004,7 +5051,7 @@ window.handleUpdateLocationSubmit = async function(e) {
     if (e) e.preventDefault();
     const id = document.getElementById('editLocationId').value;
     const regEl = document.getElementById('editLocationRegionInput');
-    const region = (regEl && regEl.value.trim()) ? regEl.value.trim() : 'Savda';
+    const region = (regEl && regEl.value.trim()) ? regEl.value.trim() : 'Jalgaon';
     const area = document.getElementById('editLocationAreaInput').value.trim();
     const pincode = document.getElementById('editLocationPincodeInput').value.trim();
     const chargeVal = document.getElementById('editLocationChargeInput').value.trim();
@@ -5384,7 +5431,7 @@ window.handleCreateLocationSubmit = async function(e) {
     const lngInput = document.getElementById('locationLngInput');
     const timeInput = document.getElementById('locationDeliveryTimeInput');
 
-    const region = (regionInput && regionInput.value.trim()) ? regionInput.value.trim() : 'Savda';
+    const region = (regionInput && regionInput.value.trim()) ? regionInput.value.trim() : 'Jalgaon';
     const area = areaInput ? areaInput.value.trim() : '';
     const pincode = pincodeInput ? pincodeInput.value.trim() : '';
     const chargeVal = chargeInput ? chargeInput.value.trim() : '';
@@ -9640,7 +9687,7 @@ function setupEventListeners() {
             // Attach live GPS pin + region for delivery rider & multi-region tracking
             let gpsPin = null;
             try { gpsPin = JSON.parse(sessionStorage.getItem('dropzyy_customer_gps') || 'null'); } catch (e) {}
-            const destRegion = checkoutDest && checkoutDest.region ? String(checkoutDest.region).trim() : (typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : 'Savda');
+            const destRegion = checkoutDest && checkoutDest.region ? String(checkoutDest.region).trim() : (typeof window.getSelectedRegion === 'function' ? (window.getSelectedRegion() || 'Jalgaon') : 'Jalgaon');
             const gpsValid = gpsPin && typeof gpsPin.latitude === 'number' && typeof gpsPin.longitude === 'number';
 
             // Save order to history
@@ -14883,7 +14930,9 @@ window._cartPromptZone = 'all';
 window._cartPromptRegion = null;
 
 window.getLocationRegion = function(loc) {
-    return (loc && loc.region && String(loc.region).trim()) ? String(loc.region).trim() : 'Savda';
+    const raw = (loc && loc.region && String(loc.region).trim()) ? String(loc.region).trim() : '';
+    if (!raw || raw.toLowerCase() === 'savda') return 'Jalgaon';
+    return raw;
 };
 
 window.getAvailableRegions = function(activeOnly = true) {
@@ -14893,8 +14942,8 @@ window.getAvailableRegions = function(activeOnly = true) {
     const seen = new Set();
     locs.forEach(l => seen.add(window.getLocationRegion(l)));
     const arr = Array.from(seen);
-    arr.sort((a, b) => a.toLowerCase() === 'savda' ? -1 : b.toLowerCase() === 'savda' ? 1 : a.localeCompare(b));
-    return arr.length > 0 ? arr : ['Savda'];
+    arr.sort((a, b) => a.toLowerCase() === 'jalgaon' ? -1 : b.toLowerCase() === 'jalgaon' ? 1 : a.localeCompare(b));
+    return arr.length > 0 ? arr : ['Jalgaon'];
 };
 
 window.getSelectedRegion = function() {
@@ -14906,20 +14955,37 @@ window.getSelectedRegion = function() {
             ? window.findMatchingLocation(locations, rawSel.area || rawSel.city, rawSel.pincode, rawSel.id)
             : null;
         if (matched) return window.getLocationRegion(matched);
-        if (rawSel.region) return String(rawSel.region).trim();
+        if (rawSel.region) return window.getLocationRegion(rawSel);
     }
-    return locations[0] ? window.getLocationRegion(locations[0]) : 'Savda';
+    return null;
 };
 
 window.getSupplierRegion = function(sup) {
-    if (!sup) return 'Savda';
-    if (sup.region && String(sup.region).trim()) return String(sup.region).trim();
-    const regions = window.getAvailableRegions(false).filter(r => r.toLowerCase() !== 'savda');
-    const supCity = String(sup.city || sup.location || '').toLowerCase();
-    for (const r of regions) {
-        if (supCity && supCity.includes(r.toLowerCase())) return r;
+    if (!sup) return 'Jalgaon';
+    if (sup.region && String(sup.region).trim()) {
+        const sr = String(sup.region).trim();
+        return sr.toLowerCase() === 'savda' ? 'Jalgaon' : sr;
     }
-    return 'Savda';
+    const supCity = String(sup.city || sup.location || '').trim().toLowerCase();
+    if (!supCity) return 'Jalgaon';
+
+    // Match against all configured serviceable villages or regions (so city="Lonikand" OR city="Pune" resolves to "Pune")
+    const locs = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
+        ? state.serviceableLocations
+        : DEFAULT_LOCATIONS;
+    for (const loc of locs) {
+        const lReg = window.getLocationRegion(loc);
+        const lName = String(loc.area || loc.city || '').trim().toLowerCase();
+        if (lName && (supCity === lName || supCity.includes(lName))) {
+            return lReg;
+        }
+    }
+
+    const regions = window.getAvailableRegions(false).filter(r => r.toLowerCase() !== 'jalgaon' && r.toLowerCase() !== 'savda');
+    for (const r of regions) {
+        if (supCity.includes(r.toLowerCase())) return r;
+    }
+    return 'Jalgaon';
 };
 
 window.getCartRegion = function() {
@@ -14949,6 +15015,16 @@ function haversineDistanceKm(lat1, lon1, lat2, lon2) {
               Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
               Math.sin(dLon / 2) * Math.sin(dLon / 2);
     return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function refreshStorefrontForRegionChange(prevRegion, newRegion) {
+    if (String(prevRegion || '').toLowerCase() === String(newRegion || '').toLowerCase()) return;
+    if (typeof state !== 'undefined' && state.activeSupplierFilter) {
+        state.activeSupplierFilter = null;
+    }
+    if (typeof window.renderRestaurants === 'function') window.renderRestaurants();
+    if (typeof renderProducts === 'function') renderProducts();
+    if (typeof renderCategoryPills === 'function') renderCategoryPills();
 }
 
 function clearCartForRegionSwitch(targetRegion) {
@@ -15057,7 +15133,7 @@ window.renderHeaderLocationSelector = function() {
     if (badge) badge.textContent = countText;
     if (mBadge) mBadge.textContent = countText;
 
-    // Load active selected location from sessionStorage or default to first active (Savda)
+    // Load active selected location ONLY if user already picked or GPS-detected one in this session
     let rawSel = null;
     try {
         rawSel = JSON.parse(sessionStorage.getItem("dropzyy_selected_location") || 'null');
@@ -15067,20 +15143,21 @@ window.renderHeaderLocationSelector = function() {
     if (rawSel && typeof window.findMatchingLocation === 'function') {
         selectedLoc = window.findMatchingLocation(locations, rawSel.area || rawSel.city, rawSel.pincode, rawSel.id);
     }
-    if (!selectedLoc) {
-        selectedLoc = locations[0] || { id: '1', region: 'Savda', area: 'Savda', city: 'Savda', pincode: '425502', distance_km: 0, delivery_charge: 29 };
-    }
 
-    const selectedRegion = window.getLocationRegion(selectedLoc);
-    const areaName = selectedLoc.area || selectedLoc.city || 'Savda';
-    const subText = regions.length > 1
-        ? `${selectedRegion} • Pin ${selectedLoc.pincode}`
-        : (selectedLoc.pincode ? `Pincode: ${selectedLoc.pincode}` : 'Savda, MH');
+    const dIcon = document.getElementById('headerLocationIcon');
+    const mIcon = document.getElementById('mobileLocationIcon');
+    const selectedRegion = selectedLoc ? window.getLocationRegion(selectedLoc) : (regions.includes('Jalgaon') ? 'Jalgaon' : (regions[0] || 'Jalgaon'));
+    const areaName = selectedLoc ? (selectedLoc.area || selectedLoc.city || 'Detect Location') : 'Detect Location';
+    const subText = selectedLoc
+        ? (regions.length > 1 ? `${selectedRegion} • Pin ${selectedLoc.pincode}` : (selectedLoc.pincode ? `Pincode: ${selectedLoc.pincode}` : `${selectedRegion}, MH`))
+        : 'Tap GPS or pick village';
 
     if (dArea) dArea.textContent = areaName;
     if (dCity) dCity.textContent = subText;
     if (mArea) mArea.textContent = areaName;
     if (mCity) mCity.textContent = subText;
+    if (dIcon) dIcon.className = selectedLoc ? 'fa-solid fa-location-dot location-pin-icon text-danger' : 'fa-solid fa-location-crosshairs location-pin-icon text-danger';
+    if (mIcon) mIcon.className = selectedLoc ? 'fa-solid fa-location-dot location-pin-icon text-danger' : 'fa-solid fa-location-crosshairs location-pin-icon text-danger';
 
     const buildRegionChips = (mode) => {
         const el = document.getElementById(mode === 'mobile' ? 'headerRegionChipsMobile' : 'headerRegionChipsDesktop');
@@ -15139,8 +15216,8 @@ window.renderHeaderLocationSelector = function() {
         return filtered.map(loc => {
             const aName = loc.area || loc.city;
             const locReg = window.getLocationRegion(loc);
-            const isSel = (String(loc.id) === String(selectedLoc.id)) ||
-                (String(loc.pincode) === String(selectedLoc.pincode) && String(aName).toLowerCase() === String(areaName).toLowerCase());
+            const isSel = Boolean(selectedLoc) && ((String(loc.id) === String(selectedLoc.id)) ||
+                (String(loc.pincode) === String(selectedLoc.pincode) && String(aName).toLowerCase() === String(areaName).toLowerCase()));
             const fee = getEffectiveVillageFee(loc);
             const kmText = (loc.distance_km !== undefined && loc.distance_km !== null && loc.distance_km !== '') ? ` • ${loc.distance_km} KM` : '';
             const safeId = String(loc.id || '').replace(/'/g, "\\'");
@@ -15182,7 +15259,7 @@ window.selectDeliveryLocation = function(locIdOrPin, areaName, pincode) {
     }
 
     if (loc) {
-        const prevRegion = window.getSelectedRegion();
+        const prevRegion = window.getSelectedRegion() || '';
         if (!window.confirmRegionSwitchIfNeeded(loc)) return;
 
         const newRegion = window.getLocationRegion(loc);
@@ -15193,9 +15270,7 @@ window.selectDeliveryLocation = function(locIdOrPin, areaName, pincode) {
             sessionStorage.setItem("dropzyy_location_confirmed", "1");
         } catch(e) {}
         window.renderHeaderLocationSelector();
-        if (prevRegion.toLowerCase() !== newRegion.toLowerCase() && typeof window.renderRestaurants === 'function') {
-            window.renderRestaurants();
-        }
+        refreshStorefrontForRegionChange(prevRegion, newRegion);
         if (typeof updateCartUI === 'function') updateCartUI();
         const dDropdown = document.getElementById('headerLocationDropdown');
         const mDropdown = document.getElementById('mobileLocationDropdown');
@@ -15218,7 +15293,9 @@ window.openCartAddressPromptModal = function(addedProductName = null, fromCartCh
 
     window._cartPromptZone = 'all';
     const cartReg = window.getCartRegion();
-    window._cartPromptRegion = cartReg || window.getSelectedRegion();
+    const selReg = window.getSelectedRegion();
+    const regions = window.getAvailableRegions(true);
+    window._cartPromptRegion = cartReg || selReg || (regions.includes('Jalgaon') ? 'Jalgaon' : regions[0]);
     const chips = document.querySelectorAll('#cartPromptZoneChips .loc-zone-chip');
     chips.forEach((b, i) => b.classList.toggle('active', i === 0));
 
@@ -15302,7 +15379,7 @@ window.renderCartAddressPromptList = function() {
     const regions = window.getAvailableRegions(true);
     const cartReg = window.getCartRegion();
     if (!window._cartPromptRegion || (window._cartPromptRegion !== 'all' && !regions.includes(window._cartPromptRegion))) {
-        window._cartPromptRegion = cartReg || window.getSelectedRegion();
+        window._cartPromptRegion = cartReg || window.getSelectedRegion() || (regions.includes('Jalgaon') ? 'Jalgaon' : regions[0]);
     }
     const activeReg = window._cartPromptRegion;
 
@@ -15415,7 +15492,7 @@ window.selectCartPromptVillage = function(locId, areaName, pincode) {
     }
 
     if (loc) {
-        const prevRegion = window.getSelectedRegion();
+        const prevRegion = window.getSelectedRegion() || '';
         if (!window.confirmRegionSwitchIfNeeded(loc)) return;
         const newRegion = window.getLocationRegion(loc);
         window._headerLocationRegion.desktop = newRegion;
@@ -15436,9 +15513,7 @@ window.selectCartPromptVillage = function(locId, areaName, pincode) {
         if (stEl && streetEl && streetEl.value.trim()) stEl.value = streetEl.value.trim();
 
         if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
-        if (prevRegion.toLowerCase() !== newRegion.toLowerCase() && typeof window.renderRestaurants === 'function') {
-            window.renderRestaurants();
-        }
+        refreshStorefrontForRegionChange(prevRegion, newRegion);
         if (typeof updateCartUI === 'function') updateCartUI();
 
         const subtotal = (state && Array.isArray(state.cart)) ? state.cart.reduce((sum, item) => sum + (item.price * item.qty), 0) : 0;
@@ -15522,7 +15597,7 @@ window.detectCustomerLiveLocation = function(source = 'header', event) {
             }
 
             if (nearest && nearestDist <= 25) {
-                const prevRegion = window.getSelectedRegion();
+                const prevRegion = window.getSelectedRegion() || '';
                 if (!window.confirmRegionSwitchIfNeeded(nearest)) {
                     if (cartPromptStatusEl && source === 'cartPrompt') {
                         cartPromptStatusEl.textContent = `📍 GPS pinned (${lat.toFixed(4)}, ${lng.toFixed(4)}), kept existing region.`;
@@ -15548,9 +15623,7 @@ window.detectCustomerLiveLocation = function(source = 'header', event) {
 
                 if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
                 if (typeof window.renderCartAddressPromptList === 'function') window.renderCartAddressPromptList();
-                if (prevRegion.toLowerCase() !== nRegion.toLowerCase() && typeof window.renderRestaurants === 'function') {
-                    window.renderRestaurants();
-                }
+                refreshStorefrontForRegionChange(prevRegion, nRegion);
                 if (typeof updateCartUI === 'function') updateCartUI();
 
                 const distLabel = nearestDist < 1 ? `${Math.round(nearestDist * 1000)}m` : `${nearestDist.toFixed(1)} km`;

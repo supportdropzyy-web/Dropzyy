@@ -208,14 +208,14 @@
                 </a>
 
                 <!-- Admin-Configured Delivery Location Dropdown Selector -->
-                <div class="header-location-selector" id="headerLocationSelector" onclick="toggleLocationDropdown(event)" title="Choose Delivery Location (Admin Configured)">
-                    <i class="fa-solid fa-location-dot location-pin-icon text-danger"></i>
+                <div class="header-location-selector" id="headerLocationSelector" onclick="toggleLocationDropdown(event)" title="Detect Live Location or Choose Village">
+                    <i class="fa-solid fa-location-crosshairs location-pin-icon text-danger" id="headerLocationIcon"></i>
                     <div class="location-label-group">
                         <div class="location-title">
-                            <span id="headerSelectedLocationArea">Shivaji Nagar</span>
+                            <span id="headerSelectedLocationArea">Detect Location</span>
                             <i class="fa-solid fa-chevron-down location-caret"></i>
                         </div>
-                        <div class="location-sub" id="headerSelectedLocationCity">Pune, India</div>
+                        <div class="location-sub" id="headerSelectedLocationCity">Tap GPS or pick village</div>
                     </div>
 
                     <!-- Dropdown Menu displaying Admin-Added Locations -->
@@ -326,14 +326,14 @@
                 </a>
 
                 <!-- Location Selector -->
-                <div class="header-location-selector mobile-loc-selector" id="mobileHeaderLocationSelector" onclick="toggleLocationDropdown(event)" title="Change Location" style="flex: 1; min-width: 0; padding: 4px 8px;">
-                    <i class="fa-solid fa-location-dot location-pin-icon text-danger" style="font-size: 1.1rem;"></i>
+                <div class="header-location-selector mobile-loc-selector" id="mobileHeaderLocationSelector" onclick="toggleLocationDropdown(event)" title="Detect Live Location or Change Village" style="flex: 1; min-width: 0; padding: 4px 8px;">
+                    <i class="fa-solid fa-location-crosshairs location-pin-icon text-danger" id="mobileLocationIcon" style="font-size: 1.1rem;"></i>
                     <div class="location-label-group" style="min-width: 0;">
                         <div class="location-title" style="font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            <span id="mobileSelectedLocationArea">Savda</span>
+                            <span id="mobileSelectedLocationArea">Detect Location</span>
                             <i class="fa-solid fa-chevron-down location-caret" style="color: #64748B; font-size: 0.6rem;"></i>
                         </div>
-                        <div class="location-sub" id="mobileSelectedLocationCity" style="color: #64748B; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Pincode: 425502</div>
+                        <div class="location-sub" id="mobileSelectedLocationCity" style="color: #64748B; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Tap GPS or pick village</div>
                     </div>
 
                     <!-- Mobile Dropdown Menu displaying Admin Locations -->
@@ -1803,9 +1803,8 @@
         </div>
 
         <datalist id="adminRegionDatalist">
-            <option value="Savda"></option>
-            <option value="Pune"></option>
             <option value="Jalgaon"></option>
+            <option value="Pune"></option>
             <option value="Bhusawal"></option>
         </datalist>
 
@@ -1814,7 +1813,7 @@
             <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px;">
                 <div class="form-group">
                     <label for="locationRegionInput">Region / Hub *</label>
-                    <input type="text" id="locationRegionInput" list="adminRegionDatalist" required value="Savda" placeholder="e.g. Savda, Pune">
+                    <input type="text" id="locationRegionInput" list="adminRegionDatalist" required value="Jalgaon" placeholder="e.g. Jalgaon, Pune">
                 </div>
                 <div class="form-group">
                     <label for="locationAreaInput">Village / Area Name *</label>

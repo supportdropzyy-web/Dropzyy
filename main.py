@@ -213,7 +213,7 @@ def auto_migrate_db():
             ("distance_km", "FLOAT DEFAULT NULL"),
             ("min_order_value", "FLOAT DEFAULT NULL"),
             ("is_active", "BOOLEAN DEFAULT 1"),
-            ("region", "VARCHAR DEFAULT 'Savda'"),
+            ("region", "VARCHAR DEFAULT 'Jalgaon'"),
             ("latitude", "FLOAT DEFAULT NULL"),
             ("longitude", "FLOAT DEFAULT NULL")
         ]:
@@ -793,7 +793,7 @@ def seed_initial_data(db: Session):
                 city=v_name,
                 area=v_name,
                 pincode=v_pin,
-                region="Savda",
+                region="Jalgaon",
                 latitude=SAVDA_VILLAGE_COORDS.get(v_name.lower(), (None, None))[0],
                 longitude=SAVDA_VILLAGE_COORDS.get(v_name.lower(), (None, None))[1],
                 distance_km=v_km,
@@ -804,11 +804,12 @@ def seed_initial_data(db: Session):
         ])
         db.commit()
     else:
-        # Backfill missing region and coordinates for existing Savda villages
+        # Backfill missing region (or rename Savda region -> Jalgaon) and coordinates for existing villages
         changed_loc = False
         for loc in db.query(models.Location).all():
-            if not getattr(loc, "region", None):
-                loc.region = "Savda"
+            cur_reg = str(getattr(loc, "region", "") or "").strip()
+            if not cur_reg or cur_reg.lower() == "savda":
+                loc.region = "Jalgaon"
                 changed_loc = True
             key = str(loc.city or loc.area or "").strip().lower()
             if (getattr(loc, "latitude", None) is None or getattr(loc, "longitude", None) is None) and key in SAVDA_VILLAGE_COORDS:
@@ -5303,7 +5304,8 @@ def get_locations(db: Session = Depends(get_db)):
             for idx, l in enumerate(m_locs):
                 loc_id = l.get("id") or str(l.get("_id") or (idx + 1))
                 city_name = str(l.get("city") or l.get("area") or "Savda")
-                region_name = str(l.get("region") or "").strip() or "Savda"
+                raw_reg = str(l.get("region") or "").strip()
+                region_name = "Jalgaon" if (not raw_reg or raw_reg.lower() == "savda") else raw_reg
                 d_charge = _parse_opt_float(l.get("delivery_charge"))
                 d_km = _parse_opt_float(l.get("distance_km"))
                 d_min = _parse_opt_float(l.get("min_order_value"))
@@ -5334,11 +5336,13 @@ def get_locations(db: Session = Depends(get_db)):
         lng = getattr(l, "longitude", None)
         if (lat is None or lng is None) and city_name.strip().lower() in DEFAULT_SAVDA_COORDS_LOOKUP:
             lat, lng = DEFAULT_SAVDA_COORDS_LOOKUP[city_name.strip().lower()]
+        raw_reg = str(getattr(l, "region", None) or "").strip()
+        region_name = "Jalgaon" if (not raw_reg or raw_reg.lower() == "savda") else raw_reg
         res.append(schemas.LocationResponse(
             id=l.id,
             city=city_name,
             pincode=l.pincode,
-            region=str(getattr(l, "region", None) or "Savda"),
+            region=region_name,
             latitude=lat,
             longitude=lng,
             delivery_time=l.delivery_time or "Standard Delivery",
@@ -5354,7 +5358,7 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
     pin_clean = str(loc_data.pincode).strip()
     city_clean = str(loc_data.city or "").strip()
     city_lower = city_clean.lower()
-    region_clean = str(loc_data.region or "Savda").strip() or "Savda"
+    region_clean = str(loc_data.region or "Jalgaon").strip() or "Jalgaon"
     lat_val = _parse_opt_float(loc_data.latitude)
     lng_val = _parse_opt_float(loc_data.longitude)
     if (lat_val is None or lng_val is None) and city_lower in DEFAULT_SAVDA_COORDS_LOOKUP:
@@ -5518,7 +5522,7 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
     res_km = data.distance_km if "distance_km" in fields_set else (data.distance_km if data.distance_km is not None else (target_loc.distance_km if target_loc else None))
     res_min = data.min_order_value if "min_order_value" in fields_set else (data.min_order_value if data.min_order_value is not None else (getattr(target_loc, "min_order_value", None) if target_loc else None))
     res_active = _parse_loc_is_active(data.is_active) if ("is_active" in fields_set or data.is_active is not None) else _parse_loc_is_active(getattr(target_loc, "is_active", True) if target_loc else True)
-    res_region = (data.region.strip() if (data.region and data.region.strip()) else (getattr(target_loc, "region", None) if target_loc else "Savda")) or "Savda"
+    res_region = (data.region.strip() if (data.region and data.region.strip()) else (getattr(target_loc, "region", None) if target_loc else "Jalgaon")) or "Jalgaon"
     res_lat = _parse_opt_float(data.latitude) if ("latitude" in fields_set or data.latitude is not None) else getattr(target_loc, "latitude", None)
     res_lng = _parse_opt_float(data.longitude) if ("longitude" in fields_set or data.longitude is not None) else getattr(target_loc, "longitude", None)
 

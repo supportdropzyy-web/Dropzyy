@@ -143,7 +143,7 @@ class Location(Base):
     city = Column(String, nullable=True)
     area = Column(String, nullable=True)
     pincode = Column(String, nullable=False)
-    region = Column(String, default="Savda")
+    region = Column(String, default="Jalgaon")
     latitude = Column(Float, nullable=True, default=None)
     longitude = Column(Float, nullable=True, default=None)
     delivery_time = Column(String, default="Standard Delivery")

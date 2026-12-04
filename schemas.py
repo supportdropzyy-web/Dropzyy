@@ -293,7 +293,7 @@ class CouponResponse(BaseModel):
 class LocationCreate(BaseModel):
     city: str
     pincode: str
-    region: Optional[str] = "Savda"
+    region: Optional[str] = "Jalgaon"
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     delivery_time: Optional[str] = "Standard Delivery"
@@ -318,7 +318,7 @@ class LocationResponse(BaseModel):
     id: Union[int, str]
     city: str
     pincode: str
-    region: Optional[str] = "Savda"
+    region: Optional[str] = "Jalgaon"
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     delivery_time: str
