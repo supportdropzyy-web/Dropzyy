@@ -15215,7 +15215,6 @@ window.renderHeaderLocationSelector = function() {
             const locReg = window.getLocationRegion(loc);
             const isSel = Boolean(selectedLoc) && ((String(loc.id) === String(selectedLoc.id)) ||
                 (String(loc.pincode) === String(selectedLoc.pincode) && String(aName).toLowerCase() === String(areaName).toLowerCase()));
-            const fee = getEffectiveVillageFee(loc);
             const safeId = String(loc.id || '').replace(/'/g, "\\'");
             const safeName = String(aName).replace(/'/g, "\\'");
             const safePin = String(loc.pincode || '').replace(/'/g, "\\'");
@@ -15229,7 +15228,6 @@ window.renderHeaderLocationSelector = function() {
                         </div>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px;">
-                        <span class="location-delivery-tag">₹${fee}</span>
                         ${isSel ? '<i class="fa-solid fa-circle-check text-primary" style="font-size:0.9rem;"></i>' : ''}
                     </div>
                 </div>
@@ -15272,9 +15270,8 @@ window.selectDeliveryLocation = function(locIdOrPin, areaName, pincode) {
         const mDropdown = document.getElementById('mobileLocationDropdown');
         if (dDropdown) dDropdown.classList.add('hidden');
         if (mDropdown) mDropdown.classList.add('hidden');
-        const fee = getEffectiveVillageFee(loc);
         if (typeof showToast === 'function') {
-            showToast(`📍 Delivery set to <strong>${loc.area || loc.city} (${loc.pincode})</strong> [${newRegion}] • Delivery Fee: ₹${fee}`, 'success');
+            showToast(`📍 Delivery set to <strong>${loc.area || loc.city} (${loc.pincode})</strong> [${newRegion}]`, 'success');
         }
     }
 };
@@ -15630,7 +15627,8 @@ window.detectCustomerLiveLocation = function(source = 'header', event) {
                     if (typeof window.closeAllLocationDropdowns === 'function') window.closeAllLocationDropdowns();
                 }
                 if (typeof showToast === 'function') {
-                    showToast(`📍 GPS detected near <strong>${nName}</strong> [${nRegion}] • Delivery Fee: <strong>₹${fee}</strong>${accNote}`, 'success');
+                    const feePart = (source === 'cartPrompt' || source === 'checkout') ? ` • Delivery Fee: <strong>₹${fee}</strong>` : '';
+                    showToast(`📍 GPS detected near <strong>${nName}</strong> [${nRegion}]${feePart}${accNote}`, 'success');
                 }
             } else {
                 if (cartPromptStatusEl && source === 'cartPrompt') {
