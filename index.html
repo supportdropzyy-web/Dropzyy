@@ -1001,18 +1001,25 @@
                     </div>
                 </div>
 
-                <!-- Operating City / Location -->
+                <!-- Operating Region & City / Location -->
                 <div style="grid-column: 1 / -1; background: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 10px; padding: 12px 16px;">
                     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 6px;">
                         <label for="supplierCityInput" style="font-size: 0.85rem; font-weight: 700; color: #1E293B; margin: 0; display: flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid fa-location-dot text-primary"></i> Store City / Operating Location:
+                            <i class="fa-solid fa-location-dot text-primary"></i> Store Region &amp; Operating Location:
                         </label>
                         <span id="supplierCityFormattedDisplay" style="font-size: 0.8rem; color: #059669; font-weight: 700;">
                             Live on Site: <strong id="supplierCityFormatted">Savda</strong>
                         </span>
                     </div>
-                    <div style="display: flex; gap: 8px;">
-                        <input type="text" id="supplierCityInput" list="serviceableCitiesList" placeholder="e.g. Savda, Bhusawal, Jalgaon, Mumbai..." style="flex: 1; padding: 8px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.92rem; font-weight: 600; color: #0F172A; background: #FFF;">
+                    <div style="display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px;">
+                        <div style="position: relative;">
+                            <input type="text" id="supplierRegionInput" list="adminRegionDatalist" placeholder="Search Region (e.g. Jalgaon, Pune)" autocomplete="off" oninput="handleSupplierRegionSearch(this.value, 'supplierRegionInput', 'supplierRegionSuggestions', 'supplierCityInput')" onfocus="handleSupplierRegionSearch(this.value, 'supplierRegionInput', 'supplierRegionSuggestions', 'supplierCityInput')" style="width: 100%; padding: 8px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.9rem; font-weight: 700; color: #0F172A; background: #FFF;">
+                            <div id="supplierRegionSuggestions" class="search-suggestions hidden" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1100; max-height: 180px; overflow-y: auto; background: #FFF; border: 1px solid #CBD5E1; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.12);"></div>
+                        </div>
+                        <div style="position: relative;">
+                            <input type="text" id="supplierCityInput" list="serviceableCitiesList" placeholder="Village / City (e.g. Savda, Lonikand)" autocomplete="off" oninput="handleSupplierCitySearch(this.value, 'supplierCityInput', 'supplierCitySuggestions', 'supplierRegionInput')" onfocus="handleSupplierCitySearch(this.value, 'supplierCityInput', 'supplierCitySuggestions', 'supplierRegionInput')" style="width: 100%; padding: 8px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.92rem; font-weight: 600; color: #0F172A; background: #FFF;">
+                            <div id="supplierCitySuggestions" class="search-suggestions hidden" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1100; max-height: 180px; overflow-y: auto; background: #FFF; border: 1px solid #CBD5E1; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.12);"></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1418,9 +1425,16 @@
                     <input type="text" id="adminRegSupplierCompany" placeholder="e.g. Ramesh Kirana Wholesale Co.">
                 </div>
 
-                <div class="form-group" id="adminSupplierCityGroup">
-                    <label for="adminRegCity"><i class="fa-solid fa-location-dot text-primary"></i> City / Location <span style="color: #DC2626;">*</span></label>
-                    <input type="text" id="adminRegCity" list="serviceableCitiesList" placeholder="e.g. Savda, Bhusawal, Jalgaon, Pune..." style="width: 100%; padding: 8px; border: 1.5px solid #CBD5E1; border-radius: 8px;">
+                <div class="form-group" id="adminSupplierRegionGroup" style="position: relative;">
+                    <label for="adminRegRegion"><i class="fa-solid fa-globe text-primary"></i> Service Region <span style="color: #DC2626;">*</span></label>
+                    <input type="text" id="adminRegRegion" list="adminRegionDatalist" placeholder="Search region (e.g. Jalgaon, Pune)..." autocomplete="off" oninput="handleSupplierRegionSearch(this.value, 'adminRegRegion', 'adminRegRegionSuggestions', 'adminRegCity')" onfocus="handleSupplierRegionSearch(this.value, 'adminRegRegion', 'adminRegRegionSuggestions', 'adminRegCity')" style="width: 100%; padding: 8px; border: 1.5px solid #CBD5E1; border-radius: 8px;">
+                    <div id="adminRegRegionSuggestions" class="search-suggestions hidden" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1200; max-height: 180px; overflow-y: auto; background: #FFF; border: 1px solid #CBD5E1; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.14);"></div>
+                </div>
+
+                <div class="form-group" id="adminSupplierCityGroup" style="position: relative;">
+                    <label for="adminRegCity"><i class="fa-solid fa-location-dot text-primary"></i> Village / City Location <span style="color: #DC2626;">*</span></label>
+                    <input type="text" id="adminRegCity" list="serviceableCitiesList" placeholder="Search village (e.g. Savda, Lonikand)..." autocomplete="off" oninput="handleSupplierCitySearch(this.value, 'adminRegCity', 'adminRegCitySuggestions', 'adminRegRegion')" onfocus="handleSupplierCitySearch(this.value, 'adminRegCity', 'adminRegCitySuggestions', 'adminRegRegion')" style="width: 100%; padding: 8px; border: 1.5px solid #CBD5E1; border-radius: 8px;">
+                    <div id="adminRegCitySuggestions" class="search-suggestions hidden" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1200; max-height: 180px; overflow-y: auto; background: #FFF; border: 1px solid #CBD5E1; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.14);"></div>
                 </div>
 
                 <div class="form-group span-2">
@@ -2033,8 +2047,12 @@
                     <input type="text" id="adminUserStreetAddress" placeholder="Street Address">
                 </div>
                 <div class="form-group">
-                    <label for="adminUserCity">City</label>
-                    <input type="text" id="adminUserCity" list="serviceableCitiesDatalist" placeholder="City">
+                    <label for="adminUserRegion">Service Region</label>
+                    <input type="text" id="adminUserRegion" list="adminRegionDatalist" placeholder="e.g. Jalgaon, Pune">
+                </div>
+                <div class="form-group">
+                    <label for="adminUserCity">City / Village</label>
+                    <input type="text" id="adminUserCity" list="serviceableCitiesDatalist" placeholder="City / Village">
                 </div>
                 <div class="form-group">
                     <label for="adminUserPincode">Pincode</label>

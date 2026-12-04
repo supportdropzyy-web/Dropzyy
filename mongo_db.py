@@ -142,7 +142,7 @@ def mongo_delete_user(username: str) -> bool:
     res = db.users.delete_one({"username": username.strip().lower()})
     return res.deleted_count > 0
 
-def mongo_update_user_timings(identifier: str, open_time: str, close_time: str, store_open: bool, city: str = None) -> bool:
+def mongo_update_user_timings(identifier: str, open_time: str, close_time: str, store_open: bool, city: str = None, region: str = None) -> bool:
     db = get_mongo_db()
     if db is None: return False
     import re
@@ -157,6 +157,8 @@ def mongo_update_user_timings(identifier: str, open_time: str, close_time: str, 
     }
     if city:
         update_data["city"] = city.strip()
+    if region:
+        update_data["region"] = region.strip()
 
     res = db.users.update_many(
         {"$or": [

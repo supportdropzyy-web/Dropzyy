@@ -5139,16 +5139,26 @@ window.handleUpdateLocationSubmit = async function(e) {
 };
 
 function renderServiceableCitiesDatalist() {
-    const datalist = document.getElementById('serviceableCitiesDatalist');
+    const datalist = document.getElementById('serviceableCitiesList');
+    const datalistAlt = document.getElementById('serviceableCitiesDatalist');
+    const regDatalist = document.getElementById('adminRegionDatalist');
     const quickContainer = document.getElementById('checkoutQuickLocations');
     const activeLocations = typeof window.getActiveServiceableLocations === 'function'
         ? window.getActiveServiceableLocations()
         : (state.serviceableLocations || []);
 
-    if (datalist) {
-        datalist.innerHTML = activeLocations.map(l => 
-            `<option value="${l.area}">${l.area} (Pincode: ${l.pincode})</option>`
-        ).join('');
+    const optsHtml = activeLocations.map(l => {
+        const reg = typeof window.getLocationRegion === 'function' ? window.getLocationRegion(l) : (l.region || 'Jalgaon');
+        const name = l.area || l.city || '';
+        return `<option value="${name}">${name} (${reg} • Pin: ${l.pincode})</option>`;
+    }).join('');
+    if (datalist) datalist.innerHTML = optsHtml;
+    if (datalistAlt) datalistAlt.innerHTML = optsHtml;
+
+    if (regDatalist) {
+        const availRegions = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(false) : ['Jalgaon', 'Pune'];
+        const merged = Array.from(new Set([...availRegions, 'Jalgaon', 'Pune']));
+        regDatalist.innerHTML = merged.map(r => `<option value="${r}"></option>`).join('');
     }
 
     if (quickContainer) {
@@ -5168,6 +5178,126 @@ function renderServiceableCitiesDatalist() {
         }
     }
 }
+
+// Searchable Region & Village picker helpers for Supplier Registration & Store Settings
+window.handleSupplierRegionSearch = function(query, inputId, suggBoxId, cityInputId) {
+    const box = document.getElementById(suggBoxId);
+    if (!box) return;
+    const q = String(query || '').trim().toLowerCase();
+    const allLocs = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
+        ? state.serviceableLocations
+        : DEFAULT_LOCATIONS;
+    const regions = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(false) : ['Jalgaon', 'Pune'];
+    const matches = regions.filter(r => !q || r.toLowerCase().includes(q));
+
+    if (matches.length === 0) {
+        box.innerHTML = `<div style="padding: 9px 12px; font-size: 0.8rem; color: #64748B;">No matching configured region — add villages in Admin or type region name</div>`;
+    } else {
+        box.innerHTML = matches.map(r => {
+            const count = allLocs.filter(l => (typeof window.getLocationRegion === 'function' ? window.getLocationRegion(l) : (l.region || 'Jalgaon')) === r).length;
+            const safeR = String(r).replace(/'/g, "\\'");
+            return `
+                <div onclick="selectSupplierRegionOption('${safeR}', '${inputId}', '${suggBoxId}', '${cityInputId || ''}')" style="padding: 9px 12px; border-bottom: 1px solid #F1F5F9; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 0.86rem; background: #FFF;">
+                    <span style="font-weight: 700; color: #0F172A;"><i class="fa-solid fa-globe text-primary"></i> ${r}</span>
+                    <span style="font-size: 0.72rem; background: #EEF2FF; color: #3730A3; padding: 2px 7px; border-radius: 10px; font-weight: 700;">${count} villages</span>
+                </div>
+            `;
+        }).join('');
+    }
+    box.classList.remove('hidden');
+};
+
+window.selectSupplierRegionOption = function(regionVal, inputId, suggBoxId, cityInputId) {
+    const inp = document.getElementById(inputId);
+    const box = document.getElementById(suggBoxId);
+    if (inp) inp.value = regionVal;
+    if (box) box.classList.add('hidden');
+    if (cityInputId) {
+        const cityInp = document.getElementById(cityInputId);
+        if (cityInp) {
+            const curCity = cityInp.value.trim().toLowerCase();
+            if (curCity) {
+                const allLocs = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations)) ? state.serviceableLocations : DEFAULT_LOCATIONS;
+                const matched = allLocs.find(l => String(l.area || l.city || '').trim().toLowerCase() === curCity);
+                if (matched && window.getLocationRegion(matched).toLowerCase() !== regionVal.toLowerCase()) {
+                    cityInp.value = '';
+                }
+            }
+            if (cityInputId === 'adminRegCity') {
+                window.handleSupplierCitySearch(cityInp.value, 'adminRegCity', 'adminRegCitySuggestions', inputId);
+            } else if (cityInputId === 'supplierCityInput') {
+                window.handleSupplierCitySearch(cityInp.value, 'supplierCityInput', 'supplierCitySuggestions', inputId);
+            }
+        }
+    }
+};
+
+window.handleSupplierCitySearch = function(query, inputId, suggBoxId, regionInputId) {
+    const box = document.getElementById(suggBoxId);
+    if (!box) return;
+    const q = String(query || '').trim().toLowerCase();
+    const regEl = regionInputId ? document.getElementById(regionInputId) : null;
+    const selectedReg = regEl ? regEl.value.trim() : '';
+
+    const allLocs = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
+        ? state.serviceableLocations
+        : DEFAULT_LOCATIONS;
+
+    const matches = allLocs.filter(l => {
+        const lReg = typeof window.getLocationRegion === 'function' ? window.getLocationRegion(l) : (l.region || 'Jalgaon');
+        if (selectedReg && lReg.toLowerCase() !== selectedReg.toLowerCase()) return false;
+        const name = String(l.area || l.city || '').toLowerCase();
+        const pin = String(l.pincode || '').toLowerCase();
+        return !q || name.includes(q) || pin.includes(q);
+    });
+
+    if (matches.length === 0) {
+        box.innerHTML = `<div style="padding: 9px 12px; font-size: 0.8rem; color: #64748B;">No villages found${selectedReg ? ' in ' + selectedReg : ''}...</div>`;
+    } else {
+        box.innerHTML = matches.map(l => {
+            const name = l.area || l.city || '';
+            const lReg = typeof window.getLocationRegion === 'function' ? window.getLocationRegion(l) : (l.region || 'Jalgaon');
+            const safeName = String(name).replace(/'/g, "\\'");
+            const safeReg = String(lReg).replace(/'/g, "\\'");
+            return `
+                <div onclick="selectSupplierCityOption('${safeName}', '${safeReg}', '${inputId}', '${suggBoxId}', '${regionInputId || ''}')" style="padding: 9px 12px; border-bottom: 1px solid #F1F5F9; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 0.86rem; background: #FFF;">
+                    <div>
+                        <div style="font-weight: 700; color: #0F172A;"><i class="fa-solid fa-location-dot text-primary"></i> ${name}</div>
+                        <small style="color: #64748B; font-size: 0.72rem;">🌐 ${lReg} • Pin: ${l.pincode}</small>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+    box.classList.remove('hidden');
+};
+
+window.selectSupplierCityOption = function(cityVal, regionVal, inputId, suggBoxId, regionInputId) {
+    const inp = document.getElementById(inputId);
+    const box = document.getElementById(suggBoxId);
+    const regInp = regionInputId ? document.getElementById(regionInputId) : null;
+    if (inp) inp.value = cityVal;
+    if (regInp && regionVal) regInp.value = regionVal;
+    if (box) box.classList.add('hidden');
+};
+
+document.addEventListener('click', (e) => {
+    const pairs = [
+        ['adminRegRegion', 'adminRegRegionSuggestions'],
+        ['adminRegCity', 'adminRegCitySuggestions'],
+        ['supplierRegionInput', 'supplierRegionSuggestions'],
+        ['supplierCityInput', 'supplierCitySuggestions']
+    ];
+    pairs.forEach(([inpId, boxId]) => {
+        const inp = document.getElementById(inpId);
+        const box = document.getElementById(boxId);
+        if (box && !box.classList.contains('hidden')) {
+            if ((!inp || !inp.contains(e.target)) && !box.contains(e.target)) {
+                box.classList.add('hidden');
+            }
+        }
+    });
+});
 
 window.handleCitySearchInput = function(query, mode) {
     const suggestionsContainer = mode === 'checkout' 
@@ -5994,6 +6124,9 @@ function renderAdminUsersDirectory() {
                                 </span>
                             ` : ''}
                             ${u.role === 'supplier' ? `
+                                <span class="badge" style="background: #EEF2FF; color: #3730A3; border: 1px solid #C7D2FE; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 4px;">
+                                    🌐 ${typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion(u) : (u.region || 'Jalgaon')}${u.city ? ' (' + u.city + ')' : ''}
+                                </span>
                                 <span class="badge" style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 4px;" title="Current active logged-in devices / allowed limit">
                                     <i class="fa-solid fa-mobile-screen"></i> Devices: ${u.active_devices_count !== undefined ? u.active_devices_count : 0}/${(u.max_devices === 999) ? '∞' : (u.max_devices || 1)}
                                 </span>
@@ -6069,6 +6202,8 @@ async function syncUsersWithAPI() {
                             full_name: u.full_name,
                             role: u.role,
                             supplier_company_name: u.supplier_company_name,
+                            city: u.city || '',
+                            region: u.region || '',
                             phone: u.phone,
                             max_devices: u.max_devices !== undefined ? u.max_devices : 1,
                             active_devices_count: u.active_devices_count !== undefined ? u.active_devices_count : 0,
@@ -6081,6 +6216,8 @@ async function syncUsersWithAPI() {
                         registeredUsers[existingIdx].full_name = u.full_name || registeredUsers[existingIdx].full_name;
                         registeredUsers[existingIdx].supplier_company_name = u.supplier_company_name || registeredUsers[existingIdx].supplier_company_name;
                         registeredUsers[existingIdx].role = u.role || registeredUsers[existingIdx].role;
+                        if (u.city) registeredUsers[existingIdx].city = u.city;
+                        if (u.region) registeredUsers[existingIdx].region = u.region;
                         if (u.max_devices !== undefined) registeredUsers[existingIdx].max_devices = u.max_devices;
                         if (u.active_devices_count !== undefined) registeredUsers[existingIdx].active_devices_count = u.active_devices_count;
                         if (u.open_time) registeredUsers[existingIdx].open_time = u.open_time;
@@ -6099,6 +6236,7 @@ async function syncUsersWithAPI() {
                 persistRegisteredUsers();
                 if (typeof renderAdminUsersDirectory === 'function') renderAdminUsersDirectory();
                 if (typeof renderRestaurants === 'function') renderRestaurants();
+                if (typeof renderProducts === 'function') renderProducts();
             }
         }
     } catch (e) {}
@@ -6304,8 +6442,11 @@ window.adminEditUserAddress = function(targetUsername) {
     if (document.getElementById('adminUserPhone')) document.getElementById('adminUserPhone').value = user.phone || addr.phone || '';
     if (document.getElementById('adminUserRole')) document.getElementById('adminUserRole').value = user.role || 'customer';
     if (document.getElementById('adminUserStreetAddress')) document.getElementById('adminUserStreetAddress').value = addr.streetAddress || '';
-    if (document.getElementById('adminUserCity')) document.getElementById('adminUserCity').value = addr.city || '';
-    if (document.getElementById('adminUserPincode')) document.getElementById('adminUserPincode').value = addr.pincode || '';
+    if (document.getElementById('adminUserRegion')) {
+        document.getElementById('adminUserRegion').value = (typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion(user) : (user.region || 'Jalgaon'));
+    }
+    if (document.getElementById('adminUserCity')) document.getElementById('adminUserCity').value = user.city || addr.city || '';
+    if (document.getElementById('adminUserPincode')) document.getElementById('adminUserPincode').value = addr.pincode || user.pincode || '';
 
     const imgFields = document.getElementById('adminSupplierImageFields');
     if (imgFields) {
@@ -6334,6 +6475,7 @@ window.handleAdminSaveUserSubmit = function(e) {
     const phone = document.getElementById('adminUserPhone').value.trim();
     const role = document.getElementById('adminUserRole').value;
     const streetAddress = document.getElementById('adminUserStreetAddress').value.trim();
+    const region = document.getElementById('adminUserRegion') ? document.getElementById('adminUserRegion').value.trim() : '';
     const city = document.getElementById('adminUserCity').value.trim();
     const pincode = document.getElementById('adminUserPincode').value.trim();
     const bannerImage = document.getElementById('adminUserBannerImage') ? document.getElementById('adminUserBannerImage').value.trim() : '';
@@ -6351,6 +6493,7 @@ window.handleAdminSaveUserSubmit = function(e) {
         registeredUsers[uIdx].phone = cleanPhone;
         registeredUsers[uIdx].role = role;
         registeredUsers[uIdx].city = city;
+        if (region) registeredUsers[uIdx].region = region;
         if (bannerImage) registeredUsers[uIdx].banner_image = bannerImage;
         if (menuCardImage) registeredUsers[uIdx].menu_card_image = menuCardImage;
         registeredUsers[uIdx].address = {
@@ -6372,6 +6515,7 @@ window.handleAdminSaveUserSubmit = function(e) {
             state.currentUser.phone = cleanPhone;
             state.currentUser.role = role;
             state.currentUser.city = city;
+            if (region) state.currentUser.region = region;
             if (bannerImage) state.currentUser.banner_image = bannerImage;
             if (menuCardImage) state.currentUser.menu_card_image = menuCardImage;
             state.currentUser.address = registeredUsers[uIdx].address;
@@ -6379,25 +6523,30 @@ window.handleAdminSaveUserSubmit = function(e) {
             updateUserAuthUI();
         }
 
-        // Sync store images to backend if supplier
-        if (role === 'supplier' || registeredUsers[uIdx].supplier_company_name) {
-            try {
-                const token = localStorage.getItem('dropzyy_auth_token');
-                const headers = { 'Content-Type': 'application/json' };
-                if (token) headers['Authorization'] = `Bearer ${token}`;
-                fetchWithTimeout(`${API_BASE_URL}/supplier/store-images`, {
-                    method: 'PUT',
-                    headers: headers,
-                    body: JSON.stringify({
-                        username: username,
-                        banner_image: bannerImage,
-                        menu_card_image: menuCardImage
-                    })
-                }, 5000).catch(() => {});
-            } catch (err) {}
-        }
+        // Sync user details, region, city & images to backend API
+        try {
+            const token = localStorage.getItem('dropzyy_auth_token') || (state.currentUser ? (state.currentUser.access_token || state.currentUser.token) : null);
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+            fetchWithTimeout(`${API_BASE_URL}/admin/users/${encodeURIComponent(username)}`, {
+                method: 'PUT',
+                headers: headers,
+                body: JSON.stringify({
+                    full_name: fullName,
+                    phone: cleanPhone || null,
+                    role: role,
+                    street_address: streetAddress,
+                    city: city,
+                    region: region || null,
+                    pincode: pincode,
+                    banner_image: bannerImage || null,
+                    menu_card_image: menuCardImage || null
+                })
+            }, 8000).catch(() => {});
+        } catch (err) {}
 
         if (typeof renderRestaurants === 'function') renderRestaurants();
+        if (typeof renderProducts === 'function') renderProducts();
 
         showToast(`Updated details & images for @${username}!`, 'success');
         closeModals();
@@ -6405,7 +6554,7 @@ window.handleAdminSaveUserSubmit = function(e) {
     }
 };
 
-async function createAccountByAdmin(username, password, fullName, role, supplierCompany = '', city = '', maxDevices = 1) {
+async function createAccountByAdmin(username, password, fullName, role, supplierCompany = '', city = '', maxDevices = 1, region = '') {
     if (registeredUsers.some(u => u.username.toLowerCase() === username.toLowerCase())) {
         showToast(`Username <strong>@${username}</strong> already exists!`, 'info');
         return;
@@ -6419,6 +6568,11 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
     const cleanUser = username.trim().toLowerCase().replace(/\s+/g, '_');
     const email = `${cleanUser}@dropzyy.com`;
     const finalCity = (city || '').trim() || (role === 'supplier' ? 'Savda' : '');
+    let finalRegion = (region || '').trim();
+    if (finalRegion.toLowerCase() === 'savda') finalRegion = 'Jalgaon';
+    if (!finalRegion && role === 'supplier') {
+        finalRegion = typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion({ city: finalCity }) : 'Jalgaon';
+    }
 
     const newUser = {
         id: Date.now(),
@@ -6428,6 +6582,7 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
         full_name: fullName,
         role: role,
         city: finalCity,
+        region: finalRegion || (role === 'supplier' ? 'Jalgaon' : ''),
         max_devices: maxDevices,
         active_devices_count: 0,
         address: { fullName, phone: '', streetAddress: '', city: finalCity, pincode: '' },
@@ -6438,9 +6593,10 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
     persistRegisteredUsers();
 
     closeModals();
-    showToast(`Created <strong>${role.toUpperCase()}</strong> account for @${cleanUser} in ${finalCity}!`, 'success');
+    showToast(`Created <strong>${role.toUpperCase()}</strong> account for @${cleanUser}${finalRegion ? ' in <strong>' + finalRegion + '</strong>' : ''} (${finalCity})!`, 'success');
     openAdminControlCenter();
     if (typeof renderRestaurants === 'function') renderRestaurants();
+    if (typeof renderProducts === 'function') renderProducts();
 
     try {
         const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token)) 
@@ -6463,6 +6619,7 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
                 role, 
                 supplier_company_name: supplierCompany,
                 city: finalCity,
+                region: finalRegion || null,
                 max_devices: maxDevices
             })
         }, 15000);
@@ -6808,10 +6965,13 @@ function renderSupplierDashboard() {
     if (closeCheck) closeCheck.checked = !isStoreOpen;
 
     const curCity = currentTarget.city || (currentTarget.address && currentTarget.address.city) || 'Savda';
+    const curRegion = typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion(currentTarget) : (currentTarget.region || 'Jalgaon');
+    const regInput = document.getElementById('supplierRegionInput');
     const cityInput = document.getElementById('supplierCityInput');
     const cityDisp = document.getElementById('supplierCityFormatted');
+    if (regInput) regInput.value = curRegion;
     if (cityInput) cityInput.value = curCity;
-    if (cityDisp) cityDisp.textContent = curCity;
+    if (cityDisp) cityDisp.textContent = `${curCity} (${curRegion})`;
 
     // Populate Store Front Banner and Menu Card
     const curBanner = currentTarget.banner_image || currentTarget.cover_image || '';
@@ -7009,10 +7169,13 @@ window.switchAdminStoreTimings = function(storeId, syncCal = true) {
     if (closeCheck) closeCheck.checked = !isStoreOpen;
 
     const curCity = matched.city || 'Savda';
+    const curRegion = typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion(matched) : (matched.region || 'Jalgaon');
+    const regInput = document.getElementById('supplierRegionInput');
     const cityInput = document.getElementById('supplierCityInput');
     const cityDisp = document.getElementById('supplierCityFormatted');
+    if (regInput) regInput.value = curRegion;
     if (cityInput) cityInput.value = curCity;
-    if (cityDisp) cityDisp.textContent = curCity;
+    if (cityDisp) cityDisp.textContent = `${curCity} (${curRegion})`;
 
     // Sync banner and menu card preview
     const curBanner = matched.banner_image || '';
@@ -7080,6 +7243,8 @@ window.saveSupplierTimings = async function() {
     const openTimeFormatted = `${openParsed.hour}:${openParsed.minute} ${openAmPm}`;
     const closeTimeFormatted = `${closeParsed.hour}:${closeParsed.minute} ${closeAmPm}`;
 
+    const regInput = document.getElementById('supplierRegionInput');
+    const regVal = regInput ? regInput.value.trim() : '';
     const cityInput = document.getElementById('supplierCityInput');
     const cityVal = cityInput ? cityInput.value.trim() : '';
 
@@ -7113,8 +7278,13 @@ window.saveSupplierTimings = async function() {
         targetStore.city = cityVal;
         if (!targetStore.address) targetStore.address = {};
         targetStore.address.city = cityVal;
-        const cityDisp = document.getElementById('supplierCityFormatted');
-        if (cityDisp) cityDisp.textContent = cityVal;
+    }
+    if (regVal) {
+        targetStore.region = regVal.toLowerCase() === 'savda' ? 'Jalgaon' : regVal;
+    }
+    const cityDisp = document.getElementById('supplierCityFormatted');
+    if (cityDisp && (cityVal || regVal)) {
+        cityDisp.textContent = `${cityVal || targetStore.city || 'Savda'} (${targetStore.region || 'Jalgaon'})`;
     }
     if (!isAdmin) {
         saveUserSession(state.currentUser);
@@ -7131,6 +7301,7 @@ window.saveSupplierTimings = async function() {
         registeredUsers[uIdx].close_time = closeTimeFormatted;
         registeredUsers[uIdx].store_open = targetStore.store_open;
         if (cityVal) registeredUsers[uIdx].city = cityVal;
+        if (targetStore.region) registeredUsers[uIdx].region = targetStore.region;
         persistRegisteredUsers();
     }
 
@@ -7155,7 +7326,8 @@ window.saveSupplierTimings = async function() {
                 open_time: openTimeFormatted,
                 close_time: closeTimeFormatted,
                 store_open: targetStore.store_open,
-                city: cityVal || targetStore.city || 'Savda'
+                city: cityVal || targetStore.city || 'Savda',
+                region: targetStore.region || regVal || null
             })
         }, 5000);
         if (res && res.ok) {
@@ -9316,6 +9488,8 @@ function setupEventListeners() {
         adminCreateAccountBtn.addEventListener('click', () => {
             closeModals();
             if (adminCreateUserForm) adminCreateUserForm.reset();
+            if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
+            if (adminRegRole) adminRegRole.dispatchEvent(new Event('change'));
             if (adminCreateUserOverlay) adminCreateUserOverlay.classList.add('active');
             if (adminCreateUserModal) adminCreateUserModal.classList.add('active');
         });
@@ -9331,6 +9505,11 @@ function setupEventListeners() {
             if (adminSupplierCompanyGroup) {
                 if (isSup) adminSupplierCompanyGroup.classList.remove('hidden');
                 else adminSupplierCompanyGroup.classList.add('hidden');
+            }
+            const adminSupplierRegionGroup = document.getElementById('adminSupplierRegionGroup');
+            if (adminSupplierRegionGroup) {
+                if (isSup) adminSupplierRegionGroup.classList.remove('hidden');
+                else adminSupplierRegionGroup.classList.add('hidden');
             }
             const adminSupplierCityGroup = document.getElementById('adminSupplierCityGroup');
             if (adminSupplierCityGroup) {
@@ -9351,20 +9530,26 @@ function setupEventListeners() {
             const role = document.getElementById('adminRegRole').value;
             const fullName = document.getElementById('adminRegFullName').value.trim();
             const supplierCompany = document.getElementById('adminRegSupplierCompany') ? document.getElementById('adminRegSupplierCompany').value.trim() : '';
+            const region = document.getElementById('adminRegRegion') ? document.getElementById('adminRegRegion').value.trim() : '';
             const city = document.getElementById('adminRegCity') ? document.getElementById('adminRegCity').value.trim() : '';
             const maxDevicesEl = document.getElementById('adminRegMaxDevices');
             const maxDevices = maxDevicesEl ? (parseInt(maxDevicesEl.value, 10) || 1) : 1;
             const username = document.getElementById('adminRegUsername').value.trim();
             const password = document.getElementById('adminRegPassword').value.trim();
 
+            if (role === 'supplier' && !region && !city) {
+                showToast('Please select the Supplier Service Region & Village/City!', 'info');
+                if (document.getElementById('adminRegRegion')) document.getElementById('adminRegRegion').focus();
+                return;
+            }
             if (role === 'supplier' && !city) {
-                showToast('Please enter the Supplier Store City / Location!', 'info');
+                showToast('Please enter the Supplier Village / City Location!', 'info');
                 if (document.getElementById('adminRegCity')) document.getElementById('adminRegCity').focus();
                 return;
             }
 
             if (username && password && fullName) {
-                createAccountByAdmin(username, password, fullName, role, supplierCompany, city, maxDevices);
+                createAccountByAdmin(username, password, fullName, role, supplierCompany, city, maxDevices, region);
             }
         });
     }

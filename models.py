@@ -19,6 +19,7 @@ class User(Base):
     phone = Column(String, nullable=True)
     street_address = Column(String, nullable=True)
     city = Column(String, nullable=True)
+    region = Column(String, nullable=True, default="Jalgaon")
     pincode = Column(String, nullable=True)
     is_verified = Column(Boolean, default=False)
     store_open = Column(Boolean, default=True)

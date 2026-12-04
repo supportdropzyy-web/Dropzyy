@@ -165,6 +165,7 @@ def auto_migrate_db():
             ("phone", "VARCHAR"),
             ("street_address", "VARCHAR"),
             ("city", "VARCHAR"),
+            ("region", "VARCHAR DEFAULT 'Jalgaon'"),
             ("pincode", "VARCHAR"),
             ("email", "VARCHAR"),
             ("is_verified", "BOOLEAN"),
@@ -2692,7 +2693,20 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
     supplier_comp = user_data.supplier_company_name if assigned_role == "supplier" else None
     user_city = (user_data.city or "").strip()
     if not user_city and assigned_role == "supplier":
-        user_city = "Faizpur"
+        user_city = "Savda"
+
+    user_region = (user_data.region or "").strip()
+    if user_region.lower() == "savda":
+        user_region = "Jalgaon"
+    if not user_region and user_city:
+        # Infer region from configured serviceable locations when omitted
+        loc_match = db.query(models.Location).filter(models.Location.city.ilike(user_city)).first()
+        if loc_match and getattr(loc_match, "region", None):
+            user_region = str(loc_match.region).strip()
+        elif "pune" in user_city.lower():
+            user_region = "Pune"
+    if not user_region and assigned_role == "supplier":
+        user_region = "Jalgaon"
 
     max_dev_val = int(user_data.max_devices or 1) if user_data.max_devices else 1
 
@@ -2704,6 +2718,7 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
         phone=user_data.phone,
         supplier_company_name=supplier_comp,
         city=user_city if user_city else None,
+        region=user_region if user_region else None,
         role=assigned_role,
         is_verified=True,
         max_devices=max_dev_val
@@ -2725,6 +2740,7 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
                 "role": assigned_role,
                 "supplier_company_name": supplier_comp,
                 "city": new_user.city,
+                "region": new_user.region,
                 "is_verified": True,
                 "max_devices": max_dev_val
             })
@@ -3132,7 +3148,7 @@ def update_supplier_timings(data: schemas.SupplierTimingsUpdate, request: Reques
                 if user.username: m_targets.add(user.username.strip())
                 if user.supplier_company_name: m_targets.add(user.supplier_company_name.strip())
             for m_target in m_targets:
-                mongo_db.mongo_update_user_timings(m_target, data.open_time, data.close_time, data.store_open, data.city)
+                mongo_db.mongo_update_user_timings(m_target, data.open_time, data.close_time, data.store_open, data.city, data.region)
                 print(f"[MONGODB TIMINGS] Synced timings for {m_target} to MongoDB Atlas")
         except Exception as m_err:
             print(f"[MONGODB TIMINGS ERROR]: {m_err}")
@@ -3150,7 +3166,8 @@ def update_supplier_timings(data: schemas.SupplierTimingsUpdate, request: Reques
                         "open_time": data.open_time,
                         "close_time": data.close_time,
                         "store_open": data.store_open,
-                        "city": data.city or m_user.get("city", "Savda")
+                        "city": data.city or m_user.get("city", "Savda"),
+                        "region": data.region or m_user.get("region", "Jalgaon")
                     }
                 }
         raise HTTPException(status_code=404, detail="User/Supplier not found!")
@@ -3165,6 +3182,9 @@ def update_supplier_timings(data: schemas.SupplierTimingsUpdate, request: Reques
         sup = db.query(models.Supplier).filter(models.Supplier.name == s_name).first()
         if sup:
             sup.city = clean_city
+    if data.region and data.region.strip():
+        clean_reg = data.region.strip()
+        user.region = "Jalgaon" if clean_reg.lower() == "savda" else clean_reg
     db.commit()
     db.refresh(user)
     return {
@@ -3177,7 +3197,8 @@ def update_supplier_timings(data: schemas.SupplierTimingsUpdate, request: Reques
             "open_time": user.open_time,
             "close_time": user.close_time,
             "store_open": user.store_open,
-            "city": user.city
+            "city": user.city,
+            "region": getattr(user, "region", None)
         }
     }
 
@@ -3470,6 +3491,7 @@ def get_all_users(request: Request, db: Session = Depends(get_db)):
                     role=mu.get("role") or "customer",
                     supplier_company_name=mu.get("supplier_company_name"),
                     city=mu.get("city") or (mu.get("address") or {}).get("city") or "Savda",
+                    region=(("Jalgaon" if str(mu.get("region") or "").strip().lower() == "savda" else str(mu.get("region") or "").strip()) or None),
                     street_address=mu.get("street_address") or (mu.get("address") or {}).get("streetAddress"),
                     pincode=mu.get("pincode") or (mu.get("address") or {}).get("pincode"),
                     banner_image=mu.get("banner_image") or mu.get("cover_image"),
@@ -3743,6 +3765,9 @@ def update_user_by_admin(
         if update_data.supplier_company_name is not None: user.supplier_company_name = update_data.supplier_company_name
         if update_data.street_address is not None: user.street_address = update_data.street_address
         if update_data.city is not None: user.city = update_data.city
+        if update_data.region is not None:
+            r_clean = update_data.region.strip()
+            user.region = "Jalgaon" if r_clean.lower() == "savda" else r_clean
         if update_data.pincode is not None: user.pincode = update_data.pincode
         if update_data.banner_image is not None: user.banner_image = update_data.banner_image
         if update_data.menu_card_image is not None: user.menu_card_image = update_data.menu_card_image
@@ -3763,6 +3788,9 @@ def update_user_by_admin(
             if update_data.supplier_company_name is not None: mongo_update["supplier_company_name"] = update_data.supplier_company_name
             if update_data.street_address is not None: mongo_update["street_address"] = update_data.street_address
             if update_data.city is not None: mongo_update["city"] = update_data.city
+            if update_data.region is not None:
+                r_clean = update_data.region.strip()
+                mongo_update["region"] = "Jalgaon" if r_clean.lower() == "savda" else r_clean
             if update_data.pincode is not None: mongo_update["pincode"] = update_data.pincode
             if update_data.banner_image is not None: mongo_update["banner_image"] = update_data.banner_image
             if update_data.menu_card_image is not None: mongo_update["menu_card_image"] = update_data.menu_card_image

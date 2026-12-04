@@ -30,6 +30,7 @@ class UserRegister(BaseModel):
     role: Optional[str] = "customer" # 'customer', 'supplier', 'admin'
     supplier_company_name: Optional[str] = None
     city: Optional[str] = None
+    region: Optional[str] = None
     max_devices: Optional[int] = 1
 
 class UserLogin(BaseModel):
@@ -49,6 +50,7 @@ class UserResponse(BaseModel):
     phone: Optional[str] = None
     street_address: Optional[str] = None
     city: Optional[str] = None
+    region: Optional[str] = None
     pincode: Optional[str] = None
     is_verified: Optional[bool] = True
     store_open: Optional[bool] = True
@@ -73,6 +75,7 @@ class AdminUserUpdate(BaseModel):
     supplier_company_name: Optional[str] = None
     street_address: Optional[str] = None
     city: Optional[str] = None
+    region: Optional[str] = None
     pincode: Optional[str] = None
     banner_image: Optional[str] = None
     menu_card_image: Optional[str] = None
@@ -115,6 +118,7 @@ class SupplierTimingsUpdate(BaseModel):
     close_time: str
     store_open: bool
     city: Optional[str] = None
+    region: Optional[str] = None
 
 class UserUpdateAddress(BaseModel):
     user_id: Optional[int] = None
@@ -123,6 +127,7 @@ class UserUpdateAddress(BaseModel):
     phone: Optional[str] = None
     street_address: Optional[str] = None
     city: Optional[str] = None
+    region: Optional[str] = None
     pincode: Optional[str] = None
 
 # Supplier Schemas
