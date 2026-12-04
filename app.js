@@ -3749,12 +3749,12 @@ function updateUserAuthUI() {
 
         if (headerTrackOrderBtn) headerTrackOrderBtn.classList.remove('hidden');
         if (myOrdersBtn) myOrdersBtn.classList.remove('hidden');
-        if (mobileOrdersBtn) mobileOrdersBtn.classList.remove('hidden');
 
         const adminToolbarRow = document.getElementById('adminToolbarRow');
         const adminAnalyticsBtn = document.getElementById('adminAnalyticsBtn');
         const adminCategoryBtn = document.getElementById('adminCategoryBtn');
         const adminToolbarPosterBtn = document.getElementById('adminToolbarPosterBtn');
+        const mobileCategoriesNavItem = document.getElementById('mobileCategoriesNavItem');
         const mobileAdminNavBtn = document.getElementById('mobileAdminNavBtn');
         const mobileAnalyticsNavBtn = document.getElementById('mobileAnalyticsNavBtn');
         const mobileAddItemNavBtn = document.getElementById('mobileAddItemNavBtn');
@@ -3763,7 +3763,11 @@ function updateUserAuthUI() {
         const mobileNavNotificationBtn = document.getElementById('mobileNavNotificationBtn');
         const toolbarNotificationBtn = document.getElementById('toolbarNotificationBtn');
 
-        if (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || ['admin', 'yash', 'yashpatil'].includes((state.currentUser.username || '').toLowerCase())) {
+        const isAdminRole = (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || ['admin', 'yash', 'yashpatil'].includes((state.currentUser.username || '').toLowerCase()));
+        const isSupplierRole = (state.currentUser.role === 'supplier');
+
+        // Keep mobile bottom navigation capped cleanly at max 5 tabs per role
+        if (isAdminRole) {
             if (adminControlCenterBtn) adminControlCenterBtn.classList.remove('hidden');
             if (adminAnalyticsBtn) adminAnalyticsBtn.classList.remove('hidden');
             if (adminPortalBtn) adminPortalBtn.classList.remove('hidden');
@@ -3771,17 +3775,22 @@ function updateUserAuthUI() {
             if (adminToolbarPosterBtn) adminToolbarPosterBtn.classList.remove('hidden');
             const adminToolbarNoticeBtn = document.getElementById('adminToolbarNoticeBtn');
             if (adminToolbarNoticeBtn) adminToolbarNoticeBtn.classList.remove('hidden');
-        const adminToolbarPushBtn = document.getElementById('adminToolbarPushBtn'); if (adminToolbarPushBtn) adminToolbarPushBtn.classList.remove('hidden');
+            const adminToolbarPushBtn = document.getElementById('adminToolbarPushBtn');
+            if (adminToolbarPushBtn) adminToolbarPushBtn.classList.remove('hidden');
             if (trackBookingsBtn) trackBookingsBtn.classList.remove('hidden');
             if (adminToolbarRow) adminToolbarRow.classList.remove('hidden');
             if (headerNotificationBtn) headerNotificationBtn.classList.remove('hidden');
             if (mobileHeaderNotificationBtn) mobileHeaderNotificationBtn.classList.remove('hidden');
-            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.remove('hidden');
             if (toolbarNotificationBtn) toolbarNotificationBtn.classList.remove('hidden');
+
+            // Admin mobile bottom bar (5 items): Home, Orders, Admin, Basket, Account
+            if (mobileCategoriesNavItem) mobileCategoriesNavItem.classList.add('hidden');
+            if (mobileOrdersBtn) mobileOrdersBtn.classList.add('hidden');
+            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.remove('hidden');
             if (mobileAdminNavBtn) mobileAdminNavBtn.classList.remove('hidden');
-            if (mobileAnalyticsNavBtn) mobileAnalyticsNavBtn.classList.remove('hidden');
-            if (mobileAddItemNavBtn) mobileAddItemNavBtn.classList.remove('hidden');
-        } else if (state.currentUser.role === 'supplier') {
+            if (mobileAnalyticsNavBtn) mobileAnalyticsNavBtn.classList.add('hidden');
+            if (mobileAddItemNavBtn) mobileAddItemNavBtn.classList.add('hidden');
+        } else if (isSupplierRole) {
             if (typeof window.subscribeDropzyyPushNotifications === 'function') {
                 window.subscribeDropzyyPushNotifications(true);
             }
@@ -3796,8 +3805,12 @@ function updateUserAuthUI() {
             if (adminToolbarRow) adminToolbarRow.classList.remove('hidden');
             if (headerNotificationBtn) headerNotificationBtn.classList.remove('hidden');
             if (mobileHeaderNotificationBtn) mobileHeaderNotificationBtn.classList.remove('hidden');
-            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.remove('hidden');
             if (toolbarNotificationBtn) toolbarNotificationBtn.classList.remove('hidden');
+
+            // Supplier mobile bottom bar (5 items): Home, Orders, Add Item, Track, Account
+            if (mobileCategoriesNavItem) mobileCategoriesNavItem.classList.add('hidden');
+            if (mobileOrdersBtn) mobileOrdersBtn.classList.remove('hidden');
+            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.remove('hidden');
             if (mobileAdminNavBtn) mobileAdminNavBtn.classList.add('hidden');
             if (mobileAnalyticsNavBtn) mobileAnalyticsNavBtn.classList.add('hidden');
             if (mobileAddItemNavBtn) mobileAddItemNavBtn.classList.remove('hidden');
@@ -3811,15 +3824,18 @@ function updateUserAuthUI() {
             if (adminToolbarRow) adminToolbarRow.classList.add('hidden');
             if (headerNotificationBtn) headerNotificationBtn.classList.add('hidden');
             if (mobileHeaderNotificationBtn) mobileHeaderNotificationBtn.classList.add('hidden');
-            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.add('hidden');
             if (toolbarNotificationBtn) toolbarNotificationBtn.classList.add('hidden');
+
+            // Customer mobile bottom bar (5 items): Home, Categories, Track, Basket, Account
+            if (mobileCategoriesNavItem) mobileCategoriesNavItem.classList.remove('hidden');
+            if (mobileOrdersBtn) mobileOrdersBtn.classList.remove('hidden');
+            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.add('hidden');
             if (mobileAdminNavBtn) mobileAdminNavBtn.classList.add('hidden');
             if (mobileAnalyticsNavBtn) mobileAnalyticsNavBtn.classList.add('hidden');
             if (mobileAddItemNavBtn) mobileAddItemNavBtn.classList.add('hidden');
         }
 
-
-        if (state.currentUser.role === 'supplier') {
+        if (isSupplierRole) {
             if (supplierDashboardBtn) supplierDashboardBtn.classList.remove('hidden');
             const topEmergBtn = document.getElementById('supplierEmergencyTopBtn');
             const topEmergText = document.getElementById('supplierEmergencyTopBtnText');
@@ -3844,17 +3860,17 @@ function updateUserAuthUI() {
             if (myOrdersBtn) myOrdersBtn.classList.add('hidden');
         } else {
             if (supplierDashboardBtn) supplierDashboardBtn.classList.add('hidden');
-        const topEmergBtnHide = document.getElementById('supplierEmergencyTopBtn');
-        if (topEmergBtnHide && (!state.currentUser || state.currentUser.role !== 'supplier')) {
-            topEmergBtnHide.classList.add('hidden');
-        }
+            const topEmergBtnHide = document.getElementById('supplierEmergencyTopBtn');
+            if (topEmergBtnHide && (!state.currentUser || !isSupplierRole)) {
+                topEmergBtnHide.classList.add('hidden');
+            }
             if (cartBtn) cartBtn.classList.remove('hidden');
             if (mobileCartBtn) mobileCartBtn.classList.remove('hidden');
         }
 
         const mobileUserNavLabel = document.getElementById('mobileUserNavLabel');
         if (mobileUserNavLabel) {
-            const firstName = (state.currentUser.supplier_company_name || state.currentUser.full_name || 'Profile').split(' ')[0];
+            const firstName = (state.currentUser.supplier_company_name || state.currentUser.full_name || 'Profile').trim().split(/\s+/)[0] || 'Profile';
             mobileUserNavLabel.textContent = firstName;
         }
     } else {
@@ -3875,6 +3891,8 @@ function updateUserAuthUI() {
         const mobileHeaderNotificationBtn = document.getElementById('mobileHeaderNotificationBtn');
         const mobileNavNotificationBtn = document.getElementById('mobileNavNotificationBtn');
         const toolbarNotificationBtn = document.getElementById('toolbarNotificationBtn');
+        const mobileCategoriesNavItem = document.getElementById('mobileCategoriesNavItem');
+        if (mobileCategoriesNavItem) mobileCategoriesNavItem.classList.remove('hidden');
         if (mobileHeaderNotificationBtn) mobileHeaderNotificationBtn.classList.add('hidden');
         if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.add('hidden');
         if (toolbarNotificationBtn) toolbarNotificationBtn.classList.add('hidden');
@@ -3885,6 +3903,8 @@ function updateUserAuthUI() {
         if (mobileOrdersBtn) mobileOrdersBtn.classList.add('hidden');
         if (trackBookingsBtn) trackBookingsBtn.classList.add('hidden');
         if (adminToolbarRow) adminToolbarRow.classList.add('hidden');
+        if (cartBtn) cartBtn.classList.remove('hidden');
+        if (mobileCartBtn) mobileCartBtn.classList.remove('hidden');
         const mobileAdminNavBtn = document.getElementById('mobileAdminNavBtn');
         const mobileAnalyticsNavBtn = document.getElementById('mobileAnalyticsNavBtn');
         const mobileAddItemNavBtn = document.getElementById('mobileAddItemNavBtn');
@@ -6106,75 +6126,206 @@ window.adminUnblockFromOrder = async function(orderId) {
     closeCancellationDetailsModal();
 };
 
+let adminUsersSearchQuery = '';
+let adminUsersActiveFilter = 'all';
+
+function _escAdminHtml(val) {
+    if (val === undefined || val === null) return '';
+    return String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+window.switchAdminControlTab = function(tabName) {
+    const targetTab = (tabName === 'tools') ? 'tools' : 'users';
+    const usersBtn = document.getElementById('adminCcTabBtnUsers');
+    const toolsBtn = document.getElementById('adminCcTabBtnTools');
+    const usersPanel = document.getElementById('adminCcUsersPanel');
+    const toolsPanel = document.getElementById('adminCcToolsPanel');
+
+    if (usersBtn) {
+        usersBtn.classList.toggle('active', targetTab === 'users');
+        usersBtn.setAttribute('aria-selected', targetTab === 'users' ? 'true' : 'false');
+    }
+    if (toolsBtn) {
+        toolsBtn.classList.toggle('active', targetTab === 'tools');
+        toolsBtn.setAttribute('aria-selected', targetTab === 'tools' ? 'true' : 'false');
+    }
+    if (usersPanel) usersPanel.classList.toggle('hidden', targetTab !== 'users');
+    if (toolsPanel) toolsPanel.classList.toggle('hidden', targetTab !== 'tools');
+};
+
+window.handleAdminUsersSearch = function(query, clearNow = false) {
+    adminUsersSearchQuery = clearNow ? '' : String(query || '');
+    const input = document.getElementById('adminUsersSearchInput');
+    if (clearNow && input) input.value = '';
+    const clearBtn = document.getElementById('adminUsersClearSearchBtn');
+    if (clearBtn) clearBtn.classList.toggle('hidden', !adminUsersSearchQuery.trim());
+    renderAdminUsersDirectory();
+};
+
+window.setAdminUsersFilter = function(filterKey) {
+    adminUsersActiveFilter = filterKey || 'all';
+    renderAdminUsersDirectory();
+};
+
 function renderAdminUsersDirectory() {
     const usersList = [...registeredUsers];
     const suppliersCount = usersList.filter(u => u.role === 'supplier').length;
+    const customersCount = usersList.filter(u => u.role === 'customer' || !u.role).length;
     const statUsers = document.getElementById('statAdminTotalUsers');
     const statSuppliers = document.getElementById('statAdminTotalSuppliers');
+    const chipsContainer = document.getElementById('adminUsersFilterChips');
     const container = document.getElementById('adminUsersContainer');
 
     if (statUsers) statUsers.textContent = usersList.length;
     if (statSuppliers) statSuppliers.textContent = suppliersCount;
 
+    const getUserRegion = (u) => (typeof window.getSupplierRegion === 'function')
+        ? window.getSupplierRegion(u)
+        : (u.region || 'Jalgaon');
+
+    const getBlockedFlag = (u) => isCustomerBlocked(u.phone, u.email || (u.username && u.username.includes('@') ? u.username : ''));
+    const blockedCount = usersList.filter(getBlockedFlag).length;
+
+    const availableRegions = (typeof window.getAvailableRegions === 'function')
+        ? window.getAvailableRegions(false)
+        : ['Jalgaon', 'Pune'];
+
+    if (chipsContainer) {
+        const chips = [
+            { key: 'all', label: 'All', count: usersList.length },
+            { key: 'supplier', label: 'Suppliers', count: suppliersCount },
+            { key: 'customer', label: 'Customers', count: customersCount },
+            ...availableRegions.map(r => ({
+                key: `region:${r.toLowerCase()}`,
+                label: r,
+                count: usersList.filter(u => (u.role === 'supplier' || u.region || u.city) && getUserRegion(u).toLowerCase() === r.toLowerCase()).length
+            })),
+            { key: 'blocked', label: 'Blocked', count: blockedCount }
+        ];
+        chipsContainer.innerHTML = chips.map(ch => `
+            <button type="button" class="admin-filter-chip ${adminUsersActiveFilter === ch.key ? 'active' : ''}" onclick="window.setAdminUsersFilter('${_escAdminHtml(ch.key)}')">
+                <span>${_escAdminHtml(ch.label)}</span>
+                <span class="admin-filter-chip-count">${ch.count}</span>
+            </button>
+        `).join('');
+    }
+
+    const q = adminUsersSearchQuery.trim().toLowerCase();
+    const filteredUsers = usersList.filter(u => {
+        const isBlocked = getBlockedFlag(u);
+        const userReg = getUserRegion(u);
+
+        if (adminUsersActiveFilter === 'supplier' && u.role !== 'supplier') return false;
+        if (adminUsersActiveFilter === 'customer' && (u.role === 'supplier' || u.role === 'admin' || u.role === 'sub_admin')) return false;
+        if (adminUsersActiveFilter === 'blocked' && !isBlocked) return false;
+        if (adminUsersActiveFilter.startsWith('region:')) {
+            const targetReg = adminUsersActiveFilter.slice(7);
+            if (!(u.role === 'supplier' || u.region || u.city) || userReg.toLowerCase() !== targetReg) return false;
+        }
+
+        if (!q) return true;
+        const haystack = [
+            u.full_name,
+            u.username,
+            u.phone,
+            u.email,
+            u.supplier_company_name,
+            u.city,
+            userReg,
+            u.role
+        ].filter(Boolean).join(' ').toLowerCase();
+        return haystack.includes(q);
+    });
+
     if (container) {
-        container.innerHTML = usersList.map(u => {
-            const isBlocked = isCustomerBlocked(u.phone, u.email || (u.username && u.username.includes('@') ? u.username : ''));
+        if (filteredUsers.length === 0) {
+            container.innerHTML = `
+                <div class="admin-cc-empty-state">
+                    <i class="fa-solid fa-user-magnifying-glass" style="font-size: 1.6rem; color: #94A3B8; margin-bottom: 8px; display: block;"></i>
+                    <strong>No users or stores match this filter.</strong>
+                    <p style="font-size: 0.8rem; margin: 4px 0 12px;">Try clearing your search or switching filter pills above.</p>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.setAdminUsersFilter('all'); window.handleAdminUsersSearch('', true);">
+                        Reset Search &amp; Filters
+                    </button>
+                </div>
+            `;
+            return;
+        }
+
+        container.innerHTML = filteredUsers.map(u => {
+            const isBlocked = getBlockedFlag(u);
             const isProtectedAdmin = u.username === 'yash' || u.username === 'yashpatil' || u.role === 'admin' || (state.currentUser && u.username === state.currentUser.username);
+            const userReg = getUserRegion(u);
+            const isSupplier = u.role === 'supplier';
+            const storeOpen = u.store_open !== false;
+            const roleStr = (u.role || 'customer').toLowerCase();
+            const safeUserArg = _escAdminHtml(u.username || '');
+            const safePhoneArg = _escAdminHtml(u.phone || '');
+            const safeEmailArg = _escAdminHtml(u.email || '');
 
             return `
-            <div class="supplier-item-row" style="padding: 12px; margin-bottom: 8px; background: rgba(255,255,255,0.7); border-radius: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-                <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
-                    <div style="width: 40px; height: 40px; border-radius: 50%; background: ${isBlocked ? '#FEE2E2' : '#E0F2FE'}; color: ${isBlocked ? '#DC2626' : '#0284C7'}; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; flex-shrink: 0;">
-                        ${isBlocked ? '<i class="fa-solid fa-ban"></i>' : (u.full_name ? u.full_name.charAt(0).toUpperCase() : 'U')}
+            <div class="admin-user-card">
+                <div class="admin-user-main">
+                    <div class="admin-user-avatar ${isBlocked ? 'is-blocked' : (isSupplier ? 'is-supplier' : '')}">
+                        ${isBlocked ? '<i class="fa-solid fa-ban"></i>' : (u.full_name ? _escAdminHtml(u.full_name.charAt(0).toUpperCase()) : 'U')}
                     </div>
-                    <div>
-                        <div style="font-weight: 700; color: #1E293B; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                            <span>${u.full_name} (@${u.username})</span>
+                    <div class="admin-user-info">
+                        <div class="admin-user-name">
+                            ${_escAdminHtml(u.full_name || u.username || 'User')}
+                            <span class="admin-user-username">(@${_escAdminHtml(u.username || '')})</span>
+                        </div>
+                        <div class="admin-user-badges">
+                            <span class="role-pill role-${_escAdminHtml(roleStr)}">${_escAdminHtml(roleStr.toUpperCase())}</span>
                             ${isBlocked ? `
-                                <span class="badge" style="background: #FEE2E2; color: #DC2626; border: 1px solid #FECACA; font-weight: 800; padding: 2px 8px; border-radius: 6px; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 4px;">
-                                    <i class="fa-solid fa-ban"></i> BLOCKED
-                                </span>
+                                <span class="admin-user-badge badge-blocked"><i class="fa-solid fa-ban"></i> BLOCKED</span>
                             ` : ''}
-                            ${u.role === 'supplier' ? `
-                                <span class="badge" style="background: #EEF2FF; color: #3730A3; border: 1px solid #C7D2FE; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 4px;">
-                                    🌐 ${typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion(u) : (u.region || 'Jalgaon')}${u.city ? ' (' + u.city + ')' : ''}
+                            ${isSupplier ? `
+                                <span class="admin-user-badge badge-region">
+                                    <i class="fa-solid fa-globe"></i> ${_escAdminHtml(userReg)}${u.city ? ' (' + _escAdminHtml(u.city) + ')' : ''}
                                 </span>
-                                <span class="badge" style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 4px;" title="Current active logged-in devices / allowed limit">
-                                    <i class="fa-solid fa-mobile-screen"></i> Devices: ${u.active_devices_count !== undefined ? u.active_devices_count : 0}/${(u.max_devices === 999) ? '∞' : (u.max_devices || 1)}
+                                <span class="admin-user-badge badge-devices" title="Current active logged-in devices / allowed limit">
+                                    <i class="fa-solid fa-mobile-screen"></i> ${u.active_devices_count !== undefined ? u.active_devices_count : 0}/${(u.max_devices === 999) ? '∞' : (u.max_devices || 1)}
+                                </span>
+                                <span class="admin-user-badge ${storeOpen ? 'badge-store-online' : 'badge-store-offline'}">
+                                    <i class="fa-solid fa-circle" style="font-size: 0.45rem;"></i> ${storeOpen ? 'Online' : 'Offline'}
                                 </span>
                             ` : ''}
                         </div>
-                        <div style="font-size: 0.85rem; color: #64748B;">
-                            Role: <span class="role-pill role-${u.role}">${u.role.toUpperCase()}</span>
-                            ${u.phone ? ` | 📱 <strong>${u.phone}</strong>` : ''}
-                            ${u.email ? ` | ✉️ <strong>${u.email}</strong>` : ''}
-                            ${u.supplier_company_name ? ` | Store: <strong>${u.supplier_company_name}</strong>` : ''}
+                        <div class="admin-user-meta">
+                            ${u.phone ? `<span><i class="fa-solid fa-phone text-primary"></i> ${_escAdminHtml(u.phone)}</span>` : ''}
+                            ${u.email ? `<span><i class="fa-regular fa-envelope"></i> ${_escAdminHtml(u.email)}</span>` : ''}
+                            ${u.supplier_company_name ? `<span><i class="fa-solid fa-store text-primary"></i> ${_escAdminHtml(u.supplier_company_name)}</span>` : ''}
                         </div>
                     </div>
                 </div>
-                <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                <div class="admin-user-actions">
+                    <button type="button" class="admin-action-btn btn-edit" onclick="adminEditUserAddress('${safeUserArg}')" title="Edit Address & User Details">
+                        <i class="fa-solid fa-user-pen"></i> Edit
+                    </button>
+                    ${isSupplier ? `
+                        <button type="button" class="admin-action-btn btn-devices" onclick="openSupplierDeviceLimitModal('${safeUserArg}')" title="Manage Supplier Device Limits and Active Sessions">
+                            <i class="fa-solid fa-laptop-mobile"></i> Devices
+                        </button>
+                        <button type="button" class="admin-action-btn ${storeOpen ? 'btn-offline' : 'btn-online'}" onclick="window.toggleStoreEmergencyOfflineStatus(${storeOpen ? 'false' : 'true'}, '${safeUserArg}')" title="${storeOpen ? 'Take store offline immediately' : 'Bring store online'}">
+                            <i class="fa-solid ${storeOpen ? 'fa-power-off' : 'fa-circle-check'}"></i> ${storeOpen ? 'Offline' : 'Bring Online'}
+                        </button>
+                    ` : ''}
                     ${!isProtectedAdmin ? (isBlocked ? `
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="adminUnblockContact('${u.phone || ''}', '${u.email || ''}')" style="background: #ECFDF5; color: #047857; border: 1.5px solid #A7F3D0; font-weight: 700; padding: 6px 12px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Unblock user from placing orders">
+                        <button type="button" class="admin-action-btn btn-unblock" onclick="adminUnblockContact('${safePhoneArg}', '${safeEmailArg}')" title="Unblock user from placing orders">
                             <i class="fa-solid fa-lock-open"></i> Unblock
                         </button>
                     ` : `
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="adminQuickBlockUser('${u.phone || ''}', '${u.email || ''}', '${u.username}')" style="background: #FEF2F2; color: #DC2626; border: 1.5px solid #FECACA; font-weight: 700; padding: 6px 12px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Block customer mobile/email from placing orders">
+                        <button type="button" class="admin-action-btn btn-suspend" onclick="adminQuickBlockUser('${safePhoneArg}', '${safeEmailArg}', '${safeUserArg}')" title="Block customer mobile/email from placing orders">
                             <i class="fa-solid fa-ban"></i> Block
                         </button>
                     `) : ''}
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="adminEditUserAddress('${u.username}')" style="color: #0284C7; border-radius: 8px; padding: 6px 12px;" title="Edit Address & User Details">
-                        <i class="fa-solid fa-user-pen"></i> Edit
-                    </button>
-                    ${u.role === 'supplier' ? `
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="openSupplierDeviceLimitModal('${u.username}')" style="background: #F0FDF4; color: #15803D; border: 1.5px solid #BBF7D0; font-weight: 700; border-radius: 8px; padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px;" title="Manage Supplier Device Limits and Active Sessions">
-                            <i class="fa-solid fa-laptop-mobile"></i> Device Limit
-                        </button>
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="window.toggleStoreEmergencyOfflineStatus(${u.store_open !== false ? 'false' : 'true'}, '${u.username}')" style="background: ${u.store_open !== false ? '#FEF2F2' : '#ECFDF5'}; color: ${u.store_open !== false ? '#DC2626' : '#047857'}; border: 1.5px solid ${u.store_open !== false ? '#FECACA' : '#A7F3D0'}; font-weight: 700; border-radius: 8px; padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px;" title="${u.store_open !== false ? 'Emergency take store offline immediately' : 'Bring store online'}">
-                            <i class="fa-solid ${u.store_open !== false ? 'fa-power-off' : 'fa-circle-check'}"></i> ${u.store_open !== false ? '🚨 Emergency Offline' : '🟢 Bring Online'}
-                        </button>
-                    ` : ''}
                     ${(u.username !== 'yash' && u.username !== 'yashpatil' && state.currentUser && u.username !== state.currentUser.username) ? `
-                        <button type="button" class="btn btn-secondary btn-sm text-danger" onclick="deleteUserAccount(${u.id || 0}, '${u.username}')" style="border-radius: 8px; padding: 6px 10px;" title="Delete User Account">
+                        <button type="button" class="admin-action-btn btn-delete" onclick="deleteUserAccount(${u.id || 0}, '${safeUserArg}')" title="Delete User Account">
                             <i class="fa-solid fa-trash"></i>
                         </button>
                     ` : ''}
@@ -6256,8 +6407,15 @@ async function syncUsersWithAPI() {
 
 window.openAdminControlCenter = async function() {
     closeModals();
+    document.body.classList.add('modal-open');
+    if (typeof window.switchAdminControlTab === 'function') {
+        window.switchAdminControlTab('users');
+    }
     if (adminControlOverlay) adminControlOverlay.classList.add('active');
-    if (adminControlModal) adminControlModal.classList.add('active');
+    if (adminControlModal) {
+        adminControlModal.classList.add('active');
+        adminControlModal.scrollTop = 0;
+    }
 
     renderAdminUsersDirectory();
     syncUsersWithAPI();
@@ -9288,6 +9446,7 @@ window.openAuthModal = function() {
         openProfileAddressModal();
         return;
     }
+    document.body.classList.add('modal-open');
     const authOverlay = document.getElementById('authOverlay');
     const authModal = document.getElementById('authModal');
     if (authOverlay) authOverlay.classList.add('active');
@@ -9499,6 +9658,7 @@ function setupEventListeners() {
     if (adminCreateAccountBtn) {
         adminCreateAccountBtn.addEventListener('click', () => {
             closeModals();
+            document.body.classList.add('modal-open');
             if (adminCreateUserForm) adminCreateUserForm.reset();
             if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
             if (adminRegRole) adminRegRole.dispatchEvent(new Event('change'));
@@ -9644,6 +9804,7 @@ function setupEventListeners() {
 
     // Cart Toggles
     const openCart = () => {
+        document.body.classList.add('modal-open');
         cartOverlay.classList.add('active');
         cartDrawer.classList.add('active');
     };

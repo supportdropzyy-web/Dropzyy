@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=4.6">
+    <link rel="stylesheet" href="style.css?v=4.7">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -1300,74 +1300,160 @@
 
     <!-- Administrative Control Center Modal -->
     <div class="modal-overlay" id="adminControlOverlay"></div>
-    <div class="supplier-dashboard-modal" id="adminControlModal">
-        <button class="close-modal-btn" id="closeAdminControlBtn"><i class="fa-solid fa-xmark"></i></button>
-        
-        <div class="modal-header">
+    <div class="supplier-dashboard-modal admin-control-modal" id="adminControlModal">
+        <button type="button" class="close-modal-btn" id="closeAdminControlBtn" title="Close Admin Control Center"><i class="fa-solid fa-xmark"></i></button>
+
+        <div class="modal-header admin-cc-header">
             <h2><i class="fa-solid fa-user-shield text-primary"></i> Admin Control Center</h2>
-            <p id="adminControlSub">Manage system users, registered suppliers, and administrative privileges</p>
+            <p id="adminControlSub">Manage system users, registered suppliers, regions, and store privileges</p>
         </div>
 
-        <!-- Admin Stats Cards -->
-        <div class="supplier-stats-grid">
-            <div class="stat-card">
-                <span class="stat-label">Total Registered Users</span>
+        <!-- Admin KPI Stats Cards -->
+        <div class="supplier-stats-grid admin-cc-stats-grid">
+            <div class="stat-card admin-cc-stat-card">
+                <span class="stat-label"><i class="fa-solid fa-users text-primary"></i> Total Registered Users</span>
                 <span class="stat-value" id="statAdminTotalUsers">0</span>
             </div>
-            <div class="stat-card">
-                <span class="stat-label">Active Suppliers</span>
+            <div class="stat-card admin-cc-stat-card">
+                <span class="stat-label"><i class="fa-solid fa-store text-primary"></i> Active Suppliers</span>
                 <span class="stat-value text-primary" id="statAdminTotalSuppliers">0</span>
             </div>
         </div>
 
-        <!-- Admin Directory Header & Add Button -->
-        <div class="supplier-products-list-header" style="flex-wrap: wrap; gap: 8px;">
-            <h3>Registered Users & System Control</h3>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="openDataAnalyticsModal()">
-                    <i class="fa-solid fa-chart-line text-primary"></i> Data Analytics 📊
+        <!-- Segmented Tab Bar + Primary CTA -->
+        <div class="admin-cc-toolbar">
+            <div class="admin-cc-tabs" role="tablist" aria-label="Admin Control Center Views">
+                <button type="button" class="admin-cc-tab-btn active" id="adminCcTabBtnUsers" role="tab" aria-selected="true" onclick="window.switchAdminControlTab('users')">
+                    <i class="fa-solid fa-users-gear"></i> Users &amp; Stores
                 </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminDeliverySettingsBtn" onclick="openDeliverySettingsModal()">
-                    <i class="fa-solid fa-truck-ramp-box text-warning"></i> Delivery Settings 🚚
+                <button type="button" class="admin-cc-tab-btn" id="adminCcTabBtnTools" role="tab" aria-selected="false" onclick="window.switchAdminControlTab('tools')">
+                    <i class="fa-solid fa-grip"></i> Quick Tools <span class="admin-cc-tab-count">12</span>
                 </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminTrackOrdersBtn" onclick="openBookingTrackingModal()">
-                    <i class="fa-solid fa-magnifying-glass text-primary"></i> Track Order ID
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManageCouponsBtn" onclick="openAdminCouponsModal()">
-                    <i class="fa-solid fa-ticket text-primary"></i> Coupons
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManageCategoriesBtn" onclick="openAdminCategoriesModal()">
-                    <i class="fa-solid fa-folder-plus text-primary"></i> Categories
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManageLocationsBtn" onclick="openAdminLocationsModal()">
-                    <i class="fa-solid fa-map-location-dot text-primary"></i> Pincodes
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManageBlockedBtn" onclick="openAdminBlockedModal()" style="border-color: #FECACA; background: #FEF2F2; color: #DC2626; font-weight: 700;">
-                    <i class="fa-solid fa-user-slash text-danger"></i> Blocklist Shield 🚫
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManagePosterBtn" onclick="openAdminPosterModal()" style="border-color: #F59E0B; background: #FEF3C7; color: #92400E; font-weight: 700;">
-                    <i class="fa-solid fa-image text-warning"></i> Banner Poster 🎨
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManagePushBtn" onclick="openAdminPushModal()" style="border-color: #38BDF8; background: #F0F9FF; color: #0369A1; font-weight: 700;">
-                    <i class="fa-solid fa-bell text-primary"></i> Push Alerts 🔔
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManageNoticeBtn" onclick="openAdminNoticeModal()" style="border-color: #6EE7B7; background: #ECFDF5; color: #065F46; font-weight: 700;">
-                    <i class="fa-solid fa-bullhorn text-success"></i> Notice Broadcast 📢
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminChangePasswordBtn" onclick="openChangePasswordModal()" style="border-color: #CBD5E1; background: #FFFFFF; color: #1E293B; font-weight: 700;">
-                    <i class="fa-solid fa-key text-warning"></i> Change Password 🔑
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="openAdminTelegramPreviewModal()" style="border-color: #0284C7; background: #F0F9FF; color: #0369A1; font-weight: 700;" title="View Real Telegram Order Alert Image Mockup & Test Alerts">
-                    <i class="fa-brands fa-telegram text-primary"></i> Telegram View 📸
-                </button>
-                <button type="button" class="btn btn-primary btn-sm" id="adminCreateAccountBtn">
-                    <i class="fa-solid fa-user-plus"></i> Create Account
-                </button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm admin-cc-create-btn" id="adminCreateAccountBtn">
+                <i class="fa-solid fa-user-plus"></i> Create Account
+            </button>
+        </div>
+
+        <!-- Tab 1: Users & Stores Directory -->
+        <div class="admin-cc-panel active" id="adminCcUsersPanel">
+            <div class="admin-cc-search-filters">
+                <div class="admin-cc-search-box">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="adminUsersSearchInput" placeholder="Search name, @username, phone, store or village..." oninput="window.handleAdminUsersSearch(this.value)" autocomplete="off">
+                    <button type="button" id="adminUsersClearSearchBtn" class="admin-cc-clear-btn hidden" onclick="window.handleAdminUsersSearch('', true)" title="Clear search">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <div class="admin-cc-filter-chips" id="adminUsersFilterChips" role="group" aria-label="Filter users by role, region or status">
+                    <!-- Populated dynamically with counts by renderAdminUsersDirectory() -->
+                </div>
+            </div>
+
+            <div class="supplier-products-container admin-cc-users-list" id="adminUsersContainer">
+                <!-- Dynamic list of registered users and suppliers -->
             </div>
         </div>
 
-        <div class="supplier-products-container" id="adminUsersContainer">
-            <!-- Dynamic list of registered users and suppliers -->
+        <!-- Tab 2: Quick Tools Grid (Clean Uniform Cards for Desktop & Mobile) -->
+        <div class="admin-cc-panel hidden" id="adminCcToolsPanel">
+            <div class="admin-cc-tools-grid">
+                <button type="button" class="admin-tool-card" onclick="openDataAnalyticsModal()">
+                    <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-chart-line"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Data Analytics</strong>
+                        <small>Revenue, orders &amp; insights</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminDeliverySettingsBtn" onclick="openDeliverySettingsModal()">
+                    <span class="admin-tool-icon tool-amber"><i class="fa-solid fa-truck-ramp-box"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Delivery Settings</strong>
+                        <small>Fees, minimums &amp; rules</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminTrackOrdersBtn" onclick="openBookingTrackingModal()">
+                    <span class="admin-tool-icon tool-blue"><i class="fa-solid fa-magnifying-glass-location"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Track Order ID</strong>
+                        <small>Live status &amp; lookup</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManageCouponsBtn" onclick="openAdminCouponsModal()">
+                    <span class="admin-tool-icon tool-purple"><i class="fa-solid fa-ticket"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Coupons</strong>
+                        <small>Discounts &amp; promo codes</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManageCategoriesBtn" onclick="openAdminCategoriesModal()">
+                    <span class="admin-tool-icon tool-teal"><i class="fa-solid fa-folder-plus"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Categories</strong>
+                        <small>Menu &amp; store sections</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManageLocationsBtn" onclick="openAdminLocationsModal()">
+                    <span class="admin-tool-icon tool-indigo"><i class="fa-solid fa-map-location-dot"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Pincodes &amp; Regions</strong>
+                        <small>Villages, cities &amp; zones</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card tool-card-danger" id="adminManageBlockedBtn" onclick="openAdminBlockedModal()">
+                    <span class="admin-tool-icon tool-red"><i class="fa-solid fa-user-slash"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Blocklist Shield</strong>
+                        <small>Blocked numbers &amp; emails</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManagePosterBtn" onclick="openAdminPosterModal()">
+                    <span class="admin-tool-icon tool-amber"><i class="fa-solid fa-image"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Banner Poster</strong>
+                        <small>Hero slides &amp; promos</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManagePushBtn" onclick="openAdminPushModal()">
+                    <span class="admin-tool-icon tool-sky"><i class="fa-solid fa-bell"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Push Alerts</strong>
+                        <small>Send app notifications</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManageNoticeBtn" onclick="openAdminNoticeModal()">
+                    <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-bullhorn"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Notice Broadcast</strong>
+                        <small>Sitewide banners &amp; popups</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminChangePasswordBtn" onclick="openChangePasswordModal()">
+                    <span class="admin-tool-icon tool-slate"><i class="fa-solid fa-key"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Change Password</strong>
+                        <small>Admin security update</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" onclick="openAdminTelegramPreviewModal()">
+                    <span class="admin-tool-icon tool-sky"><i class="fa-brands fa-telegram"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Telegram View</strong>
+                        <small>Preview &amp; test bot alerts</small>
+                    </span>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -3543,27 +3629,27 @@
         </div>
     </div>
 
-    <!-- Mobile Bottom Navigation Bar -->
+    <!-- Mobile Bottom Navigation Bar (Strict 4-to-5 Tab Role Layout, Zero Overflow) -->
     <nav class="mobile-bottom-nav mobile-only">
         <a href="#productsSection" class="mobile-nav-item active" id="mobileHomeBtn">
             <i class="fa-solid fa-house"></i>
             <span>Home</span>
         </a>
-        <a href="#categoriesSection" class="mobile-nav-item">
+        <a href="#categoriesSection" class="mobile-nav-item" id="mobileCategoriesNavItem">
             <i class="fa-solid fa-grip"></i>
             <span>Categories</span>
         </a>
         <button class="mobile-nav-item hidden" id="mobileOrdersBtn" onclick="openBookingTrackingModal()">
             <i class="fa-solid fa-map-location-dot"></i>
-            <span>Track Order</span>
+            <span>Track</span>
         </button>
         <!-- Mobile Bottom Nav Live Orders Bell (Admin & Supplier) -->
         <button class="mobile-nav-item hidden" id="mobileNavNotificationBtn" onclick="openLiveNotificationModal()" title="Live Order Notifications">
-            <div style="position: relative; display: inline-block;">
-                <i class="fa-solid fa-bell text-warning" style="font-size: 1.25rem;"></i>
-                <span class="badge notification-count-badge hidden" id="mobileBottomNavNotificationBadge" style="position: absolute; top: -6px; right: -10px; background: #EF4444; color: #FFFFFF; font-weight: 800; font-size: 0.65rem; padding: 1px 5px; border-radius: 8px; min-width: 15px; text-align: center; border: 1.5px solid #FFFFFF;">0</span>
+            <div class="nav-cart-badge-wrapper">
+                <i class="fa-solid fa-bell text-warning"></i>
+                <span class="badge notification-count-badge hidden" id="mobileBottomNavNotificationBadge">0</span>
             </div>
-            <span>Live Orders</span>
+            <span>Orders</span>
         </button>
         <button class="mobile-nav-item hidden" id="mobileAdminNavBtn" onclick="openAdminControlCenter()" title="Admin Control Center">
             <i class="fa-solid fa-user-shield text-primary"></i>
@@ -3763,7 +3849,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=6.2"></script>
+    <script src="app.js?v=6.3"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>
