@@ -222,6 +222,15 @@ def require_supplier(
     return live
 
 # Initialize DB Tables & Auto-Migrate Missing Columns for SQLite (e.g., Render Deployment)
+def _normalize_store_type(val: Optional[str], company_name: str = "") -> str:
+    clean = str(val or "").strip().lower()
+    if clean in ("restaurant", "kirana", "both"):
+        return clean
+    name_low = str(company_name or "").strip().lower()
+    if any(k in name_low for k in ("kirana", "grocery", "mart", "supermarket", "provision")):
+        return "kirana"
+    return "restaurant"
+
 def auto_migrate_db():
     Base.metadata.create_all(bind=engine)
     with engine.connect() as conn:
@@ -230,6 +239,7 @@ def auto_migrate_db():
             ("street_address", "VARCHAR"),
             ("city", "VARCHAR"),
             ("region", "VARCHAR DEFAULT 'Jalgaon'"),
+            ("store_type", "VARCHAR DEFAULT 'restaurant'"),
             ("pincode", "VARCHAR"),
             ("email", "VARCHAR"),
             ("is_verified", "BOOLEAN"),
@@ -508,16 +518,11 @@ def get_mongodb_image(image_id: str):
         return FileResponse(safe_path)
     raise HTTPException(status_code=404, detail="Image not found")
 
-@app.post("/api/upload")
-async def upload_image_file(
-    file: Optional[UploadFile] = File(None),
-    payload: Optional[Dict[str, Any]] = Body(None),
-    _caller: dict = Depends(require_supplier)
-):
-    """
-    Upload store image or menu image directly to MongoDB Atlas Cloud Database.
-    Strictly enforces 1 MB file size limit as requested.
-    """
+async def _save_verified_image_upload(
+    file: Optional[UploadFile],
+    payload: Optional[Dict[str, Any]],
+    caller_name: str
+) -> Dict[str, Any]:
     MAX_FILE_SIZE = 1 * 1024 * 1024  # 1 Megabyte (1,048,576 bytes)
 
     file_bytes = b""
@@ -562,9 +567,6 @@ async def upload_image_file(
         content_type = "image/jpeg"
 
     safe_name = f"img_{uuid.uuid4().hex[:10]}_{int(time.time())}{ext}"
-    caller_name = _caller.get("username", "supplier")
-
-    # 1. Primary storage: Store directly into MongoDB Atlas
     mongo_db.mongo_save_image(
         image_id=safe_name,
         filename=filename,
@@ -572,8 +574,6 @@ async def upload_image_file(
         image_bytes=file_bytes,
         uploaded_by=caller_name
     )
-
-    # 2. Local disk cache
     try:
         dest_path = os.path.join(UPLOAD_DIR, safe_name)
         with open(dest_path, "wb") as f:
@@ -581,16 +581,39 @@ async def upload_image_file(
     except Exception as e:
         print(f"[CACHE WRITE NOTICE]: {e}")
 
-    # Return URL routed directly through MongoDB image streaming endpoint
-    image_url = f"/api/images/{safe_name}"
     return {
         "status": "success",
-        "url": image_url,
+        "url": f"/api/images/{safe_name}",
         "filename": safe_name,
         "size": len(file_bytes),
         "content_type": content_type,
         "storage": "mongodb"
     }
+
+@app.post("/api/upload")
+async def upload_image_file(
+    file: Optional[UploadFile] = File(None),
+    payload: Optional[Dict[str, Any]] = Body(None),
+    _caller: dict = Depends(require_supplier)
+):
+    """
+    Upload store image or menu image directly to MongoDB Atlas Cloud Database.
+    Strictly enforces 1 MB file size limit as requested.
+    """
+    return await _save_verified_image_upload(file, payload, _caller.get("username", "supplier"))
+
+@app.post("/api/orders/parchi-upload")
+async def upload_parchi_image(
+    request: Request,
+    file: Optional[UploadFile] = File(None),
+    payload: Optional[Dict[str, Any]] = Body(None),
+    caller: dict = Depends(require_authenticated_user)
+):
+    """Allow authenticated customers to upload a handwritten Kirana Parchi photo (max 1 MB raster image)."""
+    client_ip = request.client.host if request.client else "unknown"
+    if not check_rate_limit(f"parchi_{client_ip}", limit=8, window_sec=60):
+        raise HTTPException(status_code=429, detail="Too many uploads. Please wait a minute.")
+    return await _save_verified_image_upload(file, payload, caller.get("username", "customer"))
 
 # SEED DATA FUNCTION
 def seed_initial_data(db: Session):
@@ -2918,6 +2941,7 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
         user_region = "Jalgaon"
 
     max_dev_val = int(user_data.max_devices or 1) if user_data.max_devices else 1
+    eff_store_type = _normalize_store_type(getattr(user_data, "store_type", None), supplier_comp or "") if assigned_role == "supplier" else None
 
     new_user = models.User(
         username=derived_username,
@@ -2928,6 +2952,7 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
         supplier_company_name=supplier_comp,
         city=user_city if user_city else None,
         region=user_region if user_region else None,
+        store_type=eff_store_type or "restaurant",
         role=assigned_role,
         is_verified=True,
         max_devices=max_dev_val
@@ -2959,6 +2984,7 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
                 "supplier_company_name": supplier_comp,
                 "city": new_user.city,
                 "region": new_user.region,
+                "store_type": new_user.store_type,
                 "is_verified": True,
                 "max_devices": max_dev_val
             })
@@ -3229,6 +3255,8 @@ def get_current_user_profile(
                     phone=m_user.get("phone"),
                     street_address=m_user.get("street_address") or (m_user.get("address") or {}).get("streetAddress"),
                     city=m_user.get("city") or (m_user.get("address") or {}).get("city") or "Savda",
+                    region=(("Jalgaon" if str(m_user.get("region") or "").strip().lower() == "savda" else str(m_user.get("region") or "").strip()) or None),
+                    store_type=_normalize_store_type(m_user.get("store_type"), str(m_user.get("supplier_company_name") or "")),
                     pincode=m_user.get("pincode") or (m_user.get("address") or {}).get("pincode"),
                     is_verified=m_user.get("is_verified", True),
                     store_open=m_user.get("store_open", True),
@@ -3573,6 +3601,7 @@ def get_restaurants(response: Response, db: Session = Depends(get_db)):
                 "full_name": u.full_name or comp,
                 "supplier_company_name": comp,
                 "role": "supplier",
+                "store_type": _normalize_store_type(getattr(u, "store_type", None), comp),
                 "city": u.city or "Savda",
                 "region": clean_u_reg,
                 "open_time": u.open_time or "08:00 AM",
@@ -3714,6 +3743,7 @@ def get_all_users(response: Response, db: Session = Depends(get_db), _admin: dic
                     supplier_company_name=mu.get("supplier_company_name"),
                     city=mu.get("city") or (mu.get("address") or {}).get("city") or "Savda",
                     region=(("Jalgaon" if str(mu.get("region") or "").strip().lower() == "savda" else str(mu.get("region") or "").strip()) or None),
+                    store_type=_normalize_store_type(mu.get("store_type"), str(mu.get("supplier_company_name") or "")),
                     street_address=mu.get("street_address") or (mu.get("address") or {}).get("streetAddress"),
                     pincode=mu.get("pincode") or (mu.get("address") or {}).get("pincode"),
                     banner_image=mu.get("banner_image") or mu.get("cover_image"),
@@ -3990,6 +4020,8 @@ def update_user_by_admin(
         if update_data.region is not None:
             r_clean = update_data.region.strip()
             user.region = "Jalgaon" if r_clean.lower() == "savda" else r_clean
+        if update_data.store_type is not None:
+            user.store_type = _normalize_store_type(update_data.store_type, user.supplier_company_name or "")
         if update_data.pincode is not None: user.pincode = update_data.pincode
         if update_data.banner_image is not None: user.banner_image = update_data.banner_image
         if update_data.menu_card_image is not None: user.menu_card_image = update_data.menu_card_image
@@ -4013,6 +4045,8 @@ def update_user_by_admin(
             if update_data.region is not None:
                 r_clean = update_data.region.strip()
                 mongo_update["region"] = "Jalgaon" if r_clean.lower() == "savda" else r_clean
+            if update_data.store_type is not None:
+                mongo_update["store_type"] = _normalize_store_type(update_data.store_type, update_data.supplier_company_name or "")
             if update_data.pincode is not None: mongo_update["pincode"] = update_data.pincode
             if update_data.banner_image is not None: mongo_update["banner_image"] = update_data.banner_image
             if update_data.menu_card_image is not None: mongo_update["menu_card_image"] = update_data.menu_card_image
@@ -5338,6 +5372,9 @@ def create_order(
     sanitized_items: List[Dict[str, Any]] = []
     computed_subtotal = 0.0
     total_qty = 0
+    has_parchi_order = False
+    resolved_parchi_note = ""
+    resolved_parchi_image = ""
 
     for raw_it in raw_items:
         if not isinstance(raw_it, dict):
@@ -5351,6 +5388,33 @@ def create_order(
             raise HTTPException(status_code=400, detail="Invalid item quantity.")
         if qty < 1 or qty > 100:
             raise HTTPException(status_code=400, detail="Item quantity must be between 1 and 100.")
+
+        if item_id == "kirana_parchi" or item_id.startswith("kirana_parchi__"):
+            p_note = str(raw_it.get("parchi_note") or del_dict.get("parchi_note") or "").strip()[:1000]
+            p_img_raw = str(raw_it.get("parchi_image") or del_dict.get("parchi_image") or "").strip()
+            p_img = p_img_raw if (p_img_raw.startswith("/api/images/") or p_img_raw.startswith("uploads/")) else ""
+            if not p_note and not p_img:
+                raise HTTPException(status_code=400, detail="Kirana Parchi order requires either a handwritten list photo or item notes.")
+            target_store = str(raw_it.get("supplier_company_name") or raw_it.get("supplier_name") or "Dropzyy Direct Mandi").strip()[:80]
+            has_parchi_order = True
+            resolved_parchi_note = resolved_parchi_note or p_note
+            resolved_parchi_image = resolved_parchi_image or p_img
+            total_qty += 1
+            sanitized_items.append({
+                "id": "kirana_parchi",
+                "title": f"Handwritten Kirana Parchi ({target_store})",
+                "category": "staples",
+                "price": 0.0,
+                "qty": 1,
+                "unit": "Parchi List (Settled on Packing)",
+                "image": p_img or "/dropzyy-logo.png",
+                "supplier_name": target_store,
+                "supplier_company_name": target_store,
+                "supplier_user_id": raw_it.get("supplier_user_id"),
+                "parchi_note": p_note,
+                "parchi_image": p_img,
+            })
+            continue
 
         db_prod = _lookup_catalog_product(item_id, db)
         if not db_prod:
@@ -5426,7 +5490,7 @@ def create_order(
             eff_min_order = float(m_deliv.get("min_order_value"))
         else:
             eff_min_order = float(get_or_create_delivery_settings(db).min_order_value or 50.0)
-    if computed_subtotal < float(eff_min_order):
+    if not has_parchi_order and computed_subtotal < float(eff_min_order):
         raise HTTPException(
             status_code=400,
             detail=f"Minimum order amount for {matched_loc.get('city')} is ₹{int(eff_min_order)}."
@@ -5500,8 +5564,9 @@ def create_order(
         validated_coupon_code = raw_coupon_code
 
     # 6. Compute shipping & authoritative grand total server-side
-    computed_shipping = _compute_server_delivery_fee(computed_subtotal, total_qty, matched_loc, db)
-    computed_total = round(max(0.0, computed_subtotal - computed_discount + (computed_shipping if computed_subtotal > 0 else 0.0)), 2)
+    fee_basis_subtotal = computed_subtotal if computed_subtotal > 0 else (1.0 if has_parchi_order else 0.0)
+    computed_shipping = _compute_server_delivery_fee(fee_basis_subtotal, total_qty, matched_loc, db)
+    computed_total = round(max(0.0, computed_subtotal - computed_discount + (computed_shipping if (computed_subtotal > 0 or has_parchi_order) else 0.0)), 2)
 
     authoritative_delivery = {
         **del_dict,
@@ -5515,6 +5580,7 @@ def create_order(
         "shipping": computed_shipping,
         "coupon_code": validated_coupon_code,
         "couponCode": validated_coupon_code,
+        **({"parchi_note": resolved_parchi_note, "parchi_image": resolved_parchi_image} if has_parchi_order else {}),
     }
 
     now_iso = datetime.datetime.utcnow().isoformat()

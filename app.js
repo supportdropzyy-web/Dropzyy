@@ -22,9 +22,10 @@ window.dismissMobileCartBar = function() {
    Dropzyy Instant Delivery Logic & FastAPI Integration
    ========================================== */
 
-// Dynamically use localhost:8000 when developing locally (e.g. Live Server on 5500/3000 or file://) or origin when deployed on Render
-const API_BASE_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || !window.location.origin || window.location.origin.includes('file://')) 
-    ? 'http://127.0.0.1:8000/api' 
+// Dynamically use localhost:8000 only when served from static dev ports (5500/3000/5173) or file://, else use same origin
+const _isStaticDevServer = !window.location.origin || window.location.origin.includes('file://') || ['5500', '3000', '5173'].includes(String(window.location.port || ''));
+const API_BASE_URL = _isStaticDevServer
+    ? 'http://127.0.0.1:8000/api'
     : `${window.location.origin}/api`;
 
 // ── JWT BEARER TOKEN AUTO-INJECTOR ────────────────────────────────────────────
@@ -419,22 +420,108 @@ const DEFAULT_PRODUCTS = [
 ];
 
 const DEFAULT_CATEGORIES = [
-    { id: 'all', name: 'All Categories', icon: 'fa-solid fa-border-all', count: 16 },
-    { id: 'food', name: 'Hotels & Dishes', icon: 'fa-solid fa-utensils', count: 12 },
-    { id: 'pizza', name: 'Pizza & Fast Food', icon: 'fa-solid fa-pizza-slice', count: 8 },
-    { id: 'banjos', name: 'Banjos', icon: 'fa-solid fa-bread-slice', count: 6 },
-    { id: 'burgers', name: 'Burgers', icon: 'fa-solid fa-burger', count: 4 },
-    { id: 'rolls', name: 'Rolls', icon: 'fa-solid fa-hotdog', count: 7 },
-    { id: 'momos_desserts', name: 'Momos & Desserts', icon: 'fa-solid fa-cookie-bite', count: 5 },
-    { id: 'biryani', name: 'Biryani & Rice', icon: 'fa-solid fa-bowl-rice', count: 6 },
-    { id: 'staples', name: 'Atta, Rice & Dal', icon: 'fa-solid fa-wheat-awn', count: 6 },
-    { id: 'oil', name: 'Oil & Ghee', icon: 'fa-solid fa-bottle-droplet', count: 2 },
-    { id: 'dairy', name: 'Dairy & Butter', icon: 'fa-solid fa-cow', count: 4 },
-    { id: 'vegetables', name: 'Sabzi & Fruits', icon: 'fa-solid fa-carrot', count: 5 },
-    { id: 'tea', name: 'Tea & Drinks', icon: 'fa-solid fa-mug-hot', count: 3 },
-    { id: 'snacks', name: 'Snacks & Munchies', icon: 'fa-solid fa-cookie-bite', count: 5 },
-    { id: 'sweets', name: 'Sweets & Desserts', icon: 'fa-solid fa-cake-candles', count: 4 }
+    { id: 'all', name: 'All Categories', icon: 'fa-solid fa-border-all', count: 16, segment: 'all' },
+    { id: 'food', name: 'Hotels & Dishes', icon: 'fa-solid fa-utensils', count: 12, segment: 'food' },
+    { id: 'pizza', name: 'Pizza & Fast Food', icon: 'fa-solid fa-pizza-slice', count: 8, segment: 'food' },
+    { id: 'banjos', name: 'Banjos', icon: 'fa-solid fa-bread-slice', count: 6, segment: 'food' },
+    { id: 'burgers', name: 'Burgers', icon: 'fa-solid fa-burger', count: 4, segment: 'food' },
+    { id: 'rolls', name: 'Rolls', icon: 'fa-solid fa-hotdog', count: 7, segment: 'food' },
+    { id: 'momos_desserts', name: 'Momos & Desserts', icon: 'fa-solid fa-cookie-bite', count: 5, segment: 'food' },
+    { id: 'biryani', name: 'Biryani & Rice', icon: 'fa-solid fa-bowl-rice', count: 6, segment: 'food' },
+    { id: 'staples', name: 'Atta, Rice & Dal', icon: 'fa-solid fa-wheat-awn', count: 6, segment: 'kirana' },
+    { id: 'oil', name: 'Oil & Masala', icon: 'fa-solid fa-bottle-droplet', count: 4, segment: 'kirana' },
+    { id: 'dairy', name: 'Dairy & Butter', icon: 'fa-solid fa-cow', count: 4, segment: 'kirana' },
+    { id: 'vegetables', name: 'Sabzi & Fruits', icon: 'fa-solid fa-carrot', count: 5, segment: 'kirana' },
+    { id: 'cleaning', name: 'Cleaning & Household', icon: 'fa-solid fa-pump-soap', count: 4, segment: 'kirana' },
+    { id: 'personal_care', name: 'Personal Care & Baby', icon: 'fa-solid fa-soap', count: 4, segment: 'kirana' },
+    { id: 'pooja', name: 'Pooja & Festive', icon: 'fa-solid fa-om', count: 4, segment: 'kirana' },
+    { id: 'tea', name: 'Tea & Drinks', icon: 'fa-solid fa-mug-hot', count: 3, segment: 'both' },
+    { id: 'snacks', name: 'Snacks & Biscuits', icon: 'fa-solid fa-cookie-bite', count: 5, segment: 'both' },
+    { id: 'sweets', name: 'Sweets & Desserts', icon: 'fa-solid fa-cake-candles', count: 4, segment: 'both' }
 ];
+
+const KIRANA_CAT_SET = new Set(['staples', 'oil', 'dairy', 'vegetables', 'cleaning', 'personal_care', 'pooja', 'grocery', 'kirana', 'beverages', 'household', 'spices', 'masala']);
+const FOOD_CAT_SET = new Set(['food', 'pizza', 'banjos', 'burgers', 'rolls', 'momos_desserts', 'biryani', 'thali', 'fastfood', 'chinese', 'cafe']);
+const PLATFORM_DIRECT_KEYWORDS = ['dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 'freshkart mandi', 'direct mandi', 'itc agro', 'fresh farm', 'ramesh kirana', 'amul anand dairy', 'amul dairy', 'maharashtra farmers', 'desi kirana'];
+
+window.isPlatformDirectName = function(name) {
+    const clean = String(name || '').trim().toLowerCase();
+    if (!clean) return true;
+    return PLATFORM_DIRECT_KEYWORDS.some(k => clean === k || clean.includes(k));
+};
+
+window.getStoreType = function(sup) {
+    if (!sup) return 'direct';
+    const rawId = String(sup.id || sup.username || '').trim().toLowerCase();
+    const rawName = String(sup.supplier_company_name || sup.full_name || '').trim().toLowerCase();
+    if (rawId === 'dropzyy_direct' || window.isPlatformDirectName(rawName)) {
+        return 'direct';
+    }
+    const explicit = String(sup.store_type || '').trim().toLowerCase();
+    if (explicit === 'kirana' || explicit === 'restaurant' || explicit === 'both') {
+        return explicit;
+    }
+    if (/(kirana|grocery|supermarket|mart|provision|general store)/.test(rawName)) {
+        return 'kirana';
+    }
+    return 'restaurant';
+};
+
+window.getProductStoreSegment = function(product) {
+    if (!product) return 'kirana';
+    const sup = typeof getSupplierForProduct === 'function' ? getSupplierForProduct(product) : null;
+    if (sup) {
+        const st = window.getStoreType(sup);
+        if (st === 'kirana' || st === 'direct') return 'kirana';
+        if (st === 'restaurant') return 'food';
+    }
+    const sName = String(product.supplier_name || product.supplierName || '').trim();
+    if (window.isPlatformDirectName(sName)) return 'kirana';
+    const cat = String(product.category || '').trim().toLowerCase();
+    if (KIRANA_CAT_SET.has(cat)) return 'kirana';
+    if (FOOD_CAT_SET.has(cat)) return 'food';
+    return 'food';
+};
+
+window.getCanonicalStoreKey = function(productOrStore) {
+    if (!productOrStore) return 'dropzyy_direct';
+    const sName = String(productOrStore.supplier_company_name || productOrStore.supplier_name || productOrStore.supplierName || productOrStore.full_name || '').trim();
+    if (String(productOrStore.id || '').toLowerCase() === 'dropzyy_direct' || window.isPlatformDirectName(sName)) {
+        return 'dropzyy_direct';
+    }
+    const sup = productOrStore.username ? productOrStore : (typeof getSupplierForProduct === 'function' ? getSupplierForProduct(productOrStore) : null);
+    if (sup && !window.isPlatformDirectName(sup.supplier_company_name || sup.username)) {
+        return String(sup.username || sup.supplier_company_name || sName).trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    }
+    return sName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'dropzyy_direct';
+};
+
+window.setStoreMode = function(mode) {
+    const cleanMode = (mode === 'food' || mode === 'kirana') ? mode : 'all';
+    if (typeof state === 'undefined') return;
+    state.storeMode = cleanMode;
+    state.activeCategory = 'all';
+
+    if (state.activeSupplierFilter) {
+        const st = window.getStoreType(state.activeSupplierFilter);
+        if (cleanMode === 'food' && (st === 'kirana' || st === 'direct')) {
+            state.activeSupplierFilter = null;
+        } else if (cleanMode === 'kirana' && st === 'restaurant') {
+            state.activeSupplierFilter = null;
+        }
+    }
+
+    document.querySelectorAll('.store-mode-pill').forEach(btn => {
+        const active = btn.dataset.mode === cleanMode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+
+    if (typeof renderCategories === 'function') renderCategories();
+    if (typeof renderRestaurants === 'function') renderRestaurants();
+    if (typeof renderCategoryPills === 'function') renderCategoryPills();
+    if (typeof renderProducts === 'function') renderProducts();
+};
 
 const PURGED_UNUSED_CATS = new Set(['rangoli', 'hotel_dishes', 'hotelndish', 'foofsd', 'foofsdsdsd', 'bakery_items']);
 let customCategories = (JSON.parse(localStorage.getItem('dropzyy_custom_categories')) || []).filter(c => !PURGED_UNUSED_CATS.has(c.id));
@@ -879,6 +966,7 @@ let state = {
     coupons: storeCoupons,
     serviceableLocations: serviceableLocations,
     blockedContacts: [],
+    storeMode: 'all',
     activeCategory: 'all',
     activeSupplierFilter: null,
     searchQuery: '',
@@ -1131,6 +1219,7 @@ async function fetchRestaurantsFromAPI() {
                         if (r.menu_card_image) registeredUsers[existingIdx].menu_card_image = r.menu_card_image;
                         if (r.city) registeredUsers[existingIdx].city = r.city;
                         if (r.region) registeredUsers[existingIdx].region = r.region;
+                        if (r.store_type) registeredUsers[existingIdx].store_type = r.store_type;
                     } else {
                         registeredUsers.push({
                             id: r.id || `sup_${uName}`,
@@ -1138,6 +1227,7 @@ async function fetchRestaurantsFromAPI() {
                             full_name: r.full_name || r.supplier_company_name,
                             supplier_company_name: r.supplier_company_name,
                             role: 'supplier',
+                            store_type: r.store_type || 'restaurant',
                             city: r.city || 'Savda',
                             region: r.region || '',
                             open_time: r.open_time || '08:00 AM',
@@ -1408,14 +1498,46 @@ async function syncUserDataFromDB() {
     await fetchOrdersFromAPI();
 }
 
+window.getCategoryForMode = function(cat) {
+    if (!cat) return false;
+    const mode = (typeof state !== 'undefined' && state.storeMode) ? state.storeMode : 'all';
+    if (mode === 'all' || cat.id === 'all') return true;
+    if (cat.segment) {
+        return cat.segment === 'all' || cat.segment === 'both' || cat.segment === mode;
+    }
+    const cid = String(cat.id || '').toLowerCase();
+    const cname = String(cat.name || '').toLowerCase();
+    const matchDef = DEFAULT_CATEGORIES.find(dc => dc.id === cid);
+    if (matchDef && matchDef.segment) {
+        return matchDef.segment === 'all' || matchDef.segment === 'both' || matchDef.segment === mode;
+    }
+    if (KIRANA_CAT_SET.has(cid) || /(atta|rice|dal|oil|masala|dairy|milk|butter|sabzi|fruit|clean|detergent|household|personal care|baby|pooja|kirana|grocery|staple)/.test(cname)) {
+        return mode === 'kirana';
+    }
+    if (cat.created_by_supplier) {
+        const sup = (Array.isArray(registeredUsers) ? registeredUsers : []).find(u =>
+            String(u.supplier_company_name || u.username || '').toLowerCase() === String(cat.created_by_supplier).toLowerCase()
+        );
+        if (sup) {
+            const st = window.getStoreType(sup);
+            if (st === 'kirana' || st === 'direct') return mode === 'kirana';
+            if (st === 'both') return true;
+            return mode === 'food';
+        }
+    }
+    return mode === 'food';
+};
+
 // Helper to dynamically count online items in a category
 window.getCategoryItemCount = function(catId) {
     const prods = (state && Array.isArray(state.products) && state.products.length > 0) ? state.products : DEFAULT_PRODUCTS;
+    const mode = (state && state.storeMode) ? state.storeMode : 'all';
+    const modeFiltered = mode === 'all' ? prods : prods.filter(p => window.getProductStoreSegment(p) === mode);
     if (catId === 'all') {
-        return prods.filter(p => isProductOnline(p)).length;
+        return modeFiltered.filter(p => isProductOnline(p)).length;
     }
     const target = String(catId || '').toLowerCase().trim();
-    return prods.filter(p => {
+    return modeFiltered.filter(p => {
         if (!isProductOnline(p)) return false;
         const pCat = String(p.category || '').toLowerCase().trim();
         return pCat === target;
@@ -1424,9 +1546,10 @@ window.getCategoryItemCount = function(catId) {
 
 // 6. RENDER CATEGORIES
 function renderCategories() {
+    const visibleCategories = CATEGORIES.filter(c => window.getCategoryForMode(c));
     // 1. Render in main categoryGrid
     if (categoryGrid) {
-        categoryGrid.innerHTML = CATEGORIES.map(cat => {
+        categoryGrid.innerHTML = visibleCategories.map(cat => {
             const count = (typeof window.getCategoryItemCount === 'function') ? window.getCategoryItemCount(cat.id) : (cat.count || 0);
             return `
                 <div class="category-card ${String(state.activeCategory).toLowerCase() === String(cat.id).toLowerCase() ? 'active' : ''}" data-category="${cat.id}" onclick="selectCategoryFilter('${cat.id}')">
@@ -1443,7 +1566,7 @@ function renderCategories() {
     // 2. Render in mobile horizontal categories quick strip
     const mobileStrip = document.getElementById('mobileCategoriesStrip');
     if (mobileStrip) {
-        mobileStrip.innerHTML = CATEGORIES.map(cat => `
+        mobileStrip.innerHTML = visibleCategories.map(cat => `
             <button type="button" class="mobile-cat-pill ${String(state.activeCategory).toLowerCase() === String(cat.id).toLowerCase() ? 'active' : ''}" onclick="selectCategoryFilter('${cat.id}')">
                 <i class="${cat.icon || 'fa-solid fa-layer-group'}"></i>
                 <span>${cat.name}</span>
@@ -1654,6 +1777,12 @@ window.evaluateUserStoreHours = function(user) {
 
 window.doesProductBelongToSupplier = function(product, supplierUser) {
     if (!product || !supplierUser) return false;
+
+    // Virtual platform Dropzyy Direct store matches all platform Kirana/Direct catalog products
+    if (String(supplierUser.id || '').toLowerCase() === 'dropzyy_direct' || String(supplierUser.username || '').toLowerCase() === 'dropzyy_direct') {
+        const pSup = String(product.supplier_name || product.supplierName || '').trim();
+        return window.isPlatformDirectName(pSup);
+    }
 
     // Direct check: Customer accounts NEVER own supplier products
     if (supplierUser.role && supplierUser.role !== 'supplier' && supplierUser.role !== 'admin' && supplierUser.role !== 'sub_admin') {
@@ -2042,13 +2171,66 @@ window.renderRestaurants = function() {
         });
     }
 
+    // Apply Store Mode Filter ('all' | 'food' | 'kirana')
+    const curMode = state.storeMode || 'all';
+    if (!isSupplierUser && curMode !== 'all') {
+        displaySuppliers = displaySuppliers.filter(sup => {
+            const st = window.getStoreType(sup);
+            if (curMode === 'food') return st === 'restaurant' || st === 'both';
+            if (curMode === 'kirana') return st === 'kirana' || st === 'both' || st === 'direct';
+            return true;
+        });
+    }
+
+    // Include Featured Dropzyy Direct Mandi Store Card in All & Kirana modes
+    if (!isSupplierUser && curMode !== 'food') {
+        if (!displaySuppliers.some(s => String(s.id || '').toLowerCase() === 'dropzyy_direct')) {
+            displaySuppliers.unshift({
+                id: 'dropzyy_direct',
+                username: 'dropzyy_direct',
+                supplier_company_name: 'Dropzyy Direct Mandi',
+                full_name: 'Dropzyy Direct Mandi',
+                role: 'supplier',
+                store_type: 'kirana',
+                is_direct_platform: true,
+                city: 'Instant Kirana Hub',
+                region: 'All',
+                open_time: '07:00 AM',
+                close_time: '10:00 PM',
+                store_open: true,
+                banner_image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1200&q=80'
+            });
+        }
+    }
+
+    // Update Quick Store Filter Strip directly below Mode Switcher
+    const quickStrip = document.getElementById('quickStoresStrip');
+    if (quickStrip) {
+        const activeFKey = state.activeSupplierFilter ? window.getCanonicalStoreKey(state.activeSupplierFilter) : '';
+        const allChipActive = !state.activeSupplierFilter;
+        const storeChips = displaySuppliers.map(sup => {
+            const cName = sup.supplier_company_name || sup.full_name || sup.username;
+            const st = window.getStoreType(sup);
+            const icon = st === 'direct' ? '⚡' : (st === 'kirana' ? '🛒' : (st === 'both' ? '🏪' : '🍽️'));
+            const chipKey = window.getCanonicalStoreKey(sup);
+            const isSel = !allChipActive && activeFKey === chipKey;
+            const safeArg = String(sup.id || sup.username || cName).replace(/'/g, "\\'");
+            return `<button type="button" class="quick-store-chip ${isSel ? 'active' : ''}" onclick="filterByRestaurant('${safeArg}')">${icon} ${cName}</button>`;
+        }).join('');
+        quickStrip.innerHTML = `<button type="button" class="quick-store-chip ${allChipActive ? 'active' : ''}" onclick="clearRestaurantFilter()">✨ All Stores</button>${storeChips}`;
+    }
+
     // Dynamic Header Title & Subtitle based on whether logged in as supplier
     const titleEl = document.querySelector('.restaurants-section .section-title');
     const subtitleEl = document.querySelector('.restaurants-section .section-subtitle');
     if (titleEl) {
         titleEl.innerHTML = isSupplierUser
             ? `<i class="fa-solid fa-store text-primary"></i> My Partner Store & Live Status`
-            : `<i class="fa-solid fa-utensils text-primary"></i> Top Partner Restaurants & Kirana Stores`;
+            : (curMode === 'kirana'
+                ? `<i class="fa-solid fa-basket-shopping text-primary"></i> Dropzyy Direct & Partner Kirana Shops`
+                : (curMode === 'food'
+                    ? `<i class="fa-solid fa-utensils text-primary"></i> Partner Hotels & Restaurants`
+                    : `<i class="fa-solid fa-store text-primary"></i> Dropzyy Direct, Kirana & Partner Restaurants`));
     }
     if (subtitleEl) {
         subtitleEl.textContent = isSupplierUser
@@ -2093,6 +2275,10 @@ window.renderRestaurants = function() {
 
         const { banner, avatarIcon, avatarBg } = getSupplierBannerAndAvatar(sup);
         const filterParam = String(sup.username || sup.id || sup.supplier_company_name).replace(/'/g, "\\'");
+        const stKey = window.getStoreType(sup);
+        const stBadgeLabel = stKey === 'direct' ? 'DROPZYY DIRECT' : (stKey === 'kirana' ? 'KIRANA STORE' : (stKey === 'both' ? 'KIRANA & FOOD' : 'RESTAURANT'));
+        const itemUnitLabel = (stKey === 'kirana' || stKey === 'direct') ? (count === 1 ? 'Item' : 'Items') : (count === 1 ? 'Dish' : 'Dishes');
+        const isDirectVirtual = Boolean(sup.is_direct_platform || String(sup.id || '') === 'dropzyy_direct');
 
         // Resolve menu card photo if available for this restaurant
         let mCard = sup.menu_card_image || null;
@@ -2126,6 +2312,7 @@ window.renderRestaurants = function() {
                 <div class="restaurant-card-banner" style="position: relative; width: 100%; height: 145px; background: #F1F5F9; overflow: hidden;">
                     <img src="${banner}" alt="${name}" loading="lazy" style="width: 100%; height: 100%; object-fit: cover; display: block;">
                     <div class="restaurant-card-banner-overlay" style="position: absolute; inset: 0; background: linear-gradient(to top, rgba(15, 23, 42, 0.55) 0%, rgba(15, 23, 42, 0.05) 50%, rgba(15, 23, 42, 0.25) 100%); pointer-events: none;"></div>
+                    <span class="store-type-badge ${stKey}">${stBadgeLabel}</span>
                     <span class="restaurant-status-pill ${isOpen ? 'open' : 'closed'}" style="position: absolute; top: 10px; right: 10px; z-index: 3; font-size: 0.7rem; font-weight: 800; padding: 4px 10px; border-radius: 20px; display: flex; align-items: center; gap: 5px; letter-spacing: 0.4px; box-shadow: 0 2px 8px rgba(0,0,0,0.25); text-transform: uppercase; background: ${isOpen ? '#10B981' : '#EF4444'}; color: #FFFFFF;">
                         <i class="fa-solid fa-circle" style="font-size: 0.42rem;"></i> ${isOpen ? 'OPEN NOW' : 'CLOSED'}
                     </span>
@@ -2146,7 +2333,7 @@ window.renderRestaurants = function() {
 
                     <div class="restaurant-card-footer" style="margin-top: auto; border-top: 1px dashed #E2E8F0; padding-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                         <div style="font-size: 0.82rem; font-weight: 700; color: #059669; display: flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid fa-bowl-food"></i> ${count > 0 ? `${count} Dish${count === 1 ? '' : 'es'}` : 'Menu Coming Soon'}
+                            <i class="fa-solid ${stKey === 'kirana' || stKey === 'direct' ? 'fa-basket-shopping' : 'fa-bowl-food'}"></i> ${count > 0 ? `${count} ${itemUnitLabel}` : (isDirectVirtual ? 'Parchi Ready • Essentials' : 'Menu Coming Soon')}
                         </div>
                         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                             ${mCard ? `
@@ -2154,23 +2341,23 @@ window.renderRestaurants = function() {
                                     <i class="fa-solid fa-book-open"></i> Menu Photo
                                 </button>
                             ` : ''}
-                            ${state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin') ? `
+                            ${!isDirectVirtual && state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin') ? `
                                 <button type="button" class="btn-delete-restaurant-admin" onclick="deleteRestaurantByAdmin('${filterParam}', '${name.replace(/'/g, "\\'")}'); event.stopPropagation();" title="Admin: Delete Restaurant" style="background: #FEE2E2; color: #DC2626; border: 1px solid #FECACA; border-radius: 8px; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all 0.2s;">
                                     <i class="fa-solid fa-trash-can"></i> Delete
                                 </button>
                             ` : ''}
-                            ${state.currentUser && state.currentUser.role === 'supplier' && window.isSameSupplierEntity(sup, state.currentUser) ? `
+                            ${!isDirectVirtual && state.currentUser && state.currentUser.role === 'supplier' && window.isSameSupplierEntity(sup, state.currentUser) ? `
                                 <button type="button" onclick="openSupplierDashboard(); event.stopPropagation();" title="Manage your restaurant" style="background: #EFF6FF; color: #2563EB; border: 1px solid #BFDBFE; border-radius: 8px; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                                     <i class="fa-solid fa-gear"></i> Manage
                                 </button>
                             ` : ''}
-                            ${(state.currentUser && (state.currentUser.role === 'admin' || (state.currentUser.role === 'supplier' && window.isSameSupplierEntity(sup, state.currentUser)))) ? `
+                            ${(!isDirectVirtual && state.currentUser && (state.currentUser.role === 'admin' || (state.currentUser.role === 'supplier' && window.isSameSupplierEntity(sup, state.currentUser)))) ? `
                                 <button type="button" onclick="window.toggleStoreEmergencyOfflineStatus(${isOpen ? 'false' : 'true'}, '${sup.username || sup.id}'); event.stopPropagation();" style="background: ${isOpen ? '#FEF2F2' : '#ECFDF5'}; color: ${isOpen ? '#DC2626' : '#047857'}; border: 1.5px solid ${isOpen ? '#FECACA' : '#A7F3D0'}; border-radius: 8px; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="${isOpen ? 'Emergency take store offline immediately' : 'Bring store online'}">
                                     <i class="fa-solid ${isOpen ? 'fa-power-off' : 'fa-circle-check'}"></i> ${isOpen ? '🚨 Emergency Offline' : '🟢 Bring Online'}
                                 </button>
                             ` : ''}
-                            <button type="button" class="btn-view-store-menu" onclick="openRestaurantMenuModal(${idx}); event.stopPropagation();" style="background: #10B981; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);">
-                                View Menu <i class="fa-solid fa-arrow-right" style="font-size: 0.72rem;"></i>
+                            <button type="button" class="btn-view-store-menu" onclick="${(isDirectVirtual && count === 0) ? 'openParchiUploadModal();' : `openRestaurantMenuModal(${idx});`} event.stopPropagation();" style="background: #10B981; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);">
+                                ${(isDirectVirtual && count === 0) ? 'Send Parchi' : (stKey === 'kirana' || stKey === 'direct' ? 'Shop Now' : 'View Menu')} <i class="fa-solid fa-arrow-right" style="font-size: 0.72rem;"></i>
                             </button>
                         </div>
                     </div>
@@ -2800,6 +2987,21 @@ window.filterByRestaurant = function(idOrUsername) {
         }
     }
 
+    if (!target && clean === 'dropzyy_direct') {
+        target = {
+            id: 'dropzyy_direct',
+            username: 'dropzyy_direct',
+            supplier_company_name: 'Dropzyy Direct Mandi',
+            full_name: 'Dropzyy Direct Mandi',
+            role: 'supplier',
+            store_type: 'kirana',
+            is_direct_platform: true,
+            open_time: '07:00 AM',
+            close_time: '10:00 PM',
+            store_open: true
+        };
+    }
+
     if (!target) return;
 
     const targetStatus = evaluateUserStoreHours(target);
@@ -2896,6 +3098,10 @@ function renderProducts() {
         // Restaurant Filter: When clicking a restaurant, show ONLY their items!
         if (state.activeSupplierFilter) {
             if (!doesProductBelongToSupplier(p, state.activeSupplierFilter)) {
+                return false;
+            }
+        } else if (!isAdminOrSupplier && state.storeMode && state.storeMode !== 'all') {
+            if (window.getProductStoreSegment(p) !== state.storeMode) {
                 return false;
             }
         }
@@ -3005,6 +3211,18 @@ function renderProducts() {
     }
 
     if (filtered.length === 0) {
+        if (state.storeMode === 'kirana' && !state.searchQuery.trim() && !isSupplierUser) {
+            emptyState.classList.add('hidden');
+            productGrid.innerHTML = `
+                <div class="parchi-upload-card" onclick="openParchiUploadModal()" role="button" tabindex="0" title="Upload your handwritten Kirana list">
+                    <div class="parchi-card-icon"><i class="fa-solid fa-camera"></i></div>
+                    <div style="font-weight: 800; font-size: 1rem; color: #065F46;">Upload Kirana List (Parchi)</div>
+                    <div style="font-size: 0.8rem; color: #047857; line-height: 1.4;">Snap your handwritten list & get groceries packed fresh</div>
+                    <span class="btn btn-primary btn-sm" style="background: #059669; border: none; border-radius: 999px; padding: 6px 14px; font-weight: 700;">Snap / Type List →</span>
+                </div>
+            `;
+            return;
+        }
         productGrid.innerHTML = '';
         emptyState.classList.remove('hidden');
         return;
@@ -3030,6 +3248,8 @@ function renderProducts() {
         const activeVariant = hasVariants ? product.variants[selectedIdx] : null;
         const currentPrice = activeVariant ? Number(activeVariant.price) : Number(product.price);
         const cartItemId = activeVariant ? `${product.id}__v_${activeVariant.name.replace(/\s+/g, '_')}` : String(product.id);
+        const cartMatch = state.cart.find(ci => String(ci.id) === String(cartItemId));
+        const inCartQty = cartMatch ? Number(cartMatch.qty || 0) : 0;
 
         return `
             <div class="product-card" data-id="${product.id}" style="${!isOnline ? 'border: 2px dashed #EF4444; opacity: 0.88;' : ''}">
@@ -3128,15 +3348,32 @@ function renderProducts() {
                                 </button>
                             </div>
                         ` : `
-                            <button class="add-cart-btn" onclick="addToCart('${product.id}', 1, ${selectedIdx})" ${(!isOnline || !storeCheck.isOpen || !inStock) ? 'disabled style="opacity:0.55; cursor:not-allowed; background:#94A3B8;"' : ''} title="${!isOnline ? 'Product offline' : (!storeCheck.isOpen ? storeCheck.reason : (!inStock ? 'Out of stock' : 'Add to Cart'))}">
-                                <i class="fa-solid ${!inStock ? 'fa-ban' : 'fa-plus'}"></i> ${!isOnline ? 'Offline' : (!storeCheck.isOpen ? 'Closed' : (!inStock ? 'Out of Stock' : 'Add'))}
-                            </button>
+                            <div class="product-card-action-slot" data-stepper-prod="${product.id}" data-stepper-cart="${cartItemId}" data-stepper-vidx="${selectedIdx}">
+                                ${(inCartQty > 0 && isOnline && storeCheck.isOpen && inStock) ? `
+                                    <div class="card-qty-stepper">
+                                        <button type="button" onclick="event.stopPropagation(); decrementProductCardQty('${product.id}', ${selectedIdx})" aria-label="Decrease quantity">−</button>
+                                        <span>${inCartQty}</span>
+                                        <button type="button" onclick="event.stopPropagation(); addToCart('${product.id}', 1, ${selectedIdx})" aria-label="Increase quantity">+</button>
+                                    </div>
+                                ` : `
+                                    <button class="add-cart-btn" onclick="addToCart('${product.id}', 1, ${selectedIdx})" ${(!isOnline || !storeCheck.isOpen || !inStock) ? 'disabled style="opacity:0.55; cursor:not-allowed; background:#94A3B8;"' : ''} title="${!isOnline ? 'Product offline' : (!storeCheck.isOpen ? storeCheck.reason : (!inStock ? 'Out of stock' : 'Add to Cart'))}">
+                                        <i class="fa-solid ${!inStock ? 'fa-ban' : 'fa-plus'}"></i> ${!isOnline ? 'Offline' : (!storeCheck.isOpen ? 'Closed' : (!inStock ? 'Out of Stock' : 'Add'))}
+                                    </button>
+                                `}
+                            </div>
                         `}
                     </div>
                 </div>
             </div>
         `;
-    }).join('');
+    }).join('') + ((state.storeMode !== 'food' && !state.searchQuery.trim() && !isSupplierUser) ? `
+        <div class="parchi-upload-card" onclick="openParchiUploadModal()" role="button" tabindex="0" title="Upload your handwritten Kirana list">
+            <div class="parchi-card-icon"><i class="fa-solid fa-camera"></i></div>
+            <div style="font-weight: 800; font-size: 1rem; color: #065F46;">Upload Kirana List (Parchi)</div>
+            <div style="font-size: 0.8rem; color: #047857; line-height: 1.4;">Snap your handwritten list & get items packed fresh</div>
+            <span class="btn btn-primary btn-sm" style="background: #059669; border: none; border-radius: 999px; padding: 6px 14px; font-weight: 700;">Snap / Type List →</span>
+        </div>
+    ` : '');
 }
 
 // 8. CART MANAGEMENT
@@ -3180,47 +3417,129 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
         }
     }
 
-    // Use robust string comparison to find existing cart item
-    const existingIndex = state.cart.findIndex(item => String(item.id) === String(cartItemId));
-    if (existingIndex > -1) {
-        state.cart[existingIndex].qty += quantity;
-    } else {
-        state.cart.push({
-            ...product,
-            id: cartItemId,
-            baseProductId: product.id,
-            title: variantName ? `${product.title} (${variantName})` : product.title,
-            baseTitle: product.title,
-            variantName: variantName,
-            price: effectivePrice,
-            qty: quantity
-        });
-    }
-    updateCartUI();
-
-    const addedName = variantName ? `${product.title} (${variantName})` : product.title;
-    showToast(`Added <strong>${addedName}</strong> to cart!`, 'success');
-
-    // Ask customer for delivery village/address if not yet confirmed in this session so they see exact delivery charge immediately
-    try {
-        if (sessionStorage.getItem('dropzyy_location_confirmed') !== '1' && typeof window.openCartAddressPromptModal === 'function') {
-            window.openCartAddressPromptModal(addedName, false);
-        }
-    } catch (e) {}
-
-    if (state.currentUser) {
-        const userId = state.currentUser.id || state.currentUser.username;
-        try {
-            await fetch(`${API_BASE_URL}/cart`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_id: String(userId), product_id: String(cartItemId), quantity: quantity })
+    // Helper to execute cart push & backend sync
+    const _commitAddToCart = async () => {
+        const existingIndex = state.cart.findIndex(item => String(item.id) === String(cartItemId));
+        if (existingIndex > -1) {
+            state.cart[existingIndex].qty += quantity;
+        } else {
+            state.cart.push({
+                ...product,
+                id: cartItemId,
+                baseProductId: product.id,
+                title: variantName ? `${product.title} (${variantName})` : product.title,
+                baseTitle: product.title,
+                variantName: variantName,
+                price: effectivePrice,
+                qty: quantity
             });
-        } catch (err) {
-            console.warn('Backend cart sync offline:', err);
+        }
+        updateCartUI();
+
+        const addedName = variantName ? `${product.title} (${variantName})` : product.title;
+        showToast(`Added <strong>${addedName}</strong> to cart!`, 'success');
+
+        // Ask customer for delivery village/address if not yet confirmed in this session so they see exact delivery charge immediately
+        try {
+            if (sessionStorage.getItem('dropzyy_location_confirmed') !== '1' && typeof window.openCartAddressPromptModal === 'function') {
+                window.openCartAddressPromptModal(addedName, false);
+            }
+        } catch (e) {}
+
+        if (state.currentUser) {
+            const userId = state.currentUser.id || state.currentUser.username;
+            try {
+                await fetch(`${API_BASE_URL}/cart`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: String(userId), product_id: String(cartItemId), quantity: quantity })
+                });
+            } catch (err) {
+                console.warn('Backend cart sync offline:', err);
+            }
+        }
+    };
+
+    // Guard: 1-Store-Per-Basket rule (keeps Kirana & Restaurant orders clean and bill-accurate)
+    if (state.cart.length > 0) {
+        const existingStoreKey = window.getCanonicalStoreKey(state.cart[0]);
+        const newStoreKey = window.getCanonicalStoreKey(product);
+        if (existingStoreKey && newStoreKey && existingStoreKey !== newStoreKey) {
+            const existingStoreLabel = state.cart[0].supplier_company_name || state.cart[0].supplier_name || (existingStoreKey === 'dropzyy_direct' ? 'Dropzyy Direct Mandi' : 'another store');
+            const newStoreLabel = product.supplier_company_name || product.supplier_name || (newStoreKey === 'dropzyy_direct' ? 'Dropzyy Direct Mandi' : 'this store');
+            if (typeof showCustomConfirmModal === 'function') {
+                showCustomConfirmModal({
+                    title: 'Replace Basket Items?',
+                    subtitle: '1 Store Per Order Basket',
+                    icon: 'fa-solid fa-basket-shopping',
+                    iconBg: '#ECFDF5',
+                    iconColor: '#059669',
+                    contentHtml: `<div style="font-size:0.9rem;color:#334155;line-height:1.5;">Your basket already has items from <strong>${existingStoreLabel}</strong>.<br><br>Clear current basket and add items from <strong>${newStoreLabel}</strong> instead?</div>`,
+                    cancelText: 'Keep Current',
+                    confirmText: 'Clear & Add',
+                    confirmIcon: 'fa-solid fa-rotate',
+                    confirmBg: '#059669',
+                    onConfirm: async () => {
+                        state.cart = [];
+                        saveCart();
+                        await _commitAddToCart();
+                    }
+                });
+                return;
+            }
         }
     }
+
+    await _commitAddToCart();
 }
+
+window.decrementProductCardQty = function(productId, variantIndex = null) {
+    const product = state.products.find(p => String(p.id) === String(productId));
+    if (!product) return;
+    let cartItemId = String(product.id);
+    if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
+        const vIdx = (variantIndex !== null && variantIndex !== undefined) ? variantIndex : (product._selectedVariantIndex || 0);
+        const variant = product.variants[vIdx] || product.variants[0];
+        if (variant) {
+            cartItemId = `${product.id}__v_${variant.name.replace(/\s+/g, '_')}`;
+        }
+    }
+    if (typeof updateCartQuantity === 'function') {
+        updateCartQuantity(cartItemId, -1);
+    }
+};
+
+window.syncProductCardSteppers = function() {
+    document.querySelectorAll('.product-card-action-slot[data-stepper-prod]').forEach(slot => {
+        const prodId = slot.dataset.stepperProd;
+        const cartId = slot.dataset.stepperCart;
+        const vIdx = parseInt(slot.dataset.stepperVidx || '0', 10) || 0;
+        const prod = state.products.find(p => String(p.id) === String(prodId));
+        if (!prod) return;
+        const isOnline = isProductOnline(prod);
+        const inStock = prod.in_stock !== false && (prod.stock_quantity === undefined || prod.stock_quantity === null || Number(prod.stock_quantity) > 0);
+        const storeCheck = isSupplierStoreOpen(prod);
+        if (!isOnline || !inStock || !storeCheck.isOpen) return;
+
+        const match = state.cart.find(ci => String(ci.id) === String(cartId));
+        const qty = match ? Number(match.qty || 0) : 0;
+        if (qty > 0) {
+            slot.innerHTML = `
+                <div class="card-qty-stepper">
+                    <button type="button" onclick="event.stopPropagation(); decrementProductCardQty('${prodId}', ${vIdx})" aria-label="Decrease quantity">−</button>
+                    <span>${qty}</span>
+                    <button type="button" onclick="event.stopPropagation(); addToCart('${prodId}', 1, ${vIdx})" aria-label="Increase quantity">+</button>
+                </div>
+            `;
+        } else {
+            slot.innerHTML = `
+                <button class="add-cart-btn" onclick="addToCart('${prodId}', 1, ${vIdx})" title="Add to Cart">
+                    <i class="fa-solid fa-plus"></i> Add
+                </button>
+            `;
+        }
+    });
+};
 
 async function updateCartQuantity(productId, delta) {
     const existingIndex = state.cart.findIndex(item => String(item.id) === String(productId));
@@ -3546,8 +3865,9 @@ function updateCartUI() {
     const activeDestPin = activeDest ? (activeDest.pincode || '') : '';
     const activeDestKm = (activeDest && activeDest.distance_km !== undefined && activeDest.distance_km !== null && activeDest.distance_km !== '') ? activeDest.distance_km : null;
     const activeMinOrder = window.getEffectiveMinOrderValue(activeDest);
+    const hasParchiInCart = state.cart.some(item => item && (item.id === 'kirana_parchi' || String(item.id || '').startsWith('kirana_parchi__')));
 
-    const shipping = window.calculateOrderDeliveryFee(subtotal, totalItems, activeDest);
+    const shipping = window.calculateOrderDeliveryFee(subtotal > 0 ? subtotal : (hasParchiInCart ? 1 : 0), totalItems, activeDest);
     const grandTotal = Math.max(0, subtotal - discountAmount + (totalItems > 0 ? shipping : 0));
 
     // Sync Cart Drawer Delivery Village Bar & Min Order Notice
@@ -3558,9 +3878,9 @@ function updateCartUI() {
     const cShipLabel = document.getElementById('cartShippingLabel');
     if (cVName) cVName.textContent = activeDestName;
     if (cVPin) cVPin.textContent = activeDestPin;
-    if (cVMinText) cVMinText.textContent = `Min Order: ₹${activeMinOrder}`;
+    if (cVMinText) cVMinText.textContent = hasParchiInCart ? 'Parchi Order Active' : `Min Order: ₹${activeMinOrder}`;
     if (cMinNotice) {
-        if (totalItems > 0 && subtotal < activeMinOrder) {
+        if (!hasParchiInCart && totalItems > 0 && subtotal < activeMinOrder) {
             const needAmt = Math.ceil(activeMinOrder - subtotal);
             cMinNotice.innerHTML = `<i class="fa-solid fa-circle-info"></i> Min order for <strong>${activeDestName}</strong> is <strong>₹${activeMinOrder}</strong> — add ₹${needAmt} more to checkout`;
             cMinNotice.classList.remove('hidden');
@@ -3655,8 +3975,9 @@ function updateCartUI() {
                 <div class="cart-item-details">
                     <div class="cart-item-title">${item.title}</div>
                     ${item.variantName ? `<span class="badge" style="background: #FEF3C7; color: #92400E; font-size: 0.72rem; padding: 2px 7px; border-radius: 4px; font-weight: 700; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">${item.variantName}</span>` : ''}
-                    <div class="cart-item-unit">${item.unit}</div>
-                    <div class="cart-item-price">₹${item.price * item.qty}</div>
+                    ${item.parchi_note ? `<div style="font-size: 0.75rem; color: #065F46; background: #ECFDF5; padding: 4px 7px; border-radius: 6px; margin: 3px 0;">📝 ${item.parchi_note.slice(0, 120)}</div>` : ''}
+                    <div class="cart-item-unit">${item.unit || ''}</div>
+                    <div class="cart-item-price">${(item.id === 'kirana_parchi' || String(item.id || '').startsWith('kirana_parchi__')) && Number(item.price || 0) === 0 ? 'Bill on Packing' : `₹${item.price * item.qty}`}</div>
                 </div>
                 <div class="cart-qty-controls">
                     <button class="qty-btn" onclick="updateCartQuantity('${item.id}', -1)">-</button>
@@ -3670,11 +3991,14 @@ function updateCartUI() {
         `).join('');
     }
 
-    cartSubtotal.textContent = `₹${subtotal}`;
+    cartSubtotal.textContent = hasParchiInCart && subtotal === 0 ? 'Bill on Packing' : `₹${subtotal}`;
     cartDiscount.textContent = `-₹${discountAmount}`;
     cartShipping.textContent = shipping === 0 ? 'FREE' : `₹${shipping}`;
     cartGrandTotal.textContent = `₹${grandTotal}`;
     checkoutTotalAmount.textContent = `₹${grandTotal}`;
+    if (typeof window.syncProductCardSteppers === 'function') {
+        window.syncProductCardSteppers();
+    }
 }
 
 // 9. USER AUTHENTICATION & UI
@@ -6213,6 +6537,9 @@ function renderAdminUsersDirectory() {
                                 <span class="admin-user-badge badge-blocked"><i class="fa-solid fa-ban"></i> BLOCKED</span>
                             ` : ''}
                             ${isSupplier ? `
+                                <span class="admin-user-badge" style="background:${window.getStoreType(u) === 'kirana' ? '#E0F2FE' : (window.getStoreType(u) === 'both' ? '#F3E8FF' : '#FEF3C7')}; color:${window.getStoreType(u) === 'kirana' ? '#0369A1' : (window.getStoreType(u) === 'both' ? '#6D28D9' : '#B45309')};">
+                                    ${window.getStoreType(u) === 'kirana' ? '🛒 KIRANA' : (window.getStoreType(u) === 'both' ? '🏪 BOTH' : '🍽️ HOTEL/RESTAURANT')}
+                                </span>
                                 <span class="admin-user-badge badge-region">
                                     <i class="fa-solid fa-globe"></i> ${_escAdminHtml(userReg)}${u.city ? ' (' + _escAdminHtml(u.city) + ')' : ''}
                                 </span>
@@ -6295,6 +6622,7 @@ async function syncUsersWithAPI() {
                             full_name: u.full_name,
                             role: u.role,
                             supplier_company_name: u.supplier_company_name,
+                            store_type: u.store_type || 'restaurant',
                             city: u.city || '',
                             region: u.region || '',
                             phone: u.phone,
@@ -6309,6 +6637,7 @@ async function syncUsersWithAPI() {
                         registeredUsers[existingIdx].full_name = u.full_name || registeredUsers[existingIdx].full_name;
                         registeredUsers[existingIdx].supplier_company_name = u.supplier_company_name || registeredUsers[existingIdx].supplier_company_name;
                         registeredUsers[existingIdx].role = u.role || registeredUsers[existingIdx].role;
+                        if (u.store_type) registeredUsers[existingIdx].store_type = u.store_type;
                         if (u.city) registeredUsers[existingIdx].city = u.city;
                         if (u.region) registeredUsers[existingIdx].region = u.region;
                         if (u.max_devices !== undefined) registeredUsers[existingIdx].max_devices = u.max_devices;
@@ -6545,6 +6874,17 @@ window.adminEditUserAddress = function(targetUsername) {
     if (document.getElementById('adminUserFullName')) document.getElementById('adminUserFullName').value = user.full_name || '';
     if (document.getElementById('adminUserPhone')) document.getElementById('adminUserPhone').value = user.phone || addr.phone || '';
     if (document.getElementById('adminUserRole')) document.getElementById('adminUserRole').value = user.role || 'customer';
+    const editStGrp = document.getElementById('adminEditStoreTypeGroup');
+    const editStSel = document.getElementById('adminUserStoreType');
+    if (editStGrp && editStSel) {
+        if ((user.role || '').toLowerCase() === 'supplier' || user.supplier_company_name) {
+            editStGrp.classList.remove('hidden');
+            editStSel.value = user.store_type || (typeof window.getStoreType === 'function' ? window.getStoreType(user) : 'restaurant') || 'restaurant';
+            if (editStSel.value === 'direct') editStSel.value = 'kirana';
+        } else {
+            editStGrp.classList.add('hidden');
+        }
+    }
     if (document.getElementById('adminUserStreetAddress')) document.getElementById('adminUserStreetAddress').value = addr.streetAddress || '';
     if (document.getElementById('adminUserRegion')) {
         document.getElementById('adminUserRegion').value = (typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion(user) : (user.region || 'Jalgaon'));
@@ -6578,6 +6918,7 @@ window.handleAdminSaveUserSubmit = function(e) {
     const fullName = document.getElementById('adminUserFullName').value.trim();
     const phone = document.getElementById('adminUserPhone').value.trim();
     const role = document.getElementById('adminUserRole').value;
+    const storeType = document.getElementById('adminUserStoreType') ? document.getElementById('adminUserStoreType').value : null;
     const streetAddress = document.getElementById('adminUserStreetAddress').value.trim();
     const region = document.getElementById('adminUserRegion') ? document.getElementById('adminUserRegion').value.trim() : '';
     const city = document.getElementById('adminUserCity').value.trim();
@@ -6596,6 +6937,7 @@ window.handleAdminSaveUserSubmit = function(e) {
         registeredUsers[uIdx].full_name = fullName;
         registeredUsers[uIdx].phone = cleanPhone;
         registeredUsers[uIdx].role = role;
+        if (role === 'supplier' && storeType) registeredUsers[uIdx].store_type = storeType;
         registeredUsers[uIdx].city = city;
         if (region) registeredUsers[uIdx].region = region;
         if (bannerImage) registeredUsers[uIdx].banner_image = bannerImage;
@@ -6639,6 +6981,7 @@ window.handleAdminSaveUserSubmit = function(e) {
                     full_name: fullName,
                     phone: cleanPhone || null,
                     role: role,
+                    store_type: (role === 'supplier' && storeType) ? storeType : null,
                     street_address: streetAddress,
                     city: city,
                     region: region || null,
@@ -6658,7 +7001,7 @@ window.handleAdminSaveUserSubmit = function(e) {
     }
 };
 
-async function createAccountByAdmin(username, password, fullName, role, supplierCompany = '', city = '', maxDevices = 1, region = '') {
+async function createAccountByAdmin(username, password, fullName, role, supplierCompany = '', city = '', maxDevices = 1, region = '', storeType = 'restaurant') {
     if (registeredUsers.some(u => u.username.toLowerCase() === username.toLowerCase())) {
         showToast(`Username <strong>@${username}</strong> already exists!`, 'info');
         return;
@@ -6678,6 +7021,7 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
         finalRegion = typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion({ city: finalCity }) : 'Jalgaon';
     }
 
+    const finalStoreType = role === 'supplier' ? (storeType || 'restaurant') : null;
     const newUser = {
         id: Date.now(),
         username: cleanUser,
@@ -6685,6 +7029,7 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
         password: password,
         full_name: fullName,
         role: role,
+        store_type: finalStoreType,
         city: finalCity,
         region: finalRegion || (role === 'supplier' ? 'Jalgaon' : ''),
         max_devices: maxDevices,
@@ -6719,8 +7064,9 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
                 email, 
                 password, 
                 full_name: fullName, 
-                role, 
+                role,
                 supplier_company_name: supplierCompany,
+                store_type: finalStoreType,
                 city: finalCity,
                 region: finalRegion || null,
                 max_devices: maxDevices
@@ -8714,6 +9060,41 @@ window.addVariantRow = function(name = '', price = '') {
     rowsList.appendChild(row);
 };
 
+window.applyKiranaVariantPreset = function(presetType) {
+    const hasVariantsEl = document.getElementById('prodHasVariants');
+    if (hasVariantsEl && !hasVariantsEl.checked) {
+        hasVariantsEl.checked = true;
+        if (typeof toggleProductVariantsUI === 'function') toggleProductVariantsUI(true);
+    }
+    const rowsList = document.getElementById('variantRowsList');
+    if (!rowsList) return;
+    const basePrice = parseFloat(document.getElementById('prodPrice')?.value || '50') || 50;
+    const presets = {
+        grams: [
+            { name: '250 g', price: Math.max(10, Math.round(basePrice * 0.3)) },
+            { name: '500 g', price: Math.max(15, Math.round(basePrice * 0.55)) },
+            { name: '1 kg', price: Math.round(basePrice) }
+        ],
+        kg: [
+            { name: '1 kg', price: Math.round(basePrice) },
+            { name: '5 kg', price: Math.round(basePrice * 4.7) },
+            { name: '10 kg', price: Math.round(basePrice * 9.2) }
+        ],
+        litres: [
+            { name: '250 ml', price: Math.max(15, Math.round(basePrice * 0.3)) },
+            { name: '500 ml', price: Math.max(25, Math.round(basePrice * 0.55)) },
+            { name: '1 Litre', price: Math.round(basePrice) }
+        ],
+        portions: [
+            { name: 'Half', price: Math.max(20, Math.round(basePrice * 0.6)) },
+            { name: 'Full', price: Math.round(basePrice) }
+        ]
+    };
+    const items = presets[presetType] || presets.grams;
+    rowsList.innerHTML = '';
+    items.forEach(it => window.addVariantRow(it.name, it.price));
+};
+
 window.collectProductVariants = function() {
     const hasVariantsCheckbox = document.getElementById('prodHasVariants');
     if (!hasVariantsCheckbox || !hasVariantsCheckbox.checked) return null;
@@ -9621,6 +10002,11 @@ function setupEventListeners() {
                 if (isSup) adminSupplierDeviceLimitGroup.classList.remove('hidden');
                 else adminSupplierDeviceLimitGroup.classList.add('hidden');
             }
+            const adminSupplierStoreTypeGroup = document.getElementById('adminSupplierStoreTypeGroup');
+            if (adminSupplierStoreTypeGroup) {
+                if (isSup) adminSupplierStoreTypeGroup.classList.remove('hidden');
+                else adminSupplierStoreTypeGroup.classList.add('hidden');
+            }
         });
     }
 
@@ -9630,6 +10016,7 @@ function setupEventListeners() {
             const role = document.getElementById('adminRegRole').value;
             const fullName = document.getElementById('adminRegFullName').value.trim();
             const supplierCompany = document.getElementById('adminRegSupplierCompany') ? document.getElementById('adminRegSupplierCompany').value.trim() : '';
+            const storeType = document.getElementById('adminRegStoreType') ? document.getElementById('adminRegStoreType').value : 'restaurant';
             const region = document.getElementById('adminRegRegion') ? document.getElementById('adminRegRegion').value.trim() : '';
             const city = document.getElementById('adminRegCity') ? document.getElementById('adminRegCity').value.trim() : '';
             const maxDevicesEl = document.getElementById('adminRegMaxDevices');
@@ -9649,7 +10036,7 @@ function setupEventListeners() {
             }
 
             if (username && password && fullName) {
-                createAccountByAdmin(username, password, fullName, role, supplierCompany, city, maxDevices, region);
+                createAccountByAdmin(username, password, fullName, role, supplierCompany, city, maxDevices, region, storeType);
             }
         });
     }
@@ -9956,14 +10343,15 @@ function setupEventListeners() {
             const minCartVal = typeof window.getEffectiveMinOrderValue === 'function'
                 ? window.getEffectiveMinOrderValue(checkoutDest)
                 : parseFloat((state.deliverySettings && state.deliverySettings.min_order_value) || 50);
-            if (subtotal < minCartVal) {
+            const hasParchiCheckout = state.cart.some(i => i && (i.id === 'kirana_parchi' || String(i.id || '').startsWith('kirana_parchi__')));
+            if (!hasParchiCheckout && subtotal < minCartVal) {
                 showToast(`Minimum order amount for <strong>${destLabel}</strong> is <strong>₹${minCartVal}</strong>! Please add ₹${Math.ceil(minCartVal - subtotal)} more items.`, 'warning');
                 return;
             }
 
             const discountAmount = window.calculateCouponDiscount(subtotal);
-            const shipping = window.calculateOrderDeliveryFee(subtotal, totalItems, checkoutDest);
-            const grandTotal = Math.max(0, subtotal - discountAmount + (subtotal > 0 ? shipping : 0));
+            const shipping = window.calculateOrderDeliveryFee(subtotal > 0 ? subtotal : (hasParchiCheckout ? 1 : 0), totalItems, checkoutDest);
+            const grandTotal = Math.max(0, subtotal - discountAmount + ((subtotal > 0 || hasParchiCheckout) ? shipping : 0));
             const appliedCouponCode = state.appliedCoupon ? state.appliedCoupon.code : null;
 
             // Attach live GPS pin + region for delivery rider & multi-region tracking
@@ -10002,7 +10390,11 @@ function setupEventListeners() {
                     discount: discountAmount,
                     couponCode: appliedCouponCode,
                     coupon_code: appliedCouponCode,
-                    shipping: shipping
+                    shipping: shipping,
+                    ...( (() => {
+                        const pItem = state.cart.find(i => i && (i.id === 'kirana_parchi' || String(i.id || '').startsWith('kirana_parchi__')));
+                        return pItem ? { parchi_note: pItem.parchi_note || '', parchi_image: pItem.parchi_image || '' } : {};
+                    })() )
                 }
             };
             // Sync order with backend database and strictly await server validation (price, location, coupon, blocklist)
@@ -13469,7 +13861,7 @@ function renderCategoryPills() {
     const pillsContainer = document.getElementById('categoryPills');
     if (!pillsContainer) return;
     
-    let catsToDisplay = CATEGORIES.filter(c => c.id === 'all' || (window.getCategoryItemCount ? window.getCategoryItemCount(c.id) > 0 : true));
+    let catsToDisplay = CATEGORIES.filter(c => window.getCategoryForMode(c) && (c.id === 'all' || (window.getCategoryItemCount ? window.getCategoryItemCount(c.id) > 0 : true)));
     if (state.activeSupplierFilter) {
         const restProducts = state.products.filter(p => doesProductBelongToSupplier(p, state.activeSupplierFilter) && isProductOnline(p));
         const restCatKeys = new Set(restProducts.map(p => (p.category || 'general').toLowerCase()));
@@ -18367,3 +18759,209 @@ document.addEventListener('DOMContentLoaded', () => {
             .replace(/'/g, '&#039;');
     }
 })();
+
+// ==============================================================================
+// KIRANA HANDWRITTEN PARCHI UPLOAD FLOW & ADMIN STORE TYPE TOGGLE
+// ==============================================================================
+window._selectedParchiDataUrl = null;
+window._selectedParchiFilename = null;
+
+window.openParchiUploadModal = function() {
+    if (typeof closeModals === 'function') closeModals();
+    const sel = document.getElementById('parchiStoreSelect');
+    if (sel) {
+        const activeReg = typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
+        const kiranaStores = (Array.isArray(registeredUsers) ? registeredUsers : []).filter(u => {
+            if (!u || (u.role !== 'supplier' && !u.supplier_company_name)) return false;
+            const st = typeof window.getStoreType === 'function' ? window.getStoreType(u) : 'restaurant';
+            if (st !== 'kirana' && st !== 'both') return false;
+            if (u.store_open === false) return false;
+            if (activeReg && typeof window.getSupplierRegion === 'function') {
+                const sReg = window.getSupplierRegion(u);
+                if (sReg && sReg.toLowerCase() !== 'all' && sReg.toLowerCase() !== activeReg.toLowerCase()) return false;
+            }
+            return true;
+        });
+        const opts = [`<option value="Dropzyy Direct Mandi">⚡ Dropzyy Direct Mandi (Instant Kirana)</option>`];
+        kiranaStores.forEach(ks => {
+            const label = ks.supplier_company_name || ks.full_name || ks.username;
+            opts.push(`<option value="${label.replace(/"/g, '&quot;')}">🛒 ${label}${ks.city ? ' (' + ks.city + ')' : ''}</option>`);
+        });
+        sel.innerHTML = opts.join('');
+    }
+    const overlay = document.getElementById('parchiUploadOverlay');
+    const modal = document.getElementById('parchiUploadModal');
+    if (overlay) overlay.classList.add('active');
+    if (modal) modal.classList.add('active');
+    document.body.classList.add('modal-open');
+};
+
+window.handleParchiFileChange = function(event) {
+    const file = event && event.target && event.target.files ? event.target.files[0] : null;
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+        showToast('Please upload a Parchi photo under 1 MB.', 'error');
+        event.target.value = '';
+        return;
+    }
+    const ext = (file.name || '').toLowerCase();
+    if (ext.endsWith('.svg')) {
+        showToast('SVG files are not allowed. Use JPG, PNG, or WebP.', 'error');
+        event.target.value = '';
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        window._selectedParchiDataUrl = ev.target.result;
+        window._selectedParchiFilename = file.name || 'parchi.jpg';
+        const img = document.getElementById('parchiPreviewImg');
+        const box = document.getElementById('parchiPreviewBox');
+        if (img) img.src = window._selectedParchiDataUrl;
+        if (box) box.classList.remove('hidden');
+    };
+    reader.readAsDataURL(file);
+};
+
+window.clearParchiPhoto = function() {
+    window._selectedParchiDataUrl = null;
+    window._selectedParchiFilename = null;
+    const inp = document.getElementById('parchiFileInput');
+    if (inp) inp.value = '';
+    const box = document.getElementById('parchiPreviewBox');
+    if (box) box.classList.add('hidden');
+};
+
+window.submitParchiUploadOrder = async function(e) {
+    if (e) e.preventDefault();
+    const storeName = document.getElementById('parchiStoreSelect')?.value || 'Dropzyy Direct Mandi';
+    const noteText = (document.getElementById('parchiNoteInput')?.value || '').trim();
+    const hasPhoto = Boolean(window._selectedParchiDataUrl);
+
+    if (!noteText && !hasPhoto) {
+        showToast('Please snap a Parchi photo OR type your Kirana items list first.', 'info');
+        return;
+    }
+
+    if (!state.currentUser) {
+        showToast('Please Sign In first to upload & book your Kirana Parchi!', 'info');
+        closeModals();
+        if (typeof openAuthModal === 'function') openAuthModal();
+        return;
+    }
+
+    const btn = document.getElementById('submitParchiBtn');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Preparing Parchi...';
+    }
+
+    let uploadedUrl = '';
+    if (hasPhoto) {
+        try {
+            const res = await fetchWithTimeout(`${API_BASE_URL}/orders/parchi-upload`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    data: window._selectedParchiDataUrl,
+                    filename: window._selectedParchiFilename || 'parchi.jpg'
+                })
+            }, 15000);
+            if (!res || !res.ok) {
+                let errMsg = 'Could not upload Parchi photo. Please sign in and try again.';
+                if (res) {
+                    try {
+                        const ej = await res.json();
+                        if (ej && ej.detail) errMsg = ej.detail;
+                    } catch (err) {}
+                }
+                showToast(errMsg, 'error');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket';
+                }
+                return;
+            }
+            const upData = await res.json();
+            uploadedUrl = upData.url || '';
+        } catch (err) {
+            showToast('Network error uploading Parchi photo. Please try again.', 'error');
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket';
+            }
+            return;
+        }
+    }
+
+    const parchiCartItem = {
+        id: 'kirana_parchi',
+        baseProductId: 'kirana_parchi',
+        title: `Handwritten Kirana Parchi (${storeName})`,
+        baseTitle: 'Handwritten Kirana Parchi',
+        category: 'staples',
+        unit: 'Bill on Packing',
+        price: 0,
+        qty: 1,
+        image: uploadedUrl || 'dropzyy-logo.png',
+        supplier_name: storeName,
+        supplier_company_name: storeName,
+        parchi_note: noteText,
+        parchi_image: uploadedUrl
+    };
+
+    const addParchiNow = () => {
+        state.cart = state.cart.filter(i => i.id !== 'kirana_parchi');
+        state.cart.push(parchiCartItem);
+        updateCartUI();
+        window.clearParchiPhoto();
+        const noteEl = document.getElementById('parchiNoteInput');
+        if (noteEl) noteEl.value = '';
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket';
+        }
+        closeModals();
+        if (typeof openCart === 'function') openCart();
+        showToast('Kirana Parchi added to basket! Confirm village & place order.', 'success');
+    };
+
+    if (state.cart.length > 0 && window.getCanonicalStoreKey(state.cart[0]) !== window.getCanonicalStoreKey(parchiCartItem)) {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket';
+        }
+        if (typeof showCustomConfirmModal === 'function') {
+            showCustomConfirmModal({
+                title: 'Replace Basket Items?',
+                subtitle: '1 Store Per Order Basket',
+                icon: 'fa-solid fa-basket-shopping',
+                iconBg: '#ECFDF5',
+                iconColor: '#059669',
+                contentHtml: `<div style="font-size:0.9rem;color:#334155;">Replace existing basket items to upload Kirana Parchi for <strong>${storeName}</strong>?</div>`,
+                cancelText: 'Keep Current',
+                confirmText: 'Replace & Add Parchi',
+                confirmBg: '#059669',
+                onConfirm: () => {
+                    state.cart = [];
+                    saveCart();
+                    addParchiNow();
+                }
+            });
+            return;
+        }
+    }
+
+    addParchiNow();
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    const adminUserRoleEl = document.getElementById('adminUserRole');
+    if (adminUserRoleEl) {
+        adminUserRoleEl.addEventListener('change', () => {
+            const grp = document.getElementById('adminEditStoreTypeGroup');
+            if (grp) {
+                grp.classList.toggle('hidden', adminUserRoleEl.value.toLowerCase() !== 'supplier');
+            }
+        });
+    }
+});

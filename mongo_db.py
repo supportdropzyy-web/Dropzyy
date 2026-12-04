@@ -433,6 +433,11 @@ def mongo_get_all_restaurants() -> List[Dict[str, Any]]:
                 "full_name": u.get("full_name") or comp or uname,
                 "supplier_company_name": comp or uname,
                 "role": "supplier",
+                "store_type": (
+                    str(u.get("store_type") or "").strip().lower()
+                    if str(u.get("store_type") or "").strip().lower() in ("restaurant", "kirana", "both")
+                    else ("kirana" if any(k in (comp or uname).lower() for k in ("kirana", "grocery", "mart", "supermarket", "provision")) else "restaurant")
+                ),
                 "city": u.get("city") or (u.get("address") or {}).get("city") or "Savda",
                 "region": clean_reg,
                 "open_time": u.get("open_time") or "08:00 AM",

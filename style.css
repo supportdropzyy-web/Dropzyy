@@ -6660,3 +6660,238 @@ body:has(.modal-overlay.active, .cart-overlay.active, .cart-drawer.active, .ai-d
     }
 }
 
+/* ==========================================================================
+   KIRANA + FOOD HYBRID MODE SWITCHER, QUICK STORES, STEPPERS & PARCHI UI
+   ========================================================================== */
+.store-mode-bar-wrapper {
+    background: #FFFFFF;
+    border-bottom: 1px solid #E2E8F0;
+    padding: 10px 0 8px 0;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+.store-mode-container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.store-mode-tabs {
+    display: inline-flex;
+    align-items: center;
+    background: #F1F5F9;
+    border: 1px solid #E2E8F0;
+    border-radius: 999px;
+    padding: 4px;
+    gap: 4px;
+}
+.store-mode-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 16px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: #475569;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+.store-mode-pill:hover {
+    color: #0F172A;
+    background: rgba(255, 255, 255, 0.7);
+}
+.store-mode-pill.active {
+    background: #059669;
+    color: #FFFFFF;
+    box-shadow: 0 2px 8px rgba(5, 150, 105, 0.28);
+}
+.mode-label-short {
+    display: none;
+}
+.store-mode-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.parchi-quick-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #A7F3D0;
+    background: #ECFDF5;
+    color: #065F46;
+    font-size: 0.82rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+.parchi-quick-btn:hover {
+    background: #D1FAE5;
+    border-color: #10B981;
+}
+.quick-stores-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 8px 2px 2px 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+.quick-stores-strip::-webkit-scrollbar {
+    display: none;
+}
+.quick-store-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: #F8FAFC;
+    border: 1px solid #CBD5E1;
+    color: #334155;
+    font-size: 0.77rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: all 0.18s ease;
+}
+.quick-store-chip:hover {
+    border-color: #10B981;
+    background: #ECFDF5;
+    color: #065F46;
+}
+.quick-store-chip.active {
+    background: #ECFDF5;
+    border-color: #059669;
+    color: #065F46;
+    box-shadow: 0 1px 5px rgba(5, 150, 105, 0.2);
+}
+.store-type-badge {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 3;
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 4px 9px;
+    border-radius: 999px;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: #FFFFFF;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+}
+.store-type-badge.direct { background: #059669; }
+.store-type-badge.kirana { background: #0284C7; }
+.store-type-badge.restaurant { background: #D97706; }
+.store-type-badge.both { background: #7C3AED; }
+
+.card-qty-stepper {
+    display: inline-flex;
+    align-items: center;
+    background: #059669;
+    color: #FFFFFF;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
+}
+.card-qty-stepper button {
+    border: none;
+    background: transparent;
+    color: #FFFFFF;
+    font-weight: 800;
+    font-size: 0.95rem;
+    padding: 6px 10px;
+    cursor: pointer;
+    line-height: 1;
+}
+.card-qty-stepper button:hover {
+    background: rgba(255, 255, 255, 0.16);
+}
+.card-qty-stepper span {
+    font-size: 0.85rem;
+    font-weight: 800;
+    min-width: 22px;
+    text-align: center;
+    padding: 0 2px;
+}
+
+.parchi-upload-card {
+    background: linear-gradient(145deg, #ECFDF5 0%, #D1FAE5 100%);
+    border: 2px dashed #10B981;
+    border-radius: 16px;
+    padding: 20px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 10px;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    min-height: 230px;
+}
+.parchi-upload-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(16, 185, 129, 0.18);
+}
+.parchi-card-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    background: #FFFFFF;
+    color: #059669;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.6rem;
+    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.16);
+}
+
+@media (max-width: 768px) {
+    .store-mode-bar-wrapper {
+        padding: 8px 0 6px 0;
+    }
+    .store-mode-container {
+        flex-wrap: nowrap;
+        gap: 6px;
+    }
+    .store-mode-tabs {
+        flex: 1;
+        min-width: 0;
+        justify-content: space-between;
+    }
+    .store-mode-pill {
+        flex: 1;
+        justify-content: center;
+        padding: 6px 8px;
+        font-size: 0.78rem;
+        gap: 5px;
+    }
+    .mode-label-full {
+        display: none;
+    }
+    .mode-label-short {
+        display: inline;
+    }
+    .parchi-quick-btn {
+        padding: 6px 10px;
+        font-size: 0.74rem;
+    }
+    .parchi-quick-btn span {
+        display: none;
+    }
+    .parchi-quick-btn::after {
+        content: "Parchi";
+    }
+}
+
+

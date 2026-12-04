@@ -452,6 +452,33 @@
         </div>
     </div>
 
+    <!-- Store Mode Switcher (All | Food & Hotels | Kirana & Groceries) + Quick Store Pills & Parchi Action -->
+    <section class="store-mode-bar-wrapper" id="storeModeSection" aria-label="Shopping Mode Switcher">
+        <div class="container store-mode-container">
+            <div class="store-mode-tabs" role="tablist" aria-label="Filter by Food or Kirana">
+                <button type="button" class="store-mode-pill active" id="modeBtnAll" data-mode="all" onclick="setStoreMode('all')" role="tab" aria-selected="true">
+                    <i class="fa-solid fa-border-all"></i> <span>All</span>
+                </button>
+                <button type="button" class="store-mode-pill" id="modeBtnFood" data-mode="food" onclick="setStoreMode('food')" role="tab" aria-selected="false">
+                    <i class="fa-solid fa-utensils"></i> <span class="mode-label-full">Food & Hotels</span><span class="mode-label-short">Food</span>
+                </button>
+                <button type="button" class="store-mode-pill" id="modeBtnKirana" data-mode="kirana" onclick="setStoreMode('kirana')" role="tab" aria-selected="false">
+                    <i class="fa-solid fa-basket-shopping"></i> <span class="mode-label-full">Kirana & Groceries</span><span class="mode-label-short">Kirana</span>
+                </button>
+            </div>
+            <div class="store-mode-actions">
+                <button type="button" class="parchi-quick-btn" id="openParchiQuickBtn" onclick="openParchiUploadModal()">
+                    <i class="fa-solid fa-camera"></i> <span>Upload Kirana List (Parchi)</span>
+                </button>
+            </div>
+        </div>
+        <div class="container">
+            <div class="quick-stores-strip" id="quickStoresStrip">
+                <!-- Populated dynamically by renderRestaurants() -->
+            </div>
+        </div>
+    </section>
+
     <!-- Mobile Categories Quick Navigation Strip (Immediate high visibility for mobile shoppers) -->
     <div class="mobile-categories-strip-wrapper mobile-only">
         <div class="container">
@@ -1511,6 +1538,15 @@
                     <input type="text" id="adminRegSupplierCompany" placeholder="e.g. Ramesh Kirana Wholesale Co.">
                 </div>
 
+                <div class="form-group" id="adminSupplierStoreTypeGroup">
+                    <label for="adminRegStoreType"><i class="fa-solid fa-tags text-primary"></i> Partner Store Type</label>
+                    <select id="adminRegStoreType" class="sort-dropdown" style="width: 100%; padding: 8px;">
+                        <option value="restaurant">🍽️ Restaurant / Hotel / Cafe</option>
+                        <option value="kirana">🛒 Kirana & Grocery Store</option>
+                        <option value="both">🏪 Both (Kirana + Food / Cafe)</option>
+                    </select>
+                </div>
+
                 <div class="form-group" id="adminSupplierRegionGroup" style="position: relative;">
                     <label for="adminRegRegion"><i class="fa-solid fa-globe text-primary"></i> Service Region <span style="color: #DC2626;">*</span></label>
                     <input type="text" id="adminRegRegion" list="adminRegionDatalist" placeholder="Search region (e.g. Jalgaon, Pune)..." autocomplete="off" oninput="handleSupplierRegionSearch(this.value, 'adminRegRegion', 'adminRegRegionSuggestions', 'adminRegCity')" onfocus="handleSupplierRegionSearch(this.value, 'adminRegRegion', 'adminRegRegionSuggestions', 'adminRegCity')" style="width: 100%; padding: 8px; border: 1.5px solid #CBD5E1; border-radius: 8px;">
@@ -2128,6 +2164,14 @@
                         <option value="admin">ADMIN</option>
                     </select>
                 </div>
+                <div class="form-group hidden" id="adminEditStoreTypeGroup">
+                    <label for="adminUserStoreType"><i class="fa-solid fa-tags text-primary"></i> Partner Store Type</label>
+                    <select id="adminUserStoreType" class="sort-dropdown" style="width: 100%; padding: 8px;">
+                        <option value="restaurant">🍽️ Restaurant / Hotel</option>
+                        <option value="kirana">🛒 Kirana & Groceries</option>
+                        <option value="both">🏪 Both (Kirana + Food)</option>
+                    </select>
+                </div>
                 <div class="form-group full-width">
                     <label for="adminUserStreetAddress">Flat / House No. & Street Address</label>
                     <input type="text" id="adminUserStreetAddress" placeholder="Street Address">
@@ -2414,11 +2458,14 @@
                         <option value="momos_desserts">Momos & Desserts</option>
                         <option value="biryani">Biryani & Rice</option>
                         <option value="staples">Atta, Rice & Dal</option>
-                        <option value="oil">Oil & Ghee</option>
+                        <option value="oil">Oil & Masala</option>
                         <option value="dairy">Dairy & Butter</option>
                         <option value="vegetables">Sabzi & Fruits</option>
+                        <option value="cleaning">Cleaning & Household</option>
+                        <option value="personal_care">Personal Care & Baby</option>
+                        <option value="pooja">Pooja & Festive</option>
                         <option value="tea">Tea, Coffee & Drinks</option>
-                        <option value="snacks">Snacks & Noodles</option>
+                        <option value="snacks">Snacks & Biscuits</option>
                         <option value="sweets">Sweets & Desserts</option>
                     </select>
                 </div>
@@ -2491,7 +2538,13 @@
 
                     <div id="prodVariantsContainer" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #CBD5E1;">
                         <div style="font-size: 0.8rem; color: #475569; margin-bottom: 8px;">
-                            Define pricing for each option (e.g. <strong>Regular</strong> ₹109, <strong>+ Cheese</strong> ₹129). Customers can select options before adding to cart.
+                            Define pack weights or food sizes (e.g. <strong>1 kg</strong> ₹55, <strong>5 kg</strong> ₹245 or <strong>Half / Full</strong>).
+                        </div>
+                        <div class="kirana-pack-presets" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;">
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="applyKiranaVariantPreset('grams')" style="font-size: 0.74rem; padding: 4px 9px; border-radius: 999px;">🌾 250g / 500g / 1kg</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="applyKiranaVariantPreset('kg')" style="font-size: 0.74rem; padding: 4px 9px; border-radius: 999px;">🌾 1kg / 5kg / 10kg</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="applyKiranaVariantPreset('litres')" style="font-size: 0.74rem; padding: 4px 9px; border-radius: 999px;">🧴 250ml / 500ml / 1L</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="applyKiranaVariantPreset('portions')" style="font-size: 0.74rem; padding: 4px 9px; border-radius: 999px;">🍽️ Half / Full</button>
                         </div>
                         <div id="variantRowsList" style="display: flex; flex-direction: column; gap: 8px;">
                             <!-- Variant Rows injected by JavaScript -->
@@ -3552,6 +3605,66 @@
             <span class="ai-fab-text-sub">🎙️ Voice Order</span>
         </div>
     </button>
+
+    <!-- Handwritten Kirana List (Parchi) Upload Modal -->
+    <div class="modal-overlay" id="parchiUploadOverlay" onclick="closeModals()"></div>
+    <div class="admin-modal" id="parchiUploadModal" style="max-width: 520px; width: 94%;">
+        <button type="button" class="close-modal-btn" onclick="closeModals()" title="Close"><i class="fa-solid fa-xmark"></i></button>
+        <div class="modal-header" style="margin-bottom: 14px;">
+            <h2 style="display: flex; align-items: center; gap: 10px; margin: 0; font-size: 1.25rem; color: #065F46;">
+                <span style="width: 38px; height: 38px; border-radius: 10px; background: #D1FAE5; color: #059669; display: inline-flex; align-items: center; justify-content: center;">
+                    <i class="fa-solid fa-camera"></i>
+                </span>
+                Upload Kirana List (Parchi)
+            </h2>
+            <p style="margin: 6px 0 0 0; font-size: 0.85rem; color: #475569;">
+                Snap or write your monthly Kirana list — your shop packs every item fresh and settles exact bill on delivery.
+            </p>
+        </div>
+
+        <form id="parchiUploadForm" onsubmit="submitParchiUploadOrder(event)">
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label for="parchiStoreSelect" style="font-weight: 700; display: block; margin-bottom: 5px;">
+                    <i class="fa-solid fa-store text-primary"></i> Choose Kirana Store
+                </label>
+                <select id="parchiStoreSelect" class="sort-dropdown" style="width: 100%; padding: 9px 10px; border-radius: 10px;">
+                    <option value="Dropzyy Direct Mandi">⚡ Dropzyy Direct Mandi (Instant Kirana)</option>
+                </select>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label style="font-weight: 700; display: block; margin-bottom: 6px;">
+                    <i class="fa-solid fa-image text-primary"></i> Photo of Handwritten List (Optional, Max 1 MB)
+                </label>
+                <div style="border: 2px dashed #6EE7B7; border-radius: 12px; padding: 14px; background: #ECFDF5; text-align: center;">
+                    <input type="file" id="parchiFileInput" accept="image/jpeg,image/png,image/webp" capture="environment" style="display: none;" onchange="handleParchiFileChange(event)">
+                    <div id="parchiPreviewBox" class="hidden" style="margin-bottom: 10px;">
+                        <img id="parchiPreviewImg" src="" alt="Kirana Parchi Preview" style="max-height: 150px; border-radius: 10px; border: 2px solid #10B981;">
+                        <div style="margin-top: 6px;">
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="clearParchiPhoto()" style="font-size: 0.75rem;">Remove Photo</button>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('parchiFileInput').click()" style="background: #FFFFFF; border: 1.5px solid #10B981; color: #047857; font-weight: 700;">
+                        <i class="fa-solid fa-camera"></i> Snap / Choose Parchi Photo
+                    </button>
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 14px;">
+                <label for="parchiNoteInput" style="font-weight: 700; display: block; margin-bottom: 5px;">
+                    <i class="fa-solid fa-pen-to-square text-primary"></i> Or Type Your Kirana Items List
+                </label>
+                <textarea id="parchiNoteInput" rows="3" placeholder="e.g. 5 kg Aashirvaad Atta, 1 L Fortune Sunflower Oil, 1 kg Toor Dal, 500 g Poha, 2 Lux Soaps..." style="width: 100%; padding: 10px 12px; border: 1.5px solid #CBD5E1; border-radius: 10px; font-family: inherit; font-size: 0.9rem; resize: vertical;"></textarea>
+            </div>
+
+            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button type="button" class="btn btn-secondary" onclick="closeModals()">Cancel</button>
+                <button type="submit" id="submitParchiBtn" class="btn btn-primary" style="background: #059669; border-color: #059669; font-weight: 700;">
+                    <i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket
+                </button>
+            </div>
+        </form>
+    </div>
 
     <!-- Dropzyy AI Overlay & Drawer Modal -->
     <div class="ai-drawer-overlay" id="dropzyyAiOverlay" onclick="closeDropzyyAiAssistant()"></div>

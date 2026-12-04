@@ -20,6 +20,7 @@ class User(Base):
     street_address = Column(String, nullable=True)
     city = Column(String, nullable=True)
     region = Column(String, nullable=True, default="Jalgaon")
+    store_type = Column(String, nullable=True, default="restaurant") # 'restaurant', 'kirana', 'both'
     pincode = Column(String, nullable=True)
     is_verified = Column(Boolean, default=False)
     store_open = Column(Boolean, default=True)
