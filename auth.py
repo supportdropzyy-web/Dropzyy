@@ -4,6 +4,8 @@ Uses industry-standard bcrypt for password hashing and PyJWT for bearer tokens.
 Maintains backwards compatibility with legacy SHA-256 hashes.
 """
 import os
+import hmac
+import secrets
 import datetime
 import hashlib
 from typing import Optional, Dict, Any
@@ -13,7 +15,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-SECRET_KEY = os.getenv("SECRET_KEY", "Dropzyy-JWT-SuperSecret-2026-ProductionSecureKey-982184!@#$")
+_env_secret = os.getenv("SECRET_KEY", "").strip()
+if not _env_secret:
+    print("[SECURITY WARNING] SECRET_KEY env var not set; using ephemeral runtime key.")
+    _env_secret = secrets.token_urlsafe(48)
+
+SECRET_KEY = _env_secret
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_EXPIRE_HOURS = int(os.getenv("JWT_EXPIRE_HOURS", "24"))
 LEGACY_SALTS = ["dropzyy_kirana_salt_2026", "freshkart_kirana_salt_2026"]
@@ -49,14 +56,10 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     for salt in LEGACY_SALTS:
         try:
             legacy_hash = hashlib.sha256((plain_password + salt).encode('utf-8')).hexdigest()
-            if legacy_hash == hashed_password:
+            if hmac.compare_digest(legacy_hash, str(hashed_password)):
                 return True
         except Exception:
             pass
-
-    # 3. Direct plaintext check (safety fallback for development / seed comparison)
-    if plain_password == hashed_password:
-        return True
 
     return False
 

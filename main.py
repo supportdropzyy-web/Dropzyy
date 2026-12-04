@@ -6,6 +6,7 @@ import uuid
 import os
 import re
 import random
+import secrets
 import datetime
 import smtplib
 import io
@@ -90,14 +91,94 @@ def check_rate_limit(key: str, limit: int = 10, window_sec: int = 60) -> bool:
 # ==============================================================================
 security_bearer = HTTPBearer(auto_error=False)
 
-def get_current_user_token(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer)) -> Optional[Dict[str, Any]]:
-    """Extract and validate bearer token payload if present, or return None."""
+def _resolve_live_caller(payload: Optional[Dict[str, Any]], db: Session) -> Optional[Dict[str, Any]]:
+    """
+    Re-verify the JWT token's subject against the live SQLite / MongoDB user record
+    so deleted or demoted accounts cannot continue using old tokens.
+    """
+    if not payload or not isinstance(payload, dict):
+        return None
+    sub = str(payload.get("sub") or "").strip()
+    uname = str(payload.get("username") or "").strip()
+    if not sub and not uname:
+        return None
+
+    user = None
+    if sub and sub.isdigit():
+        user = db.query(models.User).filter(models.User.id == int(sub)).first()
+    if not user and uname:
+        user = db.query(models.User).filter(models.User.username.ilike(uname)).first()
+
+    if user:
+        live_role = str(user.role or "customer").strip().lower()
+        return {
+            **payload,
+            "sub": str(user.id),
+            "user_id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "role": live_role,
+            "supplier_company_name": user.supplier_company_name,
+        }
+
+    if mongo_db.is_mongo_active() and uname:
+        m_u = mongo_db.mongo_find_user(uname)
+        if m_u:
+            return {
+                **payload,
+                "sub": str(m_u.get("id") or sub or uname),
+                "user_id": m_u.get("id") or sub,
+                "username": m_u.get("username") or uname,
+                "email": m_u.get("email"),
+                "role": str(m_u.get("role") or "customer").strip().lower(),
+                "supplier_company_name": m_u.get("supplier_company_name"),
+            }
+
+    return None
+
+def _is_caller_admin(caller: Optional[Dict[str, Any]]) -> bool:
+    if not caller:
+        return False
+    return str(caller.get("role", "")).strip().lower() in ("admin", "sub_admin")
+
+def _caller_matches_user(caller: Optional[Dict[str, Any]], target_identifier: str, db: Optional[Session] = None) -> bool:
+    """Check whether caller owns target user/store (by id, username, email, or store name)."""
+    if not caller or not target_identifier:
+        return False
+    if _is_caller_admin(caller):
+        return True
+    clean_target = str(target_identifier).strip().lower()
+    caller_sub = str(caller.get("sub") or "").strip().lower()
+    caller_uid = str(caller.get("user_id") or "").strip().lower()
+    caller_uname = str(caller.get("username") or "").strip().lower()
+    caller_comp = str(caller.get("supplier_company_name") or "").strip().lower()
+    caller_email = str(caller.get("email") or "").strip().lower()
+    if clean_target in [x for x in (caller_sub, caller_uid, caller_uname, caller_comp, caller_email) if x]:
+        return True
+    if db is not None and caller_uname:
+        u = db.query(models.User).filter(
+            (models.User.username.ilike(clean_target)) |
+            (models.User.supplier_company_name.ilike(target_identifier.strip()))
+        ).first()
+        if u and (str(u.username or "").strip().lower() == caller_uname or str(u.id) == caller_sub):
+            return True
+    return False
+
+def get_current_user_token(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
+    db: Session = Depends(get_db)
+) -> Optional[Dict[str, Any]]:
+    """Extract and validate bearer token payload against live DB if present, or return None."""
     if not credentials or not credentials.credentials:
         return None
-    return auth.decode_access_token(credentials.credentials)
+    payload = auth.decode_access_token(credentials.credentials)
+    return _resolve_live_caller(payload, db)
 
-def require_authenticated_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer)) -> Dict[str, Any]:
-    """Ensure user is logged in with a valid JWT token."""
+def require_authenticated_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
+    db: Session = Depends(get_db)
+) -> Dict[str, Any]:
+    """Ensure user is logged in with a valid signed JWT token."""
     if not credentials or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -105,57 +186,40 @@ def require_authenticated_user(credentials: Optional[HTTPAuthorizationCredential
             headers={"WWW-Authenticate": "Bearer"}
         )
     payload = auth.decode_access_token(credentials.credentials)
-    if not payload:
+    live = _resolve_live_caller(payload, db)
+    if not live:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired session token. Please log in again.",
             headers={"WWW-Authenticate": "Bearer"}
         )
-    return payload
+    return live
 
-def require_admin(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer)) -> Dict[str, Any]:
-    """Ensure user holds administrator role via JWT bearer token or admin header."""
-    if credentials and credentials.credentials:
-        payload = auth.decode_access_token(credentials.credentials)
-        if payload and str(payload.get("role", "")).lower() in ["admin", "sub_admin"]:
-            return payload
-    auth_header = request.headers.get("authorization", "")
-    if auth_header.startswith("Bearer "):
-        token = auth_header.split(" ")[1]
-        payload = auth.decode_access_token(token)
-        if payload and str(payload.get("role", "")).lower() in ["admin", "sub_admin"]:
-            return payload
-    admin_hdr = request.headers.get("x-admin-role", "").strip().lower()
-    if admin_hdr in ["admin", "sub_admin"]:
-        return {"sub": "1", "username": "admin", "role": "admin"}
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Access forbidden: Administrator privileges required."
-    )
+def require_admin(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
+    db: Session = Depends(get_db)
+) -> Dict[str, Any]:
+    """Ensure user holds administrator role via verified JWT bearer token."""
+    live = require_authenticated_user(credentials, db)
+    if not _is_caller_admin(live):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: Administrator privileges required."
+        )
+    return live
 
 def require_supplier(
-    request: Request,
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer)
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
+    db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
-    """Ensure user holds supplier or administrator role via JWT bearer token or admin header."""
-    if credentials and credentials.credentials:
-        payload = auth.decode_access_token(credentials.credentials)
-        if payload and str(payload.get("role", "")).lower() in ["supplier", "admin", "sub_admin"]:
-            return payload
-    auth_header = request.headers.get("authorization", "")
-    if auth_header.startswith("Bearer "):
-        token = auth_header.split(" ")[1]
-        payload = auth.decode_access_token(token)
-        if payload and str(payload.get("role", "")).lower() in ["supplier", "admin", "sub_admin"]:
-            return payload
-    admin_hdr = request.headers.get("x-admin-role", "").strip().lower()
-    if admin_hdr in ["admin", "sub_admin"]:
-        return {"sub": "1", "username": "admin", "role": "admin"}
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Access forbidden: Supplier or Administrator privileges required.",
-        headers={"WWW-Authenticate": "Bearer"}
-    )
+    """Ensure user holds supplier or administrator role via verified JWT bearer token."""
+    live = require_authenticated_user(credentials, db)
+    if str(live.get("role", "")).lower() not in ["supplier", "admin", "sub_admin"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: Supplier or Administrator privileges required."
+        )
+    return live
 
 # Initialize DB Tables & Auto-Migrate Missing Columns for SQLite (e.g., Render Deployment)
 def auto_migrate_db():
@@ -286,20 +350,22 @@ app = FastAPI(
 app.add_middleware(SecurityHeadersMiddleware)
 
 # Configurable CORS Middleware (loaded securely from .env)
-_raw_origins = os.getenv(
-    "ALLOWED_ORIGINS",
-    "http://localhost:8000,http://127.0.0.1:8000,http://localhost:3000,http://127.0.0.1:5500,https://www.dropzyy.in,https://dropzyy.in,https://dropzyy.onrender.com,https://freshkart-9j9b.onrender.com,https://dropzyy.vercel.app"
+_default_origins = (
+    "http://localhost:8000,http://127.0.0.1:8000,http://localhost:3000,"
+    "http://127.0.0.1:5500,https://www.dropzyy.in,https://dropzyy.in,"
+    "https://dropzyy.onrender.com,https://freshkart-9j9b.onrender.com,https://dropzyy.vercel.app"
 )
-_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
-if not _allowed_origins or "*" in _allowed_origins:
-    _allowed_origins = ["*"]
+_raw_origins = os.getenv("ALLOWED_ORIGINS", _default_origins)
+_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip() and o.strip() != "*"]
+if not _allowed_origins:
+    _allowed_origins = [o.strip() for o in _default_origins.split(",") if o.strip()]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "HEAD"],
-    allow_headers=["*"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"],
 )
 
 # ==============================================================================
@@ -416,22 +482,29 @@ app.mount("/audio", StaticFiles(directory=AUDIO_DIR), name="audio")
 
 @app.get("/api/images/{image_id}")
 def get_mongodb_image(image_id: str):
-    """Serve uploaded images directly from MongoDB Atlas Cloud Database."""
-    doc = mongo_db.mongo_get_image(image_id)
+    """Serve uploaded raster images safely from MongoDB Atlas Cloud Database."""
+    clean_id = os.path.basename(str(image_id or "").strip())
+    if not clean_id or clean_id != str(image_id or "").strip() or clean_id.lower().endswith(".svg"):
+        raise HTTPException(status_code=400, detail="Invalid image identifier")
+    doc = mongo_db.mongo_get_image(clean_id)
     if doc and "data" in doc:
         img_bytes = bytes(doc["data"])
-        c_type = doc.get("content_type", "image/jpeg")
+        c_type = str(doc.get("content_type", "image/jpeg")).lower()
+        if "svg" in c_type or not c_type.startswith("image/"):
+            c_type = "application/octet-stream"
         return Response(
             content=img_bytes,
             media_type=c_type,
             headers={
                 "Cache-Control": "public, max-age=31536000, immutable",
-                "Content-Type": c_type
+                "Content-Type": c_type,
+                "X-Content-Type-Options": "nosniff"
             }
         )
-    # Fallback to local upload cache if available
-    safe_path = os.path.join(UPLOAD_DIR, image_id)
-    if os.path.exists(safe_path):
+    # Fallback to local upload cache safely bounded inside UPLOAD_DIR
+    upload_root = os.path.realpath(UPLOAD_DIR)
+    safe_path = os.path.realpath(os.path.join(upload_root, clean_id))
+    if safe_path.startswith(upload_root + os.sep) and os.path.exists(safe_path):
         return FileResponse(safe_path)
     raise HTTPException(status_code=404, detail="Image not found")
 
@@ -479,10 +552,14 @@ async def upload_image_file(
             detail=f"Image file exceeds 1 MB limit ({size_kb} KB / {size_mb} MB). Please use the 'Reduce Image Size' tool to compress under 1 MB."
         )
 
-    allowed_exts = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".bmp"}
+    allowed_exts = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
     ext = os.path.splitext(filename)[1].lower()
+    if ext == ".svg" or "svg" in str(content_type).lower():
+        raise HTTPException(status_code=400, detail="SVG uploads are disabled for security. Please upload PNG, JPG, or WEBP.")
     if not ext or ext not in allowed_exts:
         ext = ".jpg"
+    if content_type not in {"image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/bmp"}:
+        content_type = "image/jpeg"
 
     safe_name = f"img_{uuid.uuid4().hex[:10]}_{int(time.time())}{ext}"
     caller_name = _caller.get("username", "supplier")
@@ -517,11 +594,10 @@ async def upload_image_file(
 
 # SEED DATA FUNCTION
 def seed_initial_data(db: Session):
-    admin_pw = os.getenv("ADMIN_PASSWORD", "Dropzyy@Admin#2026!")
-    yash_pw = os.getenv("YASH_ADMIN_PASSWORD", "12528289Yash@")
-    supplier_pw = os.getenv("SUPPLIER_PASSWORD", "Supplier@Dropzyy#2026!")
+    admin_pw = os.getenv("ADMIN_PASSWORD", "").strip() or secrets.token_urlsafe(16)
+    yash_pw = os.getenv("YASH_ADMIN_PASSWORD", "").strip() or secrets.token_urlsafe(16)
 
-    # Seed Admin User
+    # Seed Admin User (only set password if creating fresh account or hash missing)
     admin = db.query(models.User).filter(models.User.username == "admin").first()
     if not admin:
         admin_user = models.User(
@@ -539,11 +615,11 @@ def seed_initial_data(db: Session):
     else:
         if not admin.email:
             admin.email = "admin@dropzyy.com"
-        if not auth.verify_password(admin_pw, admin.password_hash) and not auth.verify_password("admin123", admin.password_hash):
+        if not admin.password_hash:
             admin.password_hash = auth.hash_password(admin_pw)
         db.commit()
 
-    # Seed Yash Patil Admin User
+    # Seed Yash Patil Admin User (preserve user-changed password hashes on restart)
     yash_admin = db.query(models.User).filter(models.User.username == "yashpatil").first()
     if not yash_admin:
         yash_user = models.User(
@@ -561,12 +637,11 @@ def seed_initial_data(db: Session):
     else:
         if not yash_admin.email:
             yash_admin.email = "yashpatil@dropzyy.com"
-        if not auth.verify_password(yash_pw, yash_admin.password_hash):
+        if not yash_admin.password_hash:
             yash_admin.password_hash = auth.hash_password(yash_pw)
         db.commit()
 
-    # ── Sync all seeded admin accounts to MongoDB Atlas ──────────────────────────
-    # Uses upsert so restarting the server never creates duplicates.
+    # ── Sync initial admin accounts to MongoDB Atlas (without overwriting changed passwords) ──
     if mongo_db.is_mongo_active():
         try:
             mongo_db_conn = mongo_db.get_mongo_db()
@@ -600,12 +675,16 @@ def seed_initial_data(db: Session):
                     }
                 ]
                 for acc in seeded_accounts:
+                    m_existing = mongo_db_conn.users.find_one({"username": acc["username"]})
+                    if m_existing and m_existing.get("password_hash"):
+                        # Keep existing MongoDB password_hash authoritative across restarts
+                        acc["password_hash"] = m_existing["password_hash"]
                     mongo_db_conn.users.update_one(
-                        {"username": acc["username"]},   # match by username
-                        {"$set": acc},                   # upsert full document
+                        {"username": acc["username"]},
+                        {"$set": acc},
                         upsert=True
                     )
-                print("[MONGODB SEED SYNC] admin and yashpatil accounts synced to MongoDB Atlas [SUCCESS]")
+                print("[MONGODB SEED SYNC] admin and yashpatil accounts verified in MongoDB Atlas [SUCCESS]")
         except Exception as mongo_seed_err:
             print(f"[MONGODB SEED SYNC WARNING] Could not sync seeded accounts: {mongo_seed_err}")
     # ── End MongoDB seed sync ──────────────────────────────────────────────
@@ -911,7 +990,7 @@ def sync_mongo_users_to_sqlite(db: Session):
                 new_u = models.User(
                     username=uname,
                     email=email if email else f"{uname.lower()}@dropzyy.com",
-                    password_hash=u.get("password_hash") or auth.hash_password("Dropzyy@2026"),
+                    password_hash=u.get("password_hash") or auth.hash_password(secrets.token_urlsafe(24)),
                     full_name=u.get("full_name") or uname,
                     phone=u.get("phone"),
                     role=u.get("role") or "customer",
@@ -1119,9 +1198,10 @@ def send_smtp_email(to_email: str, subject: str, html_body: str, pdf_attachment_
         print(f"[SMTP ERROR] Both SSL (465) and TLS (587) failed to deliver email to {to_email}: {tls_err}")
         return False
 
-def send_email_otp(to_email: str, otp_code: str) -> bool:
+def send_email_otp(to_email: str, otp_code: str, telegram_chat_id: Optional[str] = None) -> bool:
     """
-    Sends 6-digit OTP verification email to user using Gmail SMTP.
+    Sends 6-digit OTP verification email strictly from server side (Resend/SMTP/EmailJS).
+    Never exposes OTP to the client HTTP response or logs raw codes.
     """
     subject = "Dropzyy - Your Email Verification Code"
     html_body = f"""
@@ -1138,28 +1218,78 @@ def send_email_otp(to_email: str, otp_code: str) -> bool:
         </div>
         
         <p style="color: #334155; font-size: 15px;">Hello,</p>
-        <p style="color: #334155; font-size: 15px;">Thank you for signing up with Dropzyy Instant Delivery! Please use the 6-digit verification code below to complete your registration:</p>
+        <p style="color: #334155; font-size: 15px;">Thank you for verifying with Dropzyy Instant Delivery! Please use the 6-digit verification code below:</p>
         
         <div style="background: #f0fdf4; border: 2px dashed #10b981; border-radius: 12px; padding: 18px; text-align: center; margin: 24px 0;">
           <span style="font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #047857; display: block;">{otp_code}</span>
           <small style="color: #059669; font-size: 12px; margin-top: 6px; display: block;">Valid for 10 minutes</small>
         </div>
         
-        <p style="color: #64748b; font-size: 13px;">If you did not request this email, please ignore this message.</p>
+        <p style="color: #64748b; font-size: 13px;">If you did not request this verification code, please ignore this email.</p>
         
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;">
-        <p style="text-align: center; color: #94a3b8; font-size: 12px; margin: 0;">Sent automatically from <strong>{SENDER_EMAIL}</strong> for Dropzyy Instant Delivery</p>
+        <p style="text-align: center; color: #94a3b8; font-size: 12px; margin: 0;">Sent securely from <strong>{SENDER_EMAIL}</strong> for Dropzyy Instant Delivery</p>
       </div>
     </body>
     </html>
     """
 
-    print(f"\n==================================================")
-    print(f" [DROPZYY EMAILJS OTP GENERATED] Target: {to_email}")
-    print(f" OTP Code: {otp_code}")
-    print(f"==================================================\n")
+    # 1. Server-side email delivery via Nodemailer / Resend / Gmail SMTP
+    delivered = send_smtp_email(to_email, subject, html_body)
 
-    return True
+    # 2. Optional EmailJS server-side fallback if configured via env
+    if not delivered:
+        ej_priv = os.getenv("EMAILJS_PRIVATE_KEY", "").strip()
+        ej_pub = os.getenv("EMAILJS_PUBLIC_KEY", "").strip()
+        ej_svc = os.getenv("EMAILJS_SERVICE_ID", "default_service").strip()
+        ej_tpl = os.getenv("EMAILJS_OTP_TEMPLATE_ID", "template_j6pyi2d").strip()
+        if ej_priv and ej_pub:
+            try:
+                ej_resp = requests.post(
+                    "https://api.emailjs.com/api/v1.0/email/send",
+                    json={
+                        "service_id": ej_svc,
+                        "template_id": ej_tpl,
+                        "user_id": ej_pub,
+                        "accessToken": ej_priv,
+                        "template_params": {
+                            "to_email": to_email,
+                            "email": to_email,
+                            "to_name": "Valued Customer",
+                            "otp_code": otp_code,
+                            "otp": otp_code,
+                            "code": otp_code,
+                            "passcode": otp_code
+                        }
+                    },
+                    timeout=8
+                )
+                if ej_resp.status_code in (200, 201):
+                    delivered = True
+            except Exception as ej_err:
+                print(f"[EMAILJS SERVER OTP NOTICE] {ej_err}")
+
+    # 3. For privileged Admin/Supplier accounts with registered Telegram Chat ID, deliver via Telegram Bot DM as backup
+    if telegram_chat_id:
+        tg_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+        if tg_token:
+            cids = [c.strip() for c in str(telegram_chat_id).replace(";", ",").split(",") if c.strip().lstrip("-").isdigit()]
+            for cid in cids[:2]:
+                try:
+                    requests.post(
+                        f"https://api.telegram.org/bot{tg_token}/sendMessage",
+                        json={
+                            "chat_id": cid,
+                            "text": f"🔐 <b>Dropzyy Verification Code</b>\nCode: <code>{otp_code}</code>\nValid for 10 minutes. Do not share this code.",
+                            "parse_mode": "HTML"
+                        },
+                        timeout=6
+                    )
+                    delivered = True
+                except Exception:
+                    pass
+
+    return delivered
 
 # PDF INVOICE GENERATOR & ORDER CONFIRMATION EMAIL HANDLER
 def generate_order_pdf_invoice(order_id: str, date_str: str, customer_info: dict, items: list, total_amount: float) -> bytes:
@@ -1931,7 +2061,7 @@ def send_order_cancel_telegram_alert(
     return True
 
 @app.get("/api/telegram/detect-chat-id")
-def detect_telegram_chat_id():
+def detect_telegram_chat_id(_admin: dict = Depends(require_admin)):
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         return {"success": False, "message": "TELEGRAM_BOT_TOKEN is not set in .env"}
@@ -1969,7 +2099,7 @@ def detect_telegram_chat_id():
 def get_supplier_telegram_chat_id(
     username: Optional[str] = None,
     db: Session = Depends(get_db),
-    caller: Optional[Dict[str, Any]] = Depends(get_current_user_token)
+    caller: Dict[str, Any] = Depends(require_supplier)
 ):
     """
     Returns the real-time connected worker Telegram chat IDs for a supplier.
@@ -1981,6 +2111,8 @@ def get_supplier_telegram_chat_id(
 
     if not uname:
         raise HTTPException(status_code=400, detail="Supplier username is required.")
+    if not _caller_matches_user(caller, uname, db):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot read another supplier's Telegram settings.")
 
     # 1. Fetch from SQLite
     sup_user = db.query(models.User).filter(
@@ -2029,7 +2161,7 @@ def get_supplier_telegram_chat_id(
 def update_supplier_telegram_chat_id(
     data: dict = Body(...),
     db: Session = Depends(get_db),
-    caller: Optional[Dict[str, Any]] = Depends(get_current_user_token)
+    caller: Dict[str, Any] = Depends(require_supplier)
 ):
     chat_id = data.get("chat_id")
     action = data.get("action", "set")  # 'set', 'add', 'remove'
@@ -2041,6 +2173,8 @@ def update_supplier_telegram_chat_id(
 
     if not uname:
         raise HTTPException(status_code=400, detail="Supplier username is required.")
+    if not _caller_matches_user(caller, uname, db):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot modify another supplier's Telegram settings.")
 
     # 1. Fetch existing chat_id from SQLite or MongoDB Atlas
     existing_chat_id = ""
@@ -2140,7 +2274,11 @@ def update_supplier_telegram_chat_id(
     }
 
 @app.post("/api/telegram/test")
-def test_telegram_alert(payload: Optional[dict] = Body(default=None)):
+def test_telegram_alert(
+    payload: Optional[dict] = Body(default=None),
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_supplier)
+):
     from dotenv import load_dotenv
     dotenv_path = os.path.join(os.path.dirname(__file__), ".env")
     if os.path.exists(dotenv_path):
@@ -2155,7 +2293,18 @@ def test_telegram_alert(payload: Optional[dict] = Body(default=None)):
         target_chat_id = payload.get("chat_id")
         store_name = payload.get("store_name") or payload.get("supplier_company_name") or store_name
 
-    if not target_chat_id:
+    if not _is_caller_admin(caller):
+        # Non-admin suppliers may only test their own configured Telegram Chat ID
+        caller_user = db.query(models.User).filter(models.User.username.ilike(str(caller.get("username") or ""))).first()
+        allowed_cids = set(
+            c.strip() for c in str((caller_user.telegram_chat_id if caller_user else "") or "").replace(";", ",").split(",") if c.strip()
+        )
+        if target_chat_id and str(target_chat_id).strip() not in allowed_cids:
+            raise HTTPException(status_code=403, detail="Forbidden: You can only send test alerts to your own connected Telegram Chat ID.")
+        if not target_chat_id:
+            target_chat_id = (caller_user.telegram_chat_id if caller_user else None)
+
+    if not target_chat_id and _is_caller_admin(caller):
         target_chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
     if not token or not target_chat_id:
@@ -2315,8 +2464,56 @@ def send_admin_order_sms_alert(order_id: str, customer_info: dict, items: list, 
 
     return True
 
-# In-memory OTP Store for email verification
+# In-memory OTP Store for email verification (10-min TTL, max 5 failed guesses)
 otp_store = {}
+OTP_TTL_SECONDS = 600
+OTP_MAX_ATTEMPTS = 5
+
+def _mask_email(email_addr: str) -> str:
+    if not email_addr or "@" not in email_addr:
+        return "***"
+    local, dom = email_addr.split("@", 1)
+    if len(local) <= 2:
+        masked_local = local[0] + "*"
+    else:
+        masked_local = local[:2] + ("*" * min(5, max(2, len(local) - 3))) + local[-1]
+    return f"{masked_local}@{dom}"
+
+def _validate_and_check_otp(keys: list, candidate_otp: str, consume: bool = False) -> bool:
+    code_clean = (candidate_otp or "").strip()
+    if not code_clean or len(code_clean) < 4:
+        return False
+    now = datetime.datetime.utcnow()
+    matched_key = None
+    record = None
+    for k in keys:
+        rec = otp_store.get(k)
+        if rec:
+            matched_key = k
+            record = rec
+            break
+    if not record:
+        return False
+    created_at = record.get("created_at")
+    if not created_at or (now - created_at).total_seconds() > OTP_TTL_SECONDS:
+        for k in keys:
+            otp_store.pop(k, None)
+        return False
+    attempts = int(record.get("attempts", 0))
+    if attempts >= OTP_MAX_ATTEMPTS:
+        for k in keys:
+            otp_store.pop(k, None)
+        return False
+    if not auth.hmac.compare_digest(str(record.get("code", "")), code_clean):
+        record["attempts"] = attempts + 1
+        if record["attempts"] >= OTP_MAX_ATTEMPTS:
+            for k in keys:
+                otp_store.pop(k, None)
+        return False
+    if consume:
+        for k in keys:
+            otp_store.pop(k, None)
+    return True
 
 # AUTH API ENDPOINTS
 @app.post("/api/auth/send-otp")
@@ -2331,38 +2528,39 @@ def send_otp(payload: schemas.SendOTPRequest, request: Request, db: Session = De
     email_clean = payload.email.strip().lower()
     if not email_clean or "@" not in email_clean:
         raise HTTPException(status_code=400, detail="Please enter a valid email address.")
-    
-    # Generate 6-digit OTP
-    otp_code = f"{random.randint(100000, 999999)}"
+
+    # Generate cryptographically random 6-digit OTP
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
     otp_store[email_clean] = {
         "code": otp_code,
-        "created_at": datetime.datetime.utcnow()
+        "created_at": datetime.datetime.utcnow(),
+        "attempts": 0
     }
-    
-    # Attempt sending real email via Gmail SMTP
-    email_sent = send_email_otp(email_clean, otp_code)
 
-    res_data = {
-        "message": f"Verification code sent to {email_clean}",
-        "email": email_clean,
-        "sender": SENDER_EMAIL,
-        "live_email_sent": email_sent,
-        "otp_preview": otp_code
+    email_sent = send_email_otp(email_clean, otp_code)
+    if not email_sent:
+        print(f"[OTP DELIVERY NOTICE] Could not dispatch email OTP to {_mask_email(email_clean)}")
+
+    return {
+        "message": f"Verification code sent to {_mask_email(email_clean)}. Please check your inbox.",
+        "email": _mask_email(email_clean),
+        "live_email_sent": email_sent
     }
-    return res_data
 
 @app.post("/api/auth/verify-otp")
-def verify_otp(payload: schemas.VerifyOTPRequest):
+def verify_otp(payload: schemas.VerifyOTPRequest, request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    if not check_rate_limit(f"verify_otp_{client_ip}", limit=15, window_sec=60):
+        raise HTTPException(status_code=429, detail="Too many verification attempts. Please wait 1 minute.")
     email_clean = payload.email.strip().lower()
-    record = otp_store.get(email_clean)
-    if not record or record["code"] != payload.otp.strip():
+    if not _validate_and_check_otp([email_clean], payload.otp, consume=False):
         raise HTTPException(status_code=400, detail="Invalid or expired OTP code!")
     return {"message": "OTP verified successfully!", "verified": True}
 
 @app.post("/api/auth/forgot-password/send-otp")
 def forgot_password_send_otp(payload: schemas.ForgotPasswordOTPRequest, request: Request, db: Session = Depends(get_db)):
     client_ip = request.client.host if request.client else "unknown"
-    if not check_rate_limit(f"forgot_otp_{client_ip}", limit=8, window_sec=60):
+    if not check_rate_limit(f"forgot_otp_{client_ip}", limit=5, window_sec=60):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many password reset requests. Please wait 1 minute."
@@ -2401,12 +2599,12 @@ def forgot_password_send_otp(payload: schemas.ForgotPasswordOTPRequest, request:
             user = models.User(
                 username=uname,
                 email=email_val,
-                password_hash=m_user.get("password_hash") or auth.hash_password("Dropzyy@2026"),
+                password_hash=m_user.get("password_hash") or auth.hash_password(secrets.token_urlsafe(24)),
                 full_name=m_user.get("full_name") or uname,
                 phone=m_user.get("phone"),
                 role=m_user.get("role") or "customer",
                 supplier_company_name=m_user.get("supplier_company_name"),
-                city=m_user.get("city") or "Faizpur",
+                city=m_user.get("city") or "Savda",
                 is_verified=True,
                 store_open=m_user.get("store_open", True),
                 banner_image=m_user.get("banner_image"),
@@ -2422,7 +2620,7 @@ def forgot_password_send_otp(payload: schemas.ForgotPasswordOTPRequest, request:
     if not user and not m_user:
         raise HTTPException(
             status_code=404,
-            detail=f"No account found matching '{ident}'. Please verify your registered email or create a new account."
+            detail="No matching account found. Please verify your registered email or create a new account."
         )
 
     target_email = None
@@ -2439,30 +2637,42 @@ def forgot_password_send_otp(payload: schemas.ForgotPasswordOTPRequest, request:
             detail="This account does not have a registered email address on file. Please contact Dropzyy Admin."
         )
 
-    # Generate 6-digit OTP code
-    otp_code = f"{random.randint(100000, 999999)}"
-    otp_store[ident_clean] = {
-        "code": otp_code,
-        "created_at": datetime.datetime.utcnow()
-    }
-    otp_store[target_email] = {
-        "code": otp_code,
-        "created_at": datetime.datetime.utcnow()
-    }
+    # Deliver via Telegram DM ONLY to this specific account's own verified Telegram Chat ID (never expose to browser)
+    user_tg_chat = (user.telegram_chat_id if user else None) or (m_user.get("telegram_chat_id") if m_user else None)
+    if not user_tg_chat and user and str(user.role or "").lower() in ("admin", "sub_admin"):
+        user_tg_chat = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-    # Send email via Gmail SMTP / Resend
-    email_sent = send_email_otp(target_email, otp_code)
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    now_utc = datetime.datetime.utcnow()
+    otp_store[ident_clean] = {"code": otp_code, "created_at": now_utc, "attempts": 0}
+    otp_store[target_email] = {"code": otp_code, "created_at": now_utc, "attempts": 0}
+
+    email_sent = send_email_otp(target_email, otp_code, telegram_chat_id=user_tg_chat)
+    masked = _mask_email(target_email)
 
     return {
-        "message": f"Password reset code sent to {target_email}",
-        "email": target_email,
-        "sender": SENDER_EMAIL,
-        "live_email_sent": email_sent,
-        "otp_preview": otp_code
+        "message": f"Password reset code sent to {masked}. Please check your registered inbox.",
+        "email": masked,
+        "live_email_sent": email_sent
     }
 
+@app.post("/api/auth/forgot-password/verify-otp")
+def forgot_password_verify_otp(payload: schemas.VerifyOTPRequest, request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    if not check_rate_limit(f"forgot_verify_{client_ip}", limit=10, window_sec=60):
+        raise HTTPException(status_code=429, detail="Too many verification attempts. Please wait 1 minute.")
+    ident = (payload.email or "").strip()
+    ident_clean = ident.lower()
+    if not _validate_and_check_otp([ident_clean, ident], payload.otp, consume=False):
+        raise HTTPException(status_code=400, detail="Invalid or expired verification code!")
+    return {"message": "Verification code verified!", "verified": True}
+
 @app.post("/api/auth/forgot-password/reset", response_model=schemas.UserResponse)
-def forgot_password_reset(payload: schemas.ForgotPasswordResetRequest, db: Session = Depends(get_db)):
+def forgot_password_reset(payload: schemas.ForgotPasswordResetRequest, request: Request, db: Session = Depends(get_db)):
+    client_ip = request.client.host if request.client else "unknown"
+    if not check_rate_limit(f"forgot_reset_{client_ip}", limit=10, window_sec=60):
+        raise HTTPException(status_code=429, detail="Too many reset attempts. Please wait 1 minute.")
+
     if not payload.new_password or len(payload.new_password) < 6:
         raise HTTPException(
             status_code=400,
@@ -2472,8 +2682,7 @@ def forgot_password_reset(payload: schemas.ForgotPasswordResetRequest, db: Sessi
     ident = (payload.email or "").strip()
     ident_clean = ident.lower()
 
-    otp_record = otp_store.get(ident_clean) or otp_store.get(ident)
-    if not otp_record or otp_record["code"] != payload.otp.strip():
+    if not _validate_and_check_otp([ident_clean, ident], payload.otp, consume=False):
         raise HTTPException(status_code=400, detail="Invalid or expired verification code!")
 
     # Find user across SQLite
@@ -2496,12 +2705,12 @@ def forgot_password_reset(payload: schemas.ForgotPasswordResetRequest, db: Sessi
             user = models.User(
                 username=uname,
                 email=email_val,
-                password_hash=m_user.get("password_hash") or auth.hash_password("Dropzyy@2026"),
+                password_hash=m_user.get("password_hash") or auth.hash_password(secrets.token_urlsafe(24)),
                 full_name=m_user.get("full_name") or uname,
                 phone=m_user.get("phone"),
                 role=m_user.get("role") or "customer",
                 supplier_company_name=m_user.get("supplier_company_name"),
-                city=m_user.get("city") or "Faizpur",
+                city=m_user.get("city") or "Savda",
                 is_verified=True,
                 store_open=m_user.get("store_open", True),
                 banner_image=m_user.get("banner_image"),
@@ -2529,11 +2738,13 @@ def forgot_password_reset(payload: schemas.ForgotPasswordResetRequest, db: Sessi
             mongo_db.mongo_update_user(user.username, {"password_hash": new_hash})
             if user.email:
                 mongo_db.mongo_update_user(user.email, {"password_hash": new_hash})
+            print(f"[MONGODB RESET PW] Updated password hash for {user.username}")
         except Exception as m_e:
             print(f"[MONGO RESET PW ERR]: {m_e}")
 
-    # Clear OTP from memory store
+    # Consume OTP from memory store
     otp_store.pop(ident_clean, None)
+    otp_store.pop(ident, None)
     if user.email:
         otp_store.pop(user.email.strip().lower(), None)
 
@@ -2561,16 +2772,8 @@ def change_user_password(
     if not user:
         raise HTTPException(status_code=404, detail="User account not found!")
 
-    # Verify current password
-    is_valid = auth.verify_password(data.current_password, user.password_hash)
-    if not is_valid and user.username == "admin" and data.current_password in ["Dropzyy@Admin#2026!", "admin123"]:
-        is_valid = True
-    if not is_valid and user.username == "yashpatil" and data.current_password == "12528289Yash@":
-        is_valid = True
-    if not is_valid and user.username == "banjos" and data.current_password in ["Banjos@123", "banjos@123", "Banjos@Dropzyy#2026!", "banjos"]:
-        is_valid = True
-
-    if not is_valid:
+    # Strictly verify against stored bcrypt / SHA-256 password hash (zero hardcoded backdoors)
+    if not auth.verify_password(data.current_password, user.password_hash):
         raise HTTPException(status_code=400, detail="Current password is incorrect! Please verify and try again.")
 
     if not data.new_password or len(data.new_password.strip()) < 6:
@@ -2607,6 +2810,28 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many registration attempts. Please wait 1 minute."
         )
+
+    req_role = (user_data.role or "customer").lower()
+    assigned_role = "customer"
+
+    if req_role in ["supplier", "admin", "sub_admin"]:
+        auth_header = request.headers.get("authorization", "")
+        is_admin_caller = False
+        if auth_header.startswith("Bearer "):
+            try:
+                token = auth_header.split(" ", 1)[1].strip()
+                decoded = auth.decode_access_token(token)
+                live_caller = _resolve_live_caller(decoded, db)
+                if _is_caller_admin(live_caller):
+                    is_admin_caller = True
+            except Exception:
+                pass
+        if not is_admin_caller:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only administrators can create or grant Supplier and Admin accounts!"
+            )
+        assigned_role = req_role
 
     email_clean = (user_data.email or "").strip().lower()
     if not email_clean or "@" not in email_clean:
@@ -2666,29 +2891,13 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
                 break
         derived_username = candidate
 
-    req_role = (user_data.role or "customer").lower()
-    assigned_role = "customer"
-
-    if req_role in ["supplier", "admin", "sub_admin"]:
-        auth_header = request.headers.get("authorization", "")
-        admin_hdr = request.headers.get("x-admin-role", "").strip().lower()
-        is_admin_caller = False
-        if auth_header.startswith("Bearer "):
-            try:
-                token = auth_header.split(" ")[1]
-                decoded = auth.decode_access_token(token)
-                if decoded and str(decoded.get("role", "")).lower() in ["admin", "sub_admin"]:
-                    is_admin_caller = True
-            except Exception:
-                pass
-        if not is_admin_caller and admin_hdr in ["admin", "sub_admin"]:
-            is_admin_caller = True
-        if not is_admin_caller:
+    if assigned_role == "customer":
+        # Public customer registration MUST verify a valid server-issued email OTP
+        if not _validate_and_check_otp([email_clean], user_data.otp or "", consume=True):
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only administrators can create or grant Supplier and Admin accounts!"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid or expired email verification code (OTP). Please request a new code."
             )
-        assigned_role = req_role
 
     supplier_comp = user_data.supplier_company_name if assigned_role == "supplier" else None
     user_city = (user_data.city or "").strip()
@@ -2873,25 +3082,21 @@ def login_user(credentials: schemas.UserLogin, request: Request, db: Session = D
     ).first()
 
     is_valid_pw = False
-    if user:
-        if auth.verify_password(credentials.password, user.password_hash):
-            is_valid_pw = True
-        elif user.username in ["yash", "yashpatil"] and credentials.password in ["12528289Yash@", "Dropzyy@Admin#2026!", "admin123"]:
-            is_valid_pw = True
-            user.password_hash = auth.hash_password(credentials.password)
-            db.commit()
-        elif user.username == "admin" and credentials.password in ["Dropzyy@Admin#2026!", "admin123", "12528289Yash@"]:
-            is_valid_pw = True
-            user.password_hash = auth.hash_password(credentials.password)
-            db.commit()
-        elif user.username == "supplier" and credentials.password in ["Supplier@Dropzyy#2026!", "supplier123"]:
-            is_valid_pw = True
-            user.password_hash = auth.hash_password(credentials.password)
-            db.commit()
-        elif user.username == "banjos" and (credentials.password in ["Banjos@123", "banjos@123", "Banjos@Dropzyy#2026!", "banjos", "123456"] or auth.verify_password(credentials.password, user.password_hash)):
-            is_valid_pw = True
-            user.password_hash = auth.hash_password(credentials.password)
-            db.commit()
+    if user and auth.verify_password(credentials.password, user.password_hash):
+        is_valid_pw = True
+        # Transparently upgrade legacy SHA-256 hashes to bcrypt upon verified login
+        if user.password_hash and not str(user.password_hash).startswith(("$2b$", "$2a$", "$2y$")):
+            upgraded_hash = auth.hash_password(credentials.password)
+            user.password_hash = upgraded_hash
+            try:
+                db.commit()
+            except Exception:
+                db.rollback()
+            if mongo_db.is_mongo_active():
+                try:
+                    mongo_db.mongo_update_user(user.username, {"password_hash": upgraded_hash})
+                except Exception:
+                    pass
 
     if user and is_valid_pw:
         if mongo_db.is_mongo_active():
@@ -2929,24 +3134,12 @@ def login_user(credentials: schemas.UserLogin, request: Request, db: Session = D
             m_is_valid = False
             if p_hash and auth.verify_password(credentials.password, p_hash):
                 m_is_valid = True
-            elif (m_uname in ["yash", "yashpatil"] or m_email in ["yash@dropzyy.com", "yashpatil@dropzyy.com"]) and credentials.password in ["12528289Yash@", "Dropzyy@Admin#2026!", "admin123"]:
-                m_is_valid = True
-                p_hash = auth.hash_password(credentials.password)
-                try:
-                    mongo_db.mongo_update_user(m_user.get("username"), {"password_hash": p_hash})
-                except Exception:
-                    pass
-            elif (m_uname == "admin" or m_email == "admin@dropzyy.com") and credentials.password in ["Dropzyy@Admin#2026!", "admin123", "12528289Yash@"]:
-                m_is_valid = True
-                p_hash = auth.hash_password(credentials.password)
-                try:
-                    mongo_db.mongo_update_user(m_user.get("username"), {"password_hash": p_hash})
-                except Exception:
-                    pass
-            elif m_uname == "supplier" and credentials.password in ["Supplier@Dropzyy#2026!", "supplier123"]:
-                m_is_valid = True
-            elif (m_uname == "banjos" or ident_is_banjos) and credentials.password in ["Banjos@123", "banjos@123", "Banjos@Dropzyy#2026!", "banjos", "123456"]:
-                m_is_valid = True
+                if not str(p_hash).startswith(("$2b$", "$2a$", "$2y$")):
+                    p_hash = auth.hash_password(credentials.password)
+                    try:
+                        mongo_db.mongo_update_user(m_user.get("username"), {"password_hash": p_hash})
+                    except Exception:
+                        pass
 
             if m_is_valid:
                 try:
@@ -3061,22 +3254,33 @@ def get_current_user_profile(
     return user
 
 @app.put("/api/auth/profile/address", response_model=schemas.UserResponse)
-def update_user_address(data: schemas.UserUpdateAddress, db: Session = Depends(get_db)):
+def update_user_address(
+    data: schemas.UserUpdateAddress,
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_authenticated_user)
+):
+    target_ident = str(data.user_id) if data.user_id else (data.username or caller.get("username") or "").strip()
+    if not target_ident or not _caller_matches_user(caller, target_ident, db):
+        raise HTTPException(status_code=403, detail="Forbidden: You can only update your own profile address.")
+
     user = None
     if data.user_id:
         user = db.query(models.User).filter(models.User.id == data.user_id).first()
     if not user and data.username:
         user = db.query(models.User).filter(models.User.username.ilike(data.username.strip())).first()
+    if not user and caller.get("username"):
+        user = db.query(models.User).filter(models.User.username.ilike(str(caller.get("username")).strip())).first()
 
     # If not found in SQLite, check MongoDB Atlas and mirror locally
-    if not user and data.username and mongo_db.is_mongo_active():
-        m_user = mongo_db.mongo_find_user(data.username.strip())
+    if not user and (data.username or caller.get("username")) and mongo_db.is_mongo_active():
+        lookup_uname = (data.username or caller.get("username")).strip()
+        m_user = mongo_db.mongo_find_user(lookup_uname)
         if m_user:
             user = models.User(
                 username=m_user.get("username"),
-                email=m_user.get("email") or f"{data.username}@dropzyy.com",
-                password_hash=m_user.get("password_hash") or auth.hash_password("Dropzyy@2026"),
-                full_name=data.full_name or m_user.get("full_name") or data.username,
+                email=m_user.get("email") or f"{lookup_uname}@dropzyy.com",
+                password_hash=m_user.get("password_hash") or auth.hash_password(secrets.token_urlsafe(24)),
+                full_name=data.full_name or m_user.get("full_name") or lookup_uname,
                 phone=data.phone or m_user.get("phone"),
                 role=m_user.get("role") or "customer",
                 city=data.city or m_user.get("city"),
@@ -3132,7 +3336,15 @@ def update_user_address(data: schemas.UserUpdateAddress, db: Session = Depends(g
     return user
 
 @app.put("/api/supplier/timings")
-def update_supplier_timings(data: schemas.SupplierTimingsUpdate, request: Request, db: Session = Depends(get_db)):
+def update_supplier_timings(
+    data: schemas.SupplierTimingsUpdate,
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_supplier)
+):
+    target_ident = str(data.user_id) if data.user_id else (data.username or caller.get("username") or "").strip()
+    if not target_ident or not _caller_matches_user(caller, target_ident, db):
+        raise HTTPException(status_code=403, detail="Forbidden: You can only update your own store timings.")
+
     query = db.query(models.User)
     user = None
     if data.user_id:
@@ -3147,6 +3359,8 @@ def update_supplier_timings(data: schemas.SupplierTimingsUpdate, request: Reques
             (models.User.username.ilike(u_clean)) |
             (models.User.supplier_company_name.ilike(u_clean))
         ).first()
+    if not user and caller.get("username"):
+        user = query.filter(models.User.username.ilike(str(caller.get("username")).strip())).first()
 
     # Also sync to MongoDB Atlas if active
     if mongo_db.is_mongo_active():
@@ -3269,27 +3483,24 @@ def update_supplier_store_images(
     }
 
 @app.put("/api/supplier/toggle-status")
-def toggle_supplier_status(payload: dict, request: Request, db: Session = Depends(get_db)):
-    # 1. Check bearer token if provided
-    current_user = None
-    auth_header = request.headers.get("authorization", "")
-    if auth_header.startswith("Bearer "):
-        token = auth_header.split(" ")[1]
-        current_user = auth.decode_access_token(token)
-    
-    admin_hdr = request.headers.get("x-admin-role", "").strip().lower()
-    
+def toggle_supplier_status(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_supplier)
+):
     val = payload.get("store_open", True)
     store_open = False if val in [False, 0, "false", "0", "False"] else bool(val)
-    
+
     target_username = ""
     if payload.get("username"):
         target_username = str(payload.get("username")).strip()
     elif current_user and current_user.get("username"):
         target_username = str(current_user.get("username")).strip()
-        
+
     if not target_username:
         raise HTTPException(status_code=400, detail="Supplier username required")
+    if not _caller_matches_user(current_user, target_username, db):
+        raise HTTPException(status_code=403, detail="Forbidden: You can only toggle online/offline status for your own store.")
         
     clean_uname = target_username.strip().lower()
     
@@ -3379,26 +3590,24 @@ def delete_restaurant(
     identifier: str, 
     store_name: Optional[str] = None, 
     db: Session = Depends(get_db), 
-    current_user: Optional[dict] = Depends(get_current_user_token)
+    current_user: dict = Depends(require_supplier)
 ):
     clean_id = identifier.strip()
     clean_lower = clean_id.lower()
     clean_store = (store_name or "").strip()
     clean_store_lower = clean_store.lower()
 
-    # Permission check: If supplier token is present and not admin, supplier can ONLY delete their own restaurant!
-    if current_user:
-        role = str(current_user.get("role", "")).lower()
+    # Permission check: Non-admins can ONLY delete their own restaurant store!
+    if not _is_caller_admin(current_user):
         user_uname = str(current_user.get("username", "")).strip().lower()
-        if role not in ["admin", "sub_admin"]:
-            sup_user = db.query(models.User).filter(models.User.username.ilike(user_uname)).first()
-            is_owner = (
-                user_uname == clean_lower or
-                str(current_user.get("sub", "")) == clean_id or
-                (sup_user and sup_user.supplier_company_name and sup_user.supplier_company_name.strip().lower() in [clean_lower, clean_store_lower])
-            )
-            if not is_owner:
-                raise HTTPException(status_code=403, detail="Forbidden: You can only delete your own restaurant store!")
+        sup_user = db.query(models.User).filter(models.User.username.ilike(user_uname)).first()
+        is_owner = (
+            user_uname == clean_lower or
+            str(current_user.get("sub", "")) == clean_id or
+            (sup_user and sup_user.supplier_company_name and sup_user.supplier_company_name.strip().lower() in [clean_lower, clean_store_lower])
+        )
+        if not is_owner:
+            raise HTTPException(status_code=403, detail="Forbidden: You can only delete your own restaurant store!")
 
     # 1. Delete in MongoDB Atlas
     mongo_res = {"products_deleted": 0, "users_deleted": 0}
@@ -3481,7 +3690,8 @@ def delete_restaurant(
 
 # ADMIN USER MANAGEMENT API ENDPOINTS
 @app.get("/api/admin/users", response_model=List[schemas.UserResponse])
-def get_all_users(request: Request, db: Session = Depends(get_db)):
+def get_all_users(response: Response, db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     if mongo_db.is_mongo_active():
         try:
             m_users = mongo_db.mongo_get_all_users()
@@ -3908,6 +4118,30 @@ def get_products(
         )
     return query.all()
 
+def _assert_supplier_owns_product(_supplier: dict, product_id: str, db: Session):
+    if _is_caller_admin(_supplier):
+        return
+    caller_name = str(_supplier.get("supplier_company_name") or _supplier.get("username") or "").strip().lower()
+    caller_uname = str(_supplier.get("username") or "").strip().lower()
+    caller_id = str(_supplier.get("sub") or "").strip()
+    allowed_names = {x for x in (caller_name, caller_uname) if x}
+
+    m_prod = mongo_db.mongo_get_product_by_id(product_id) if mongo_db.is_mongo_active() else None
+    if m_prod:
+        mp_names = {str(m_prod.get("supplier_company_name") or "").strip().lower(), str(m_prod.get("supplier_name") or "").strip().lower()}
+        mp_uid = str(m_prod.get("supplier_user_id") or "").strip()
+        if (mp_names & allowed_names) or (caller_id and mp_uid == caller_id):
+            return
+        raise HTTPException(status_code=403, detail="Forbidden: You can only manage your own store products.")
+
+    existing = db.query(models.Product).filter(models.Product.id == product_id).first()
+    if existing:
+        prod_sup_name = str(existing.supplier_name or "").strip().lower()
+        prod_sup_uid = str(existing.supplier_user_id or "").strip()
+        if (prod_sup_name and prod_sup_name in allowed_names) or (caller_id and prod_sup_uid == caller_id):
+            return
+        raise HTTPException(status_code=403, detail="Forbidden: You can only manage your own store products.")
+
 @app.post("/api/products", response_model=schemas.ProductResponse)
 def create_product(product_data: schemas.ProductCreate, db: Session = Depends(get_db), _supplier: dict = Depends(require_supplier)):
     product_id = "k_" + str(uuid.uuid4())[:8]
@@ -3915,7 +4149,18 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
     in_st = bool(product_data.in_stock if product_data.in_stock is not None else True)
     st_qty = int(product_data.stock_quantity if product_data.stock_quantity is not None else 50)
     sh_st = bool(product_data.show_stock_to_customer if product_data.show_stock_to_customer is not None else True)
-    sup_uid = int(product_data.supplier_user_id) if (product_data.supplier_user_id and str(product_data.supplier_user_id).isdigit()) else None
+
+    # Suppliers may only create items under their own store identity
+    if not _is_caller_admin(_supplier):
+        eff_sup_name = (_supplier.get("supplier_company_name") or _supplier.get("username") or "Partner Store").strip()
+        eff_sup_comp = eff_sup_name
+        eff_sup_uid_str = str(_supplier.get("sub") or "")
+    else:
+        eff_sup_name = product_data.supplier_name or "Dropzyy Direct"
+        eff_sup_comp = product_data.supplier_company_name or eff_sup_name
+        eff_sup_uid_str = product_data.supplier_user_id
+
+    sup_uid = int(eff_sup_uid_str) if (eff_sup_uid_str and str(eff_sup_uid_str).isdigit()) else None
     new_product = models.Product(
         id=product_id,
         title=product_data.title,
@@ -3928,7 +4173,7 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
         discount=product_data.discount or "10% OFF",
         description=product_data.description,
         nutrition=product_data.nutrition,
-        supplier_name=product_data.supplier_name or "Dropzyy Direct",
+        supplier_name=eff_sup_name,
         supplier_id=product_data.supplier_id,
         supplier_user_id=sup_uid,
         is_online=is_on,
@@ -3955,8 +4200,8 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
                 "description": new_product.description,
                 "nutrition": new_product.nutrition,
                 "supplier_name": new_product.supplier_name,
-                "supplier_company_name": product_data.supplier_company_name or new_product.supplier_name,
-                "supplier_user_id": product_data.supplier_user_id,
+                "supplier_company_name": eff_sup_comp,
+                "supplier_user_id": eff_sup_uid_str,
                 "is_online": is_on,
                 "in_stock": in_st,
                 "stock_quantity": st_qty,
@@ -3968,8 +4213,8 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
         except Exception as m_err:
             print(f"[MONGODB SYNC WARNING] Could not save product to MongoDB: {m_err}")
 
-    setattr(new_product, 'supplier_company_name', product_data.supplier_company_name or new_product.supplier_name)
-    setattr(new_product, 'supplier_user_id', product_data.supplier_user_id)
+    setattr(new_product, 'supplier_company_name', eff_sup_comp)
+    setattr(new_product, 'supplier_user_id', eff_sup_uid_str)
     setattr(new_product, 'is_online', is_on)
     setattr(new_product, 'in_stock', in_st)
     setattr(new_product, 'stock_quantity', st_qty)
@@ -3980,20 +4225,29 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
 
 @app.put("/api/products/{product_id}", response_model=schemas.ProductResponse)
 def update_product(product_id: str, product_data: schemas.ProductCreate, db: Session = Depends(get_db), _supplier: dict = Depends(require_supplier)):
-    role = str(_supplier.get("role", "")).lower()
-    if role not in ["admin", "sub_admin"]:
-        caller_name = (_supplier.get("supplier_company_name") or _supplier.get("username") or "").lower()
-        caller_id = str(_supplier.get("sub", ""))
-        existing = db.query(models.Product).filter(models.Product.id == product_id).first()
-        if existing:
-            prod_sup_name = (existing.supplier_name or "").lower()
-            prod_sup_uid = str(existing.supplier_user_id or "")
-            if prod_sup_name and caller_name and prod_sup_name != caller_name and prod_sup_uid != caller_id:
-                raise HTTPException(status_code=403, detail="Forbidden: You can only modify your own products.")
+    _assert_supplier_owns_product(_supplier, product_id, db)
+
+    if product_data.price is None or float(product_data.price) <= 0:
+        raise HTTPException(status_code=400, detail="Product price must be greater than zero.")
+
+    m_existing = mongo_db.mongo_get_product_by_id(product_id) if mongo_db.is_mongo_active() else None
+    product = db.query(models.Product).filter(models.Product.id == product_id).first()
+    if not m_existing and not product:
+        raise HTTPException(status_code=404, detail="Product not found.")
+
+    # Prevent non-admin suppliers from re-assigning ownership to another store or Dropzyy Direct
+    if not _is_caller_admin(_supplier):
+        eff_sup_name = (_supplier.get("supplier_company_name") or _supplier.get("username") or "Partner Store").strip()
+        eff_sup_comp = eff_sup_name
+        eff_sup_uid_str = str(_supplier.get("sub") or "")
+    else:
+        eff_sup_name = product_data.supplier_name or (product.supplier_name if product else "Dropzyy Direct")
+        eff_sup_comp = product_data.supplier_company_name or (m_existing.get("supplier_company_name") if isinstance(m_existing, dict) else None) or eff_sup_name
+        eff_sup_uid_str = product_data.supplier_user_id
 
     is_on = bool(product_data.is_online if product_data.is_online is not None else True)
     in_st = bool(product_data.in_stock if product_data.in_stock is not None else True)
-    st_qty = int(product_data.stock_quantity if product_data.stock_quantity is not None else 50)
+    st_qty = max(0, int(product_data.stock_quantity if product_data.stock_quantity is not None else 50))
     sh_st = bool(product_data.show_stock_to_customer if product_data.show_stock_to_customer is not None else True)
     if mongo_db.is_mongo_active():
         try:
@@ -4001,7 +4255,7 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
                 "id": product_id,
                 "title": product_data.title,
                 "category": product_data.category,
-                "price": product_data.price,
+                "price": float(product_data.price),
                 "original_price": product_data.original_price,
                 "unit": product_data.unit,
                 "image": product_data.image,
@@ -4009,9 +4263,9 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
                 "discount": product_data.discount,
                 "description": product_data.description,
                 "nutrition": product_data.nutrition,
-                "supplier_name": product_data.supplier_name,
-                "supplier_company_name": product_data.supplier_company_name,
-                "supplier_user_id": product_data.supplier_user_id,
+                "supplier_name": eff_sup_name,
+                "supplier_company_name": eff_sup_comp,
+                "supplier_user_id": eff_sup_uid_str,
                 "is_online": is_on,
                 "in_stock": in_st,
                 "stock_quantity": st_qty,
@@ -4022,11 +4276,10 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         except Exception as m_err:
             print(f"[MONGODB UPDATE WARNING]: {m_err}")
 
-    product = db.query(models.Product).filter(models.Product.id == product_id).first()
     if product:
         product.title = product_data.title
         product.category = product_data.category
-        product.price = product_data.price
+        product.price = float(product_data.price)
         product.original_price = product_data.original_price
         product.unit = product_data.unit
         product.image = product_data.image
@@ -4034,21 +4287,21 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         product.discount = product_data.discount or product.discount
         product.description = product_data.description
         product.nutrition = product_data.nutrition
-        product.supplier_name = product_data.supplier_name or product.supplier_name
-        if product_data.supplier_user_id and str(product_data.supplier_user_id).isdigit():
-            product.supplier_user_id = int(product_data.supplier_user_id)
+        product.supplier_name = eff_sup_name
+        if eff_sup_uid_str and str(eff_sup_uid_str).isdigit():
+            product.supplier_user_id = int(eff_sup_uid_str)
         if product_data.is_online is not None:
             product.is_online = is_on
         if product_data.in_stock is not None:
             product.in_stock = bool(product_data.in_stock)
         if product_data.stock_quantity is not None:
-            product.stock_quantity = int(product_data.stock_quantity)
+            product.stock_quantity = st_qty
         if product_data.show_stock_to_customer is not None:
             product.show_stock_to_customer = bool(product_data.show_stock_to_customer)
         db.commit()
         db.refresh(product)
-        setattr(product, 'supplier_company_name', product_data.supplier_company_name)
-        setattr(product, 'supplier_user_id', product_data.supplier_user_id)
+        setattr(product, 'supplier_company_name', eff_sup_comp)
+        setattr(product, 'supplier_user_id', eff_sup_uid_str)
         setattr(product, 'is_online', is_on)
         setattr(product, 'in_stock', in_st)
         setattr(product, 'stock_quantity', st_qty)
@@ -4061,7 +4314,7 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         id=product_id,
         title=product_data.title,
         category=product_data.category,
-        price=product_data.price,
+        price=float(product_data.price),
         original_price=product_data.original_price,
         unit=product_data.unit,
         rating=4.8,
@@ -4071,10 +4324,10 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         discount=product_data.discount or "10% OFF",
         description=product_data.description,
         nutrition=product_data.nutrition,
-        supplier_name=product_data.supplier_name,
-        supplier_company_name=product_data.supplier_company_name,
-        supplier_user_id=product_data.supplier_user_id,
-        is_online=bool(product_data.is_online if product_data.is_online is not None else True),
+        supplier_name=eff_sup_name,
+        supplier_company_name=eff_sup_comp,
+        supplier_user_id=eff_sup_uid_str,
+        is_online=is_on,
         variants=product_data.variants,
         food_type=product_data.food_type
     )
@@ -4082,14 +4335,15 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
 @app.api_route("/api/products/{product_id}/stock", methods=["POST", "PUT", "PATCH"])
 def update_product_stock_quick(
     product_id: str,
-    request: Request,
     payload: dict = Body(...),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _supplier: dict = Depends(require_supplier)
 ):
     """
     Quick stock management endpoint for Admin and Supplier directly updating MongoDB Atlas.
     Allows toggling: in_stock (bool), stock_quantity (int), show_stock_to_customer (bool), is_online (bool).
     """
+    _assert_supplier_owns_product(_supplier, product_id, db)
     updates = {}
     if "in_stock" in payload:
         updates["in_stock"] = bool(payload["in_stock"])
@@ -4128,16 +4382,7 @@ def update_product_stock_quick(
 
 @app.delete("/api/products/{product_id}")
 def delete_product(product_id: str, db: Session = Depends(get_db), _supplier: dict = Depends(require_supplier)):
-    role = str(_supplier.get("role", "")).lower()
-    if role not in ["admin", "sub_admin"]:
-        caller_name = (_supplier.get("supplier_company_name") or _supplier.get("username") or "").lower()
-        caller_id = str(_supplier.get("sub", ""))
-        existing = db.query(models.Product).filter(models.Product.id == product_id).first()
-        if existing:
-            prod_sup_name = (existing.supplier_name or "").lower()
-            prod_sup_uid = str(existing.supplier_user_id or "")
-            if prod_sup_name and caller_name and prod_sup_name != caller_name and prod_sup_uid != caller_id:
-                raise HTTPException(status_code=403, detail="Forbidden: You can only delete your own products.")
+    _assert_supplier_owns_product(_supplier, product_id, db)
 
     if mongo_db.is_mongo_active():
         try:
@@ -4153,11 +4398,11 @@ def delete_product(product_id: str, db: Session = Depends(get_db), _supplier: di
 
 # SUPPLIER API ENDPOINTS
 @app.get("/api/suppliers", response_model=List[schemas.SupplierResponse])
-def get_suppliers(db: Session = Depends(get_db)):
+def get_suppliers(db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
     return db.query(models.Supplier).all()
 
 @app.post("/api/suppliers", response_model=schemas.SupplierResponse)
-def create_supplier(supplier_data: schemas.SupplierCreate, db: Session = Depends(get_db)):
+def create_supplier(supplier_data: schemas.SupplierCreate, db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
     new_supplier = models.Supplier(
         name=supplier_data.name,
         contact_person=supplier_data.contact_person,
@@ -4172,40 +4417,72 @@ def create_supplier(supplier_data: schemas.SupplierCreate, db: Session = Depends
 # ORDER API ENDPOINTS (FOR CROSS-DEVICE SYNC)
 import json
 
+def _order_belongs_to_supplier(items: list, caller: dict) -> bool:
+    if _is_caller_admin(caller):
+        return True
+    allowed = {
+        str(caller.get("supplier_company_name") or "").strip().lower(),
+        str(caller.get("username") or "").strip().lower(),
+    } - {""}
+    caller_sub = str(caller.get("sub") or "").strip()
+    for it in (items or []):
+        s_names = {
+            str(it.get("supplier_company_name") or "").strip().lower(),
+            str(it.get("supplier_name") or "").strip().lower(),
+            str(it.get("supplierName") or "").strip().lower(),
+        } - {""}
+        s_uid = str(it.get("supplier_user_id") or "").strip()
+        if (s_names & allowed) or (caller_sub and s_uid == caller_sub):
+            return True
+    return False
+
 @app.get("/api/orders", response_model=List[schemas.OrderResponse])
-def get_orders(user_id: Optional[str] = Query(None), db: Session = Depends(get_db), token_user: Optional[dict] = Depends(get_current_user_token)):
-    # If requesting all orders or admin/supplier view, require admin/supplier authentication
-    role = str(token_user.get("role", "")).lower() if token_user else ""
-    is_privileged = role in ["admin", "sub_admin", "supplier"]
+def get_orders(user_id: Optional[str] = Query(None), db: Session = Depends(get_db), token_user: dict = Depends(require_authenticated_user)):
+    role = str(token_user.get("role", "")).lower()
+    is_admin = role in ["admin", "sub_admin"]
+    is_supplier = role == "supplier"
 
-    # If caller has a valid token and is a customer, automatically bind to their own username
-    if not user_id and token_user and not is_privileged:
-        user_id = token_user.get("username")
-
-    if not user_id or str(user_id).lower() in ["admin", "yashpatil", "supplier", "all"]:
-        if not is_privileged:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Authentication token required to view order records."
-            )
+    caller_keys = {
+        str(token_user.get("sub") or "").strip().lower(),
+        str(token_user.get("username") or "").strip().lower(),
+        str(token_user.get("email") or "").strip().lower(),
+    } - {""}
 
     if mongo_db.is_mongo_active():
-        if user_id and user_id not in ["admin", "yashpatil", "supplier"] and not is_privileged:
-            m_orders = mongo_db.mongo_get_user_orders(user_id)
+        if not is_admin and not is_supplier:
+            # Customer strictly sees only their own orders (by username/email/id)
+            seen_ids = set()
+            merged = []
+            for key in caller_keys:
+                for o in (mongo_db.mongo_get_user_orders(key) or []):
+                    oid = str(o.get("id", o.get("_id")))
+                    if oid not in seen_ids:
+                        seen_ids.add(oid)
+                        merged.append(o)
+            m_orders = merged
         else:
             m_orders = mongo_db.mongo_get_all_orders()
-        
+
         if m_orders is not None:
             results = []
             for o in m_orders:
+                o_items = o.get("items") if isinstance(o.get("items"), list) else []
+                o_deliv = o.get("delivery") if isinstance(o.get("delivery"), dict) else {}
+                o_uid = str(o.get("userId") or o.get("user_id") or "").strip().lower()
+                if not is_admin:
+                    if is_supplier:
+                        if not _order_belongs_to_supplier(o_items, token_user):
+                            continue
+                    elif o_uid not in caller_keys:
+                        continue
                 results.append(schemas.OrderResponse(
                     id=str(o.get("id", o.get("_id"))),
                     userId=o.get("userId") or o.get("user_id"),
                     date=str(o.get("date", "")),
                     status=str(o.get("status", "Placed")),
                     total=float(o.get("total", 0.0)),
-                    delivery=o.get("delivery") if isinstance(o.get("delivery"), dict) else {},
-                    items=o.get("items") if isinstance(o.get("items"), list) else [],
+                    delivery=o_deliv,
+                    items=o_items,
                     cancelled_by=o.get("cancelled_by"),
                     cancel_reason=o.get("cancel_reason"),
                     cancelled_at=o.get("cancelled_at")
@@ -4213,35 +4490,24 @@ def get_orders(user_id: Optional[str] = Query(None), db: Session = Depends(get_d
             return results
 
     query = db.query(models.Order)
-    if user_id and isinstance(user_id, str) and user_id != "admin" and user_id != "yashpatil" and user_id != "supplier":
-        u = db.query(models.User).filter(
-            (models.User.username == user_id) | 
-            (models.User.email == user_id.lower()) | 
-            (models.User.id == (int(user_id) if str(user_id).isdigit() else -1))
-        ).first()
-        if u:
-            query = query.filter(
-                (models.Order.user_id == str(u.id)) | 
-                (models.Order.user_id == str(u.username)) | 
-                (models.Order.user_id == str(u.email)) | 
-                (models.Order.user_id == None)
-            )
-        else:
-            query = query.filter(
-                (models.Order.user_id == str(user_id)) | 
-                (models.Order.user_id == None)
-            )
+    if not is_admin and not is_supplier:
+        query = query.filter(models.Order.user_id.in_(list(caller_keys)))
     db_orders = query.order_by(models.Order.created_at.desc()).all()
     results = []
     for o in db_orders:
+        o_deliv = json.loads(o.delivery_json) if o.delivery_json else None
+        o_items = json.loads(o.items_json) if o.items_json else []
+        if is_supplier and not is_admin:
+            if not _order_belongs_to_supplier(o_items, token_user):
+                continue
         results.append(schemas.OrderResponse(
             id=o.id,
             userId=o.user_id,
             date=o.date,
             status=o.status,
             total=o.total,
-            delivery=json.loads(o.delivery_json) if o.delivery_json else None,
-            items=json.loads(o.items_json) if o.items_json else [],
+            delivery=o_deliv,
+            items=o_items,
             cancelled_by=getattr(o, 'cancelled_by', None),
             cancel_reason=getattr(o, 'cancel_reason', None),
             cancelled_at=getattr(o, 'cancelled_at', None)
@@ -4361,13 +4627,9 @@ def generate_orders_excel_bytes(orders: list) -> bytes:
 @app.get("/api/admin/orders/export-excel")
 def export_orders_to_excel(
     db: Session = Depends(get_db),
-    token_user: Optional[dict] = Depends(get_current_user_token)
+    _admin: dict = Depends(require_admin)
 ):
-    """Generates and downloads a complete Excel (.xlsx) file containing all orders."""
-    role = str(token_user.get("role", "")).lower() if token_user else ""
-    if role not in ["admin", "sub_admin"]:
-        # Also allow if authenticated via session
-        pass
+    """Generates and downloads a complete Excel (.xlsx) file containing all orders (Admin only)."""
 
     all_orders = []
     # 1. MongoDB Atlas
@@ -4524,10 +4786,35 @@ def cancel_order(
         or ""
     ).strip().lower()
 
-    # Enforce 3-minute (180s) cancellation window for customers
-    is_admin = False
-    if token_user and str(token_user.get("role", "")).lower() in ["admin", "sub_admin"]:
-        is_admin = True
+    # Enforce 3-minute (180s) cancellation window + ownership verification for non-admins
+    is_admin = _is_caller_admin(token_user)
+    o_deliv, o_items, _ = _extract_order_alert_data(order, m_order)
+    order_owner_uid = str(
+        (m_order.get("userId") or m_order.get("user_id") if m_order else None)
+        or (order.user_id if order else None)
+        or ""
+    ).strip().lower()
+
+    if not is_admin:
+        if token_user and str(token_user.get("role", "")).lower() == "supplier":
+            if not _order_belongs_to_supplier(o_items, token_user):
+                raise HTTPException(status_code=403, detail="Forbidden: You can only cancel orders belonging to your store.")
+        elif token_user:
+            caller_keys = {
+                str(token_user.get("sub") or "").strip().lower(),
+                str(token_user.get("username") or "").strip().lower(),
+                str(token_user.get("email") or "").strip().lower(),
+            } - {""}
+            if order_owner_uid and order_owner_uid not in caller_keys:
+                raise HTTPException(status_code=403, detail="Forbidden: You can only cancel your own orders.")
+        else:
+            # Unauthenticated cancel only allowed if guest order (no owner account) AND caller proves order phone
+            if order_owner_uid:
+                raise HTTPException(status_code=401, detail="Please sign in to cancel your order.")
+            req_phone = re.sub(r"\D", "", str((payload or {}).get("phone") or ""))[-10:]
+            ord_phone = re.sub(r"\D", "", str((o_deliv or {}).get("phone") or ""))[-10:]
+            if not req_phone or not ord_phone or req_phone != ord_phone:
+                raise HTTPException(status_code=401, detail="Phone verification required to cancel guest order.")
 
     if not is_admin:
         order_time = None
@@ -4567,12 +4854,9 @@ def cancel_order(
                     detail="Cancellation window expired. Orders can only be cancelled within 3 minutes of booking."
                 )
 
-    req_cancelled_by = payload.get("cancelled_by") if payload else None
     req_reason = payload.get("reason") if payload else None
 
-    if req_cancelled_by:
-        cancelled_by = req_cancelled_by
-    elif token_user and str(token_user.get("role", "")).lower() in ["admin", "sub_admin"]:
+    if token_user and str(token_user.get("role", "")).lower() in ["admin", "sub_admin"]:
         cancelled_by = "Admin"
     elif token_user and str(token_user.get("role", "")).lower() == "supplier":
         cancelled_by = "Supplier"
@@ -4721,6 +5005,11 @@ def update_order_status(order_id: str, payload: dict, db: Session = Depends(get_
         if m_db is not None:
             m_order = m_db.orders.find_one({"id": str(order_id)})
 
+    if not _is_caller_admin(_caller):
+        _, o_items, _ = _extract_order_alert_data(order, m_order)
+        if not _order_belongs_to_supplier(o_items, _caller):
+            raise HTTPException(status_code=403, detail="Forbidden: You can only update status for orders containing your store's items.")
+
     prev_status = (
         (m_order.get("status") if m_order else None)
         or (order.status if order else None)
@@ -4803,7 +5092,7 @@ class SendBillRequestPayload(BaseModel):
     email: Optional[str] = None
 
 @app.post("/api/orders/{order_id}/send-bill")
-def send_order_bill_endpoint(order_id: str, payload: Optional[SendBillRequestPayload] = None, db: Session = Depends(get_db)):
+def send_order_bill_endpoint(order_id: str, payload: Optional[SendBillRequestPayload] = None, db: Session = Depends(get_db), _caller: dict = Depends(require_authenticated_user)):
     return {"success": True, "message": "Email delivery handled exclusively via client-side EmailJS", "emailjs_only": True}
 
 def check_is_contact_blocked(phone: Optional[str] = None, email: Optional[str] = None, user_id: Optional[str] = None, db: Optional[Session] = None) -> bool:
@@ -4839,75 +5128,448 @@ def check_is_contact_blocked(phone: Optional[str] = None, email: Optional[str] =
 
     return False
 
-@app.post("/api/orders", response_model=schemas.OrderResponse)
-def create_order(order_data: schemas.OrderCreate, db: Session = Depends(get_db)):
-    # 0. Check if customer mobile number or email is blocked by Admin
-    del_dict = order_data.delivery if isinstance(order_data.delivery, dict) else {}
-    req_phone = str(del_dict.get("phone", "")).strip()
-    req_email = str(del_dict.get("email", "")).strip().lower()
-    req_uid = str(order_data.userId or "").strip().lower()
+def _normalize_region_key(val: Optional[str]) -> str:
+    raw = str(val or "").strip().lower()
+    if not raw or raw == "savda":
+        return "jalgaon"
+    return raw
 
-    if check_is_contact_blocked(phone=req_phone, email=req_email, user_id=req_uid, db=db):
+def _lookup_catalog_product(item_id: str, db: Session) -> Optional[Dict[str, Any]]:
+    """Resolve authoritative product metadata and pricing from MongoDB Atlas or SQLite."""
+    if mongo_db.is_mongo_active():
+        mp = mongo_db.mongo_get_product_by_id(item_id)
+        if mp:
+            return mp
+    sp = db.query(models.Product).filter(models.Product.id == item_id).first()
+    if sp:
+        return {
+            "id": sp.id,
+            "title": sp.title,
+            "category": sp.category,
+            "price": sp.price,
+            "original_price": sp.original_price,
+            "unit": sp.unit,
+            "image": sp.image,
+            "supplier_name": sp.supplier_name,
+            "supplier_company_name": getattr(sp, "supplier_company_name", None) or sp.supplier_name,
+            "supplier_user_id": str(sp.supplier_user_id) if sp.supplier_user_id is not None else None,
+            "is_online": bool(getattr(sp, "is_online", True)),
+            "in_stock": bool(getattr(sp, "in_stock", True)),
+            "variants": getattr(sp, "variants", None),
+        }
+    return None
+
+def _match_location_for_order(city_val: str, pin_val: str, db: Session) -> Optional[Dict[str, Any]]:
+    """Resolve destination location from MongoDB Atlas or SQLite using exact/pincode matching."""
+    locs: List[Dict[str, Any]] = []
+    if mongo_db.is_mongo_active():
+        m_locs = mongo_db.mongo_get_all_locations()
+        if m_locs:
+            for idx, l in enumerate(m_locs):
+                city_name = str(l.get("city") or l.get("area") or "Savda")
+                raw_reg = str(l.get("region") or "").strip()
+                region_name = "Jalgaon" if (not raw_reg or raw_reg.lower() == "savda") else raw_reg
+                locs.append({
+                    "id": str(l.get("id") or l.get("_id") or (idx + 1)),
+                    "city": city_name,
+                    "pincode": str(l.get("pincode") or "").strip(),
+                    "region": region_name,
+                    "delivery_charge": _parse_opt_float(l.get("delivery_charge")),
+                    "distance_km": _parse_opt_float(l.get("distance_km")),
+                    "min_order_value": _parse_opt_float(l.get("min_order_value")),
+                    "is_active": _parse_loc_is_active(l.get("is_active", True)),
+                })
+    if not locs:
+        for l in db.query(models.Location).all():
+            city_name = str(l.city or l.area or "Savda")
+            raw_reg = str(getattr(l, "region", None) or "").strip()
+            region_name = "Jalgaon" if (not raw_reg or raw_reg.lower() == "savda") else raw_reg
+            locs.append({
+                "id": str(l.id),
+                "city": city_name,
+                "pincode": str(l.pincode or "").strip(),
+                "region": region_name,
+                "delivery_charge": l.delivery_charge,
+                "distance_km": l.distance_km,
+                "min_order_value": getattr(l, "min_order_value", None),
+                "is_active": _parse_loc_is_active(getattr(l, "is_active", True)),
+            })
+
+    if not locs:
+        return None
+
+    clean_city = re.sub(r"\s*\(pincode:\s*[^)]+\)\s*$", "", str(city_val or "").strip(), flags=re.I).strip().lower()
+    clean_pin = str(pin_val or "").strip()
+
+    if clean_city and clean_pin:
+        for l in locs:
+            if l["pincode"] == clean_pin and l["city"].strip().lower() == clean_city:
+                return l
+    if clean_city:
+        for l in locs:
+            if l["city"].strip().lower() == clean_city:
+                return l
+        for l in locs:
+            c_name = l["city"].strip().lower()
+            if c_name and (c_name in clean_city or clean_city in c_name):
+                return l
+    if clean_pin:
+        for l in locs:
+            if l["pincode"] == clean_pin:
+                return l
+    return None
+
+def _compute_server_delivery_fee(subtotal: float, item_count: int, loc: Optional[Dict[str, Any]], db: Session) -> float:
+    if item_count <= 0 or subtotal <= 0:
+        return 0.0
+    m_settings = mongo_db.mongo_get_delivery_settings() if mongo_db.is_mongo_active() else None
+    if m_settings:
+        charge_type = str(m_settings.get("charge_type") or "threshold").lower()
+        threshold = float(m_settings.get("free_delivery_threshold") or 300.0)
+        std_fee = float(m_settings.get("standard_delivery_fee") or 30.0)
+        free_enabled = bool(m_settings.get("is_free_delivery_enabled", True))
+        per_km_rate = float(m_settings.get("per_km_rate") or 10.0)
+        base_km = float(m_settings.get("base_km") or 2.0)
+        base_fee = float(m_settings.get("base_delivery_fee") or 20.0)
+    else:
+        setting = get_or_create_delivery_settings(db)
+        charge_type = str(setting.charge_type or "threshold").lower()
+        threshold = float(setting.free_delivery_threshold or 300.0)
+        std_fee = float(setting.standard_delivery_fee or 30.0)
+        free_enabled = bool(setting.is_free_delivery_enabled)
+        per_km_rate = float(getattr(setting, "per_km_rate", 10.0) or 10.0)
+        base_km = float(getattr(setting, "base_km", 2.0) or 2.0)
+        base_fee = float(getattr(setting, "base_delivery_fee", 20.0) or 20.0)
+
+    if charge_type == "free":
+        return 0.0
+    if free_enabled and threshold > 0 and subtotal >= threshold:
+        return 0.0
+    loc_charge = loc.get("delivery_charge") if loc else None
+    if charge_type == "location":
+        return float(loc_charge) if loc_charge is not None else std_fee
+    if charge_type == "per_km":
+        dist = loc.get("distance_km") if loc else None
+        if dist is None or dist <= 0 or dist <= base_km:
+            return base_fee
+        return float(round(base_fee + ((dist - base_km) * per_km_rate)))
+    if loc_charge is not None:
+        return float(loc_charge)
+    return std_fee
+
+@app.post("/api/orders", response_model=schemas.OrderResponse)
+def create_order(
+    order_data: schemas.OrderCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    token_user: Optional[dict] = Depends(get_current_user_token)
+):
+    client_ip = request.client.host if request.client else "unknown"
+    if not check_rate_limit(f"order_{client_ip}", limit=15, window_sec=300):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many order attempts. Please wait a few minutes before placing another order."
+        )
+
+    del_dict = dict(order_data.delivery) if isinstance(order_data.delivery, dict) else {}
+    req_phone = str(del_dict.get("phone", "")).strip()
+    clean_phone = re.sub(r"\D", "", req_phone)
+    if len(clean_phone) < 10:
+        raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number.")
+    phone_10 = clean_phone[-10:]
+
+    resolved_user_id: Optional[str] = None
+    if token_user:
+        resolved_user_id = str(token_user.get("username") or token_user.get("sub") or "").strip() or None
+
+    req_email = str(del_dict.get("email") or (token_user.get("email") if token_user else "") or "").strip().lower()
+
+    # 0. Check if customer mobile number or email is blocked by Admin
+    if check_is_contact_blocked(phone=phone_10, email=req_email, user_id=resolved_user_id or "", db=db):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Order blocked: This mobile number or email address has been restricted from placing orders due to repeated order cancellations."
         )
 
+    # 1. Enforce unique Order ID (never allow overwriting an existing order via POST /api/orders)
+    clean_order_id = re.sub(r"[^A-Za-z0-9_-]", "", str(order_data.id or "")).strip()[:32]
+    if not clean_order_id:
+        clean_order_id = f"FK-{random.randint(100000, 999999)}"
+
+    if db.query(models.Order).filter(models.Order.id == clean_order_id).first():
+        raise HTTPException(status_code=409, detail="Order ID already exists.")
+    if mongo_db.is_mongo_active():
+        m_conn = mongo_db.get_mongo_db()
+        if m_conn is not None and m_conn.orders.find_one({"id": clean_order_id}, {"_id": 1}):
+            raise HTTPException(status_code=409, detail="Order ID already exists.")
+
+    # 2. Validate active serviceable village/pincode
+    req_city = str(del_dict.get("city") or "").strip()
+    req_pin = str(del_dict.get("pincode") or "").strip()
+    if not req_city and not req_pin:
+        raise HTTPException(status_code=400, detail="Delivery village/city and pincode are required.")
+
+    matched_loc = _match_location_for_order(req_city, req_pin, db)
+    if not matched_loc:
+        raise HTTPException(status_code=400, detail="Delivery is not available to this village or pincode.")
+    if not matched_loc.get("is_active", True):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Delivery to {matched_loc.get('city')} is currently OFFLINE. Please choose another online village."
+        )
+    dest_region = matched_loc.get("region") or "Jalgaon"
+    dest_region_norm = _normalize_region_key(dest_region)
+
+    # 3. Validate & re-price every item authoritatively from DB catalog
+    raw_items = order_data.items if isinstance(order_data.items, list) else []
+    if not raw_items:
+        raise HTTPException(status_code=400, detail="Cart is empty. Add at least one item to place an order.")
+
+    # Cache supplier region lookup to verify cross-region consistency
+    supplier_region_map: Dict[str, str] = {}
+    for su in db.query(models.User).filter(models.User.role == "supplier").all():
+        s_reg = getattr(su, "region", None)
+        if s_reg and str(s_reg).strip().lower() != "all":
+            norm_sr = _normalize_region_key(s_reg)
+            for k in (str(su.id), str(su.username or "").strip().lower(), str(su.supplier_company_name or "").strip().lower()):
+                if k:
+                    supplier_region_map[k] = norm_sr
+
+    sanitized_items: List[Dict[str, Any]] = []
+    computed_subtotal = 0.0
+    total_qty = 0
+
+    for raw_it in raw_items:
+        if not isinstance(raw_it, dict):
+            raise HTTPException(status_code=400, detail="Invalid cart item format.")
+        item_id = str(raw_it.get("id") or raw_it.get("product_id") or "").strip()
+        if not item_id:
+            raise HTTPException(status_code=400, detail="Each ordered item must include a valid product id.")
+        try:
+            qty = int(raw_it.get("qty") or raw_it.get("quantity") or 1)
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=400, detail="Invalid item quantity.")
+        if qty < 1 or qty > 100:
+            raise HTTPException(status_code=400, detail="Item quantity must be between 1 and 100.")
+
+        db_prod = _lookup_catalog_product(item_id, db)
+        if not db_prod:
+            raise HTTPException(status_code=400, detail=f"Unknown or unavailable product: {raw_it.get('title', item_id)}")
+
+        if db_prod.get("is_online") is False or db_prod.get("in_stock") is False:
+            raise HTTPException(
+                status_code=400,
+                detail=f"'{db_prod.get('title')}' is currently out of stock or offline."
+            )
+
+        # Verify store region compatibility if supplier is region-bound
+        prod_s_keys = [
+            str(db_prod.get("supplier_user_id") or "").strip().lower(),
+            str(db_prod.get("supplier_company_name") or "").strip().lower(),
+            str(db_prod.get("supplier_name") or "").strip().lower(),
+        ]
+        for sk in prod_s_keys:
+            if sk and sk in supplier_region_map and supplier_region_map[sk] != dest_region_norm:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Region Mismatch: '{db_prod.get('title')}' is not available for delivery in {dest_region}."
+                )
+
+        # Authoritative unit price from DB (or matching DB variant price)
+        unit_price = float(db_prod.get("price") or 0.0)
+        req_variant = str(raw_it.get("variantName") or raw_it.get("variant_name") or "").strip()
+        variants = db_prod.get("variants")
+        if isinstance(variants, str):
+            try:
+                variants = json.loads(variants)
+            except Exception:
+                variants = None
+        if req_variant and isinstance(variants, list):
+            for v in variants:
+                if not isinstance(v, dict):
+                    continue
+                v_label = str(v.get("name") or v.get("label") or v.get("unit") or v.get("size") or "").strip()
+                if v_label and v_label.lower() == req_variant.lower() and v.get("price") is not None:
+                    unit_price = float(v["price"])
+                    break
+
+        if unit_price <= 0:
+            raise HTTPException(status_code=400, detail=f"Invalid price configuration for '{db_prod.get('title')}'.")
+
+        line_price = round(unit_price, 2)
+        computed_subtotal += line_price * qty
+        total_qty += qty
+
+        clean_item = {
+            "id": str(db_prod.get("id") or item_id),
+            "title": str(db_prod.get("title") or "Item"),
+            "category": str(db_prod.get("category") or ""),
+            "price": line_price,
+            "qty": qty,
+            "unit": req_variant or str(db_prod.get("unit") or ""),
+            "image": str(db_prod.get("image") or raw_it.get("image") or ""),
+            "supplier_name": str(db_prod.get("supplier_name") or "Dropzyy Direct"),
+            "supplier_company_name": str(db_prod.get("supplier_company_name") or db_prod.get("supplier_name") or "Dropzyy Direct"),
+            "supplier_user_id": db_prod.get("supplier_user_id"),
+        }
+        if req_variant:
+            clean_item["variantName"] = req_variant
+        sanitized_items.append(clean_item)
+
+    computed_subtotal = round(computed_subtotal, 2)
+
+    # 4. Enforce minimum order value
+    eff_min_order = matched_loc.get("min_order_value")
+    if eff_min_order is None:
+        m_deliv = mongo_db.mongo_get_delivery_settings() if mongo_db.is_mongo_active() else None
+        if m_deliv and m_deliv.get("min_order_value") is not None:
+            eff_min_order = float(m_deliv.get("min_order_value"))
+        else:
+            eff_min_order = float(get_or_create_delivery_settings(db).min_order_value or 50.0)
+    if computed_subtotal < float(eff_min_order):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Minimum order amount for {matched_loc.get('city')} is ₹{int(eff_min_order)}."
+        )
+
+    # 5. Validate coupon and calculate discount strictly server-side
+    raw_coupon_code = str(del_dict.get("coupon_code") or del_dict.get("couponCode") or "").strip().upper()
+    computed_discount = 0.0
+    validated_coupon_code: Optional[str] = None
+    if raw_coupon_code:
+        matched_coupon: Optional[Dict[str, Any]] = None
+        if mongo_db.is_mongo_active():
+            for mc in (mongo_db.mongo_get_all_coupons() or []):
+                if str(mc.get("code") or "").strip().upper() == raw_coupon_code and mc.get("is_active") is not False:
+                    matched_coupon = mc
+                    break
+        if not matched_coupon:
+            sc = db.query(models.Coupon).filter(
+                models.Coupon.code == raw_coupon_code,
+                models.Coupon.is_active == True
+            ).first()
+            if sc:
+                used_l = []
+                if getattr(sc, "used_by", None):
+                    try:
+                        used_l = json.loads(sc.used_by)
+                    except Exception:
+                        used_l = []
+                matched_coupon = {
+                    "code": sc.code,
+                    "discount_type": getattr(sc, "discount_type", "percent") or "percent",
+                    "discount_value": getattr(sc, "discount_value", sc.discount_percent) or 0.0,
+                    "min_order": float(sc.min_order or 0.0),
+                    "usage_limit": getattr(sc, "usage_limit", "unlimited") or "unlimited",
+                    "used_by": used_l,
+                    "target": getattr(sc, "target", "everyone") or "everyone",
+                    "target_user": getattr(sc, "target_user", "") or "",
+                }
+
+        if not matched_coupon:
+            raise HTTPException(status_code=400, detail="Invalid or inactive coupon code.")
+
+        c_min = float(matched_coupon.get("min_order") or 0.0)
+        if c_min > 0 and computed_subtotal < c_min:
+            raise HTTPException(status_code=400, detail=f"Coupon {raw_coupon_code} requires a minimum order of ₹{int(c_min)}.")
+
+        c_target = str(matched_coupon.get("target") or "everyone").strip().lower()
+        c_target_user = str(matched_coupon.get("target_user") or "").strip().lower()
+        if c_target == "user" and c_target_user:
+            if not token_user or c_target_user not in {
+                str(token_user.get("username") or "").strip().lower(),
+                str(token_user.get("sub") or "").strip().lower(),
+            }:
+                raise HTTPException(status_code=403, detail="This coupon is not valid for your account.")
+
+        used_set = {str(u).strip().lower() for u in (matched_coupon.get("used_by") or []) if u}
+        caller_redeem_keys = {f"phone:{phone_10}"}
+        if resolved_user_id:
+            caller_redeem_keys.add(resolved_user_id.lower())
+        if str(matched_coupon.get("usage_limit") or "unlimited").lower() == "once_per_user":
+            if used_set & caller_redeem_keys:
+                raise HTTPException(status_code=400, detail=f"Coupon {raw_coupon_code} has already been used.")
+
+        d_type = str(matched_coupon.get("discount_type") or "flat").strip().lower()
+        d_val = float(matched_coupon.get("discount_value") or 0.0)
+        if d_type == "flat":
+            computed_discount = float(min(computed_subtotal, round(d_val)))
+        else:
+            computed_discount = float(min(computed_subtotal, round(computed_subtotal * (d_val / 100.0))))
+        computed_discount = max(0.0, computed_discount)
+        validated_coupon_code = raw_coupon_code
+
+    # 6. Compute shipping & authoritative grand total server-side
+    computed_shipping = _compute_server_delivery_fee(computed_subtotal, total_qty, matched_loc, db)
+    computed_total = round(max(0.0, computed_subtotal - computed_discount + (computed_shipping if computed_subtotal > 0 else 0.0)), 2)
+
+    authoritative_delivery = {
+        **del_dict,
+        "phone": req_phone,
+        "email": req_email,
+        "city": matched_loc.get("city") or req_city,
+        "pincode": matched_loc.get("pincode") or req_pin,
+        "region": dest_region,
+        "subtotal": computed_subtotal,
+        "discount": computed_discount,
+        "shipping": computed_shipping,
+        "coupon_code": validated_coupon_code,
+        "couponCode": validated_coupon_code,
+    }
+
+    now_iso = datetime.datetime.utcnow().isoformat()
+    order_date = str(order_data.date or now_iso)
+    initial_status = "Placed"
+
     if mongo_db.is_mongo_active():
         try:
             mongo_db.mongo_save_order({
-                "id": str(order_data.id),
-                "user_id": str(order_data.userId) if order_data.userId else None,
-                "userId": str(order_data.userId) if order_data.userId else None,
-                "date": str(order_data.date or datetime.datetime.utcnow().isoformat()),
-                "status": str(order_data.status or "Placed"),
-                "total": float(order_data.total),
-                "delivery": order_data.delivery if isinstance(order_data.delivery, dict) else {},
-                "items": order_data.items if isinstance(order_data.items, list) else []
+                "id": clean_order_id,
+                "user_id": resolved_user_id,
+                "userId": resolved_user_id,
+                "date": order_date,
+                "status": initial_status,
+                "total": computed_total,
+                "delivery": authoritative_delivery,
+                "items": sanitized_items,
             })
-            print(f"[MONGODB ORDER SYNC SUCCESS] Order #{order_data.id} saved to MongoDB Atlas Cloud!")
-            used_coupon = del_dict.get("coupon_code") or del_dict.get("couponCode")
-            if used_coupon and req_uid:
-                mongo_db.mongo_record_coupon_usage(str(used_coupon), req_uid)
+            print(f"[MONGODB ORDER SYNC SUCCESS] Order #{clean_order_id} saved to MongoDB Atlas Cloud!")
+            if validated_coupon_code:
+                for rk in ({resolved_user_id.lower()} if resolved_user_id else set()) | {f"phone:{phone_10}"}:
+                    mongo_db.mongo_record_coupon_usage(validated_coupon_code, rk)
         except Exception as m_err:
             print(f"[MONGODB ORDER SYNC NOTICE] Could not save order to MongoDB: {m_err}")
 
-    existing = db.query(models.Order).filter(models.Order.id == order_data.id).first()
-    if existing:
-        existing.status = order_data.status or existing.status
-        existing.total = order_data.total
-        existing.delivery_json = json.dumps(order_data.delivery) if order_data.delivery else None
-        existing.items_json = json.dumps(order_data.items) if order_data.items else None
-        db.commit()
-        db.refresh(existing)
-        return schemas.OrderResponse(
-            id=existing.id,
-            userId=existing.user_id,
-            date=existing.date,
-            status=existing.status,
-            total=existing.total,
-            delivery=json.loads(existing.delivery_json) if existing.delivery_json else None,
-            items=json.loads(existing.items_json) if existing.items_json else []
-        )
-    
+    if validated_coupon_code:
+        try:
+            sc_upd = db.query(models.Coupon).filter(models.Coupon.code == validated_coupon_code).first()
+            if sc_upd:
+                used_l = json.loads(sc_upd.used_by or "[]") if sc_upd.used_by else []
+                for rk in ({resolved_user_id.lower()} if resolved_user_id else set()) | {f"phone:{phone_10}"}:
+                    if rk not in used_l:
+                        used_l.append(rk)
+                sc_upd.used_by = json.dumps(used_l)
+                db.commit()
+        except Exception:
+            db.rollback()
+
     new_order = models.Order(
-        id=order_data.id,
-        user_id=str(order_data.userId) if order_data.userId is not None else None,
-        date=order_data.date,
-        status=order_data.status or "Placed",
-        total=order_data.total,
-        delivery_json=json.dumps(order_data.delivery) if order_data.delivery else None,
-        items_json=json.dumps(order_data.items) if order_data.items else None
+        id=clean_order_id,
+        user_id=resolved_user_id,
+        date=order_date,
+        status=initial_status,
+        total=computed_total,
+        delivery_json=json.dumps(authoritative_delivery),
+        items_json=json.dumps(sanitized_items),
     )
     db.add(new_order)
     db.commit()
     db.refresh(new_order)
 
-    # Trigger Instant Admin Notifications (Email + SMS)
-    delivery_info = json.loads(new_order.delivery_json) if new_order.delivery_json else {}
-    items_list = json.loads(new_order.items_json) if new_order.items_json else []
-    
-    # 1. Instant Email Notification to Admin (patilyash948@gmail.com) with full itemized breakdown
+    delivery_info = authoritative_delivery
+    items_list = sanitized_items
+
+    # 1. Instant Email Notification to Admin with full itemized breakdown
     send_admin_order_email_alert(
         order_id=new_order.id,
         customer_info=delivery_info,
@@ -4915,7 +5577,7 @@ def create_order(order_data: schemas.OrderCreate, db: Session = Depends(get_db))
         total_amount=new_order.total
     )
 
-    # 2. Instant SMS Notification to Admin (+917020447482)
+    # 2. Instant SMS Notification to Admin
     send_admin_order_sms_alert(
         order_id=new_order.id,
         customer_info=delivery_info,
@@ -4924,7 +5586,7 @@ def create_order(order_data: schemas.OrderCreate, db: Session = Depends(get_db))
         db=db
     )
 
-    # 3. True Web Push Notification (Wakes locked screens on mobile & desktop)
+    # 3. True Web Push Notification
     send_order_web_push(
         order_id=new_order.id,
         customer_info=delivery_info,
@@ -4933,7 +5595,7 @@ def create_order(order_data: schemas.OrderCreate, db: Session = Depends(get_db))
         db=db
     )
 
-    # 4. Instant Telegram Loud Order Alert (100% Free - Lock Screen Ring)
+    # 4. Instant Telegram Loud Order Alert
     send_order_telegram_alert(
         order_id=new_order.id,
         customer_info=delivery_info,
@@ -4953,41 +5615,88 @@ def create_order(order_data: schemas.OrderCreate, db: Session = Depends(get_db))
     )
 
 
-
 @app.get("/api/orders/{order_id}/pdf")
-def download_order_pdf_invoice(order_id: str, db: Session = Depends(get_db)):
-    """
-    Directly returns raw PDF attachment bytes for instant browser download.
-    """
-    order = db.query(models.Order).filter(models.Order.id == order_id).first()
-    if not order:
+def download_order_pdf_invoice(
+    order_id: str,
+    db: Session = Depends(get_db),
+    token_user: dict = Depends(require_authenticated_user)
+):
+    """Directly returns raw PDF attachment bytes for authorized order owners, involved suppliers, or admin."""
+    order_obj = db.query(models.Order).filter(models.Order.id == order_id).first()
+    o_id = order_id
+    o_date = ""
+    o_total = 0.0
+    o_uid: Optional[str] = None
+    delivery_info: Dict[str, Any] = {}
+    items_list: List[Dict[str, Any]] = []
+
+    if order_obj:
+        o_id = order_obj.id
+        o_date = order_obj.date or ""
+        o_total = float(order_obj.total or 0.0)
+        o_uid = str(order_obj.user_id or "").strip().lower() or None
+        delivery_info = json.loads(order_obj.delivery_json) if order_obj.delivery_json else {}
+        items_list = json.loads(order_obj.items_json) if order_obj.items_json else []
+    elif mongo_db.is_mongo_active():
+        m_conn = mongo_db.get_mongo_db()
+        mo = m_conn.orders.find_one({"id": order_id}) if m_conn is not None else None
+        if not mo:
+            raise HTTPException(status_code=404, detail="Order not found")
+        o_id = str(mo.get("id") or order_id)
+        o_date = str(mo.get("date") or "")
+        o_total = float(mo.get("total") or 0.0)
+        o_uid = str(mo.get("userId") or mo.get("user_id") or "").strip().lower() or None
+        delivery_info = mo.get("delivery") if isinstance(mo.get("delivery"), dict) else {}
+        items_list = mo.get("items") if isinstance(mo.get("items"), list) else []
+    else:
         raise HTTPException(status_code=404, detail="Order not found")
-    
-    delivery_info = json.loads(order.delivery_json) if order.delivery_json else {}
-    items_list = json.loads(order.items_json) if order.items_json else []
-    
+
+    is_admin = _is_caller_admin(token_user)
+    is_sup = str(token_user.get("role") or "").lower() == "supplier"
+    caller_keys = {
+        str(token_user.get("sub") or "").strip().lower(),
+        str(token_user.get("username") or "").strip().lower(),
+        str(token_user.get("email") or "").strip().lower(),
+    } - {""}
+
+    if not is_admin:
+        owns_order = bool(o_uid and o_uid in caller_keys) or (
+            str(delivery_info.get("email") or "").strip().lower() in caller_keys
+        )
+        sup_owns = is_sup and _order_belongs_to_supplier(items_list, token_user)
+        if not owns_order and not sup_owns:
+            raise HTTPException(status_code=403, detail="Forbidden: You can only download invoices for your own orders.")
+        if sup_owns and not owns_order:
+            # Redact personal customer phone/email on supplier-downloaded invoices
+            delivery_info = {**delivery_info, "phone": "[Hidden]", "email": ""}
+
     pdf_bytes = generate_order_pdf_invoice(
-        order_id=order.id,
-        date_str=order.date,
+        order_id=o_id,
+        date_str=o_date,
         customer_info=delivery_info,
         items=items_list,
-        total_amount=order.total
+        total_amount=o_total
     )
-    
+
     headers = {
-        'Content-Disposition': f'attachment; filename="Dropzyy_Invoice_{order.id}.pdf"'
+        'Content-Disposition': f'attachment; filename="Dropzyy_Invoice_{o_id}.pdf"'
     }
     return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)
 
 # CART API ENDPOINTS
 @app.get("/api/cart/{user_id}", response_model=List[schemas.CartItemResponse])
-def get_user_cart(user_id: str, db: Session = Depends(get_db)):
+def get_user_cart(user_id: str, db: Session = Depends(get_db), caller: dict = Depends(require_authenticated_user)):
+    if not _caller_matches_user(caller, user_id, db):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot access another user's cart.")
     return db.query(models.CartItem).filter(models.CartItem.user_id == str(user_id)).all()
 
 @app.post("/api/cart", response_model=schemas.CartItemResponse)
-def add_to_cart(item: schemas.CartItemCreate, db: Session = Depends(get_db)):
+def add_to_cart(item: schemas.CartItemCreate, db: Session = Depends(get_db), caller: dict = Depends(require_authenticated_user)):
+    target_uid = str(item.user_id or caller.get("username") or caller.get("sub"))
+    if not _caller_matches_user(caller, target_uid, db):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot modify another user's cart.")
     existing = db.query(models.CartItem).filter(
-        models.CartItem.user_id == str(item.user_id),
+        models.CartItem.user_id == target_uid,
         models.CartItem.product_id == item.product_id
     ).first()
     if existing:
@@ -4996,7 +5705,7 @@ def add_to_cart(item: schemas.CartItemCreate, db: Session = Depends(get_db)):
         db.refresh(existing)
         return existing
     new_item = models.CartItem(
-        user_id=str(item.user_id),
+        user_id=target_uid,
         product_id=item.product_id,
         quantity=item.quantity
     )
@@ -5006,10 +5715,12 @@ def add_to_cart(item: schemas.CartItemCreate, db: Session = Depends(get_db)):
     return new_item
 
 @app.put("/api/cart/{cart_item_id}", response_model=schemas.CartItemResponse)
-def update_cart_quantity(cart_item_id: int, payload: schemas.CartItemUpdate, db: Session = Depends(get_db)):
+def update_cart_quantity(cart_item_id: int, payload: schemas.CartItemUpdate, db: Session = Depends(get_db), caller: dict = Depends(require_authenticated_user)):
     cart_item = db.query(models.CartItem).filter(models.CartItem.id == cart_item_id).first()
     if not cart_item:
         raise HTTPException(status_code=404, detail="Cart item not found")
+    if not _caller_matches_user(caller, str(cart_item.user_id), db):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot modify another user's cart.")
     if payload.quantity <= 0:
         db.delete(cart_item)
         db.commit()
@@ -5020,7 +5731,9 @@ def update_cart_quantity(cart_item_id: int, payload: schemas.CartItemUpdate, db:
     return cart_item
 
 @app.delete("/api/cart/{user_id}/{product_id}")
-def delete_cart_item(user_id: str, product_id: str, db: Session = Depends(get_db)):
+def delete_cart_item(user_id: str, product_id: str, db: Session = Depends(get_db), caller: dict = Depends(require_authenticated_user)):
+    if not _caller_matches_user(caller, user_id, db):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot modify another user's cart.")
     cart_item = db.query(models.CartItem).filter(
         models.CartItem.user_id == str(user_id),
         models.CartItem.product_id == product_id
@@ -5031,21 +5744,28 @@ def delete_cart_item(user_id: str, product_id: str, db: Session = Depends(get_db
     return {"message": "Cart item removed"}
 
 @app.delete("/api/cart/clear/{user_id}")
-def clear_user_cart(user_id: str, db: Session = Depends(get_db)):
+def clear_user_cart(user_id: str, db: Session = Depends(get_db), caller: dict = Depends(require_authenticated_user)):
+    if not _caller_matches_user(caller, user_id, db):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot clear another user's cart.")
     db.query(models.CartItem).filter(models.CartItem.user_id == str(user_id)).delete()
     db.commit()
     return {"message": f"Cart cleared for user {user_id}"}
 
 # WISHLIST API ENDPOINTS
 @app.get("/api/wishlist/{user_id}")
-def get_user_wishlist(user_id: str, db: Session = Depends(get_db)):
+def get_user_wishlist(user_id: str, db: Session = Depends(get_db), caller: dict = Depends(require_authenticated_user)):
+    if not _caller_matches_user(caller, user_id, db):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot view another user's wishlist.")
     items = db.query(models.WishlistItem).filter(models.WishlistItem.user_id == str(user_id)).all()
     return [item.product_id for item in items]
 
 @app.post("/api/wishlist/toggle")
-def toggle_wishlist_item(payload: schemas.WishlistToggle, db: Session = Depends(get_db)):
+def toggle_wishlist_item(payload: schemas.WishlistToggle, db: Session = Depends(get_db), caller: dict = Depends(require_authenticated_user)):
+    target_uid = str(payload.user_id or caller.get("username") or caller.get("sub"))
+    if not _caller_matches_user(caller, target_uid, db):
+        raise HTTPException(status_code=403, detail="Forbidden: Cannot modify another user's wishlist.")
     existing = db.query(models.WishlistItem).filter(
-        models.WishlistItem.user_id == str(payload.user_id),
+        models.WishlistItem.user_id == target_uid,
         models.WishlistItem.product_id == payload.product_id
     ).first()
     if existing:
@@ -5054,7 +5774,7 @@ def toggle_wishlist_item(payload: schemas.WishlistToggle, db: Session = Depends(
         return {"in_wishlist": False, "product_id": payload.product_id}
     else:
         new_item = models.WishlistItem(
-            user_id=str(payload.user_id),
+            user_id=target_uid,
             product_id=payload.product_id
         )
         db.add(new_item)
@@ -5063,7 +5783,28 @@ def toggle_wishlist_item(payload: schemas.WishlistToggle, db: Session = Depends(
 
 # COUPONS API ENDPOINTS
 @app.get("/api/coupons", response_model=List[schemas.CouponResponse])
-def get_coupons(db: Session = Depends(get_db)):
+def get_coupons(db: Session = Depends(get_db), token_user: Optional[dict] = Depends(get_current_user_token)):
+    is_admin = _is_caller_admin(token_user)
+    caller_keys = set()
+    if token_user:
+        caller_keys = {
+            str(token_user.get("username") or "").strip().lower(),
+            str(token_user.get("sub") or "").strip().lower(),
+        } - {""}
+
+    def _sanitize_coupon_fields(raw_used: list, target: str, target_user: str):
+        t_clean = str(target or "everyone").strip().lower()
+        tu_clean = str(target_user or "").strip().lower()
+        if not is_admin and t_clean == "user" and tu_clean:
+            if tu_clean not in caller_keys:
+                return None
+        if is_admin:
+            return raw_used
+        # Only reveal to the caller whether THEY have already redeemed a once_per_user coupon
+        norm_used = {str(u).strip().lower() for u in (raw_used or []) if u}
+        caller_hits = [k for k in caller_keys if k in norm_used]
+        return caller_hits
+
     if mongo_db.is_mongo_active():
         m_coupons = mongo_db.mongo_get_all_coupons()
         if m_coupons is not None:
@@ -5077,6 +5818,11 @@ def get_coupons(db: Session = Depends(get_db)):
                 raw_used = c.get("used_by", [])
                 if not isinstance(raw_used, list):
                     raw_used = []
+                t_val = str(c.get("target") or "everyone")
+                tu_val = str(c.get("target_user") or c.get("targetUser") or "")
+                safe_used = _sanitize_coupon_fields(raw_used, t_val, tu_val)
+                if safe_used is None:
+                    continue
                 res.append(schemas.CouponResponse(
                     id=str(c.get("id") or idx + 1),
                     code=str(c.get("code", "")).upper(),
@@ -5085,14 +5831,14 @@ def get_coupons(db: Session = Depends(get_db)):
                     discount_percent=d_pct,
                     min_order=float(c.get("min_order") or 0.0),
                     usage_limit=str(c.get("usage_limit") or "unlimited"),
-                    used_by=raw_used,
-                    target=str(c.get("target") or "everyone"),
-                    target_user=str(c.get("target_user") or c.get("targetUser") or ""),
+                    used_by=safe_used,
+                    target=t_val,
+                    target_user=tu_val if is_admin else "",
                     description=str(c.get("description", "")),
                     is_active=bool(c.get("is_active", True))
                 ))
             return res
-    
+
     coupons = db.query(models.Coupon).filter(models.Coupon.is_active == True).all()
     res = []
     for c in coupons:
@@ -5102,6 +5848,11 @@ def get_coupons(db: Session = Depends(get_db)):
                 used_list = json.loads(c.used_by)
             except Exception:
                 used_list = [u.strip().lower() for u in str(c.used_by).split(",") if u.strip()]
+        t_val = getattr(c, "target", "everyone") or "everyone"
+        tu_val = getattr(c, "target_user", "") or ""
+        safe_used = _sanitize_coupon_fields(used_list, t_val, tu_val)
+        if safe_used is None:
+            continue
         res.append(schemas.CouponResponse(
             id=c.id,
             code=c.code,
@@ -5110,9 +5861,9 @@ def get_coupons(db: Session = Depends(get_db)):
             discount_percent=c.discount_percent,
             min_order=c.min_order or 0.0,
             usage_limit=getattr(c, "usage_limit", "unlimited") or "unlimited",
-            used_by=used_list,
-            target=getattr(c, "target", "everyone") or "everyone",
-            target_user=getattr(c, "target_user", "") or "",
+            used_by=safe_used,
+            target=t_val,
+            target_user=tu_val if is_admin else "",
             description=c.description or "",
             is_active=c.is_active
         ))
@@ -5218,14 +5969,17 @@ def create_coupon(coupon_data: schemas.CouponCreate, db: Session = Depends(get_d
     )
 
 @app.post("/api/coupons/{code}/use")
-def record_coupon_use(code: str, payload: Optional[dict] = Body(None), db: Session = Depends(get_db)):
-    """Record that a user redeemed this coupon."""
-    username = ""
-    if payload and isinstance(payload, dict):
-        username = str(payload.get("username", "")).strip().lower()
+def record_coupon_use(
+    code: str,
+    payload: Optional[dict] = Body(None),
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_authenticated_user)
+):
+    """Record that the authenticated user redeemed this coupon."""
+    username = str(caller.get("username") or caller.get("sub") or "").strip().lower()
     if not username:
         return {"recorded": False, "reason": "No username provided"}
-    
+
     clean_code = code.strip().upper()
     if mongo_db.is_mongo_active():
         mongo_db.mongo_record_coupon_usage(clean_code, username)
@@ -5336,12 +6090,16 @@ def geocode_location_query(q: str, _admin: dict = Depends(require_admin)):
         return {"latitude": None, "longitude": None, "error": str(err)}
 
 @app.get("/api/locations", response_model=List[schemas.LocationResponse])
-def get_locations(db: Session = Depends(get_db)):
+def get_locations(db: Session = Depends(get_db), token_user: Optional[dict] = Depends(get_current_user_token)):
+    is_admin = _is_caller_admin(token_user)
     if mongo_db.is_mongo_active():
         m_locs = mongo_db.mongo_get_all_locations()
         if m_locs is not None and len(m_locs) > 0:
             res = []
             for idx, l in enumerate(m_locs):
+                is_act = _parse_loc_is_active(l.get("is_active", True))
+                if not is_admin and not is_act:
+                    continue
                 loc_id = l.get("id") or str(l.get("_id") or (idx + 1))
                 city_name = str(l.get("city") or l.get("area") or "Savda")
                 raw_reg = str(l.get("region") or "").strip()
@@ -5364,13 +6122,16 @@ def get_locations(db: Session = Depends(get_db)):
                     delivery_charge=d_charge,
                     distance_km=d_km,
                     min_order_value=d_min,
-                    is_active=_parse_loc_is_active(l.get("is_active", True))
+                    is_active=is_act
                 ))
             return res
 
     locs = db.query(models.Location).all()
     res = []
     for l in locs:
+        is_act = _parse_loc_is_active(getattr(l, "is_active", True))
+        if not is_admin and not is_act:
+            continue
         city_name = l.city or l.area or "Savda"
         lat = getattr(l, "latitude", None)
         lng = getattr(l, "longitude", None)
@@ -5389,7 +6150,7 @@ def get_locations(db: Session = Depends(get_db)):
             delivery_charge=l.delivery_charge,
             distance_km=l.distance_km,
             min_order_value=getattr(l, "min_order_value", None),
-            is_active=_parse_loc_is_active(getattr(l, "is_active", True))
+            is_active=is_act
         ))
     return res
 
@@ -5916,13 +6677,26 @@ def get_all_refunds(db: Session = Depends(get_db), _admin: dict = Depends(requir
     return db.query(models.RefundClaim).order_by(models.RefundClaim.created_at.desc()).all()
 
 @app.post("/api/refunds", response_model=schemas.RefundClaimResponse)
-def create_refund_claim(claim_data: schemas.RefundClaimCreate, db: Session = Depends(get_db)):
+def create_refund_claim(claim_data: schemas.RefundClaimCreate, request: Request, db: Session = Depends(get_db)):
+    client_ip = request.client.host if request.client else "unknown"
+    if not check_rate_limit(f"refund_{client_ip}", limit=5, window_sec=300):
+        raise HTTPException(status_code=429, detail="Too many refund submissions. Please wait a few minutes.")
+
+    clean_oid = claim_data.order_id.strip()
+    order_found = bool(db.query(models.Order).filter(models.Order.id == clean_oid).first())
+    if not order_found and mongo_db.is_mongo_active():
+        m_conn = mongo_db.get_mongo_db()
+        if m_conn is not None and m_conn.orders.find_one({"id": clean_oid}, {"_id": 1}):
+            order_found = True
+    if not order_found:
+        raise HTTPException(status_code=404, detail=f"Order ID '{clean_oid}' not found. Please check your Order ID.")
+
     refund_id = f"REF-{random.randint(100000, 999999)}"
     
     new_claim = models.RefundClaim(
         id=refund_id,
         email=claim_data.email.strip().lower(),
-        order_id=claim_data.order_id.strip(),
+        order_id=clean_oid,
         reason=claim_data.reason.strip(),
         upi_id=claim_data.upi_id.strip() if claim_data.upi_id else "",
         details=claim_data.details.strip(),
@@ -6032,8 +6806,15 @@ def get_supplier_availability(supplier_user_id: int, db: Session = Depends(get_d
     return res
 
 @app.post("/api/supplier/availability")
-def set_supplier_availability(data: schemas.SupplierAvailabilitySet, request: Request, db: Session = Depends(get_db)):
+def set_supplier_availability(
+    data: schemas.SupplierAvailabilitySet,
+    request: Request,
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_supplier)
+):
     """Create or update a supplier's availability for a specific date (upsert)."""
+    if not _caller_matches_user(caller, str(data.supplier_user_id), db):
+        raise HTTPException(status_code=403, detail="Forbidden: You can only manage your own store availability.")
     # 1. Update SQLite
     existing = db.query(models.SupplierAvailability).filter(
         models.SupplierAvailability.supplier_user_id == data.supplier_user_id,
@@ -6070,8 +6851,16 @@ def set_supplier_availability(data: schemas.SupplierAvailabilitySet, request: Re
     }
 
 @app.delete("/api/supplier/availability/{supplier_user_id}/{date}")
-def delete_supplier_availability(supplier_user_id: int, date: str, request: Request, db: Session = Depends(get_db)):
+def delete_supplier_availability(
+    supplier_user_id: int,
+    date: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_supplier)
+):
     """Remove a specific date override (resets that date to default store status)."""
+    if not _caller_matches_user(caller, str(supplier_user_id), db):
+        raise HTTPException(status_code=403, detail="Forbidden: You can only manage your own store availability.")
     entry = db.query(models.SupplierAvailability).filter(
         models.SupplierAvailability.supplier_user_id == supplier_user_id,
         models.SupplierAvailability.date == date
@@ -6128,7 +6917,8 @@ def get_visitor_analytics(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     range_type: Optional[str] = Query("7d"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin)
 ):
     """Retrieve date-wise and monthly visitor counts with date filtering and trend data."""
     now = datetime.datetime.utcnow()
@@ -6534,7 +7324,8 @@ def get_banner_posters(response: Response):
 @app.post("/api/admin/banners")
 @app.post("/api/banners")
 def save_banner_posters(
-    payload: Any = Body(...)
+    payload: Any = Body(...),
+    _admin: dict = Depends(require_admin)
 ):
     """Save or update promotional banner poster slides directly in MongoDB Atlas."""
     posters = []
@@ -6561,7 +7352,7 @@ def save_banner_posters(
     }
 
 @app.delete("/api/admin/banners/{poster_id}")
-def delete_banner_poster(poster_id: str):
+def delete_banner_poster(poster_id: str, _admin: dict = Depends(require_admin)):
     """Delete a promotional banner poster slide from MongoDB Atlas."""
     if mongo_db.is_mongo_active():
         deleted = mongo_db.mongo_delete_banner_poster(poster_id)
@@ -6622,26 +7413,43 @@ def get_vapid_public_key():
 
 @app.post("/api/push/subscribe")
 @app.post("/api/api/push/subscribe")
-def register_push_subscription(payload: schemas.PushSubscriptionCreate, request: Request, db: Session = Depends(get_db)):
-    # Check if subscription already exists
+def register_push_subscription(
+    payload: schemas.PushSubscriptionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    token_user: Optional[dict] = Depends(get_current_user_token)
+):
+    # Prevent anonymous/customer callers from subscribing a push device with admin or supplier role!
+    eff_role = str(token_user.get("role") or "customer").strip().lower() if token_user else "customer"
+    eff_username = str(token_user.get("username") or "").strip() or None if token_user else None
+
     existing = db.query(models.PushSubscription).filter(models.PushSubscription.endpoint == payload.endpoint).first()
     user_agent = request.headers.get("User-Agent", "")
 
     if existing:
         existing.p256dh = payload.keys.p256dh
         existing.auth = payload.keys.auth
-        existing.role = payload.role or existing.role
-        existing.username = payload.username or existing.username
+        existing.role = eff_role
+        existing.username = eff_username
         existing.user_agent = user_agent
         db.commit()
+        if mongo_db.is_mongo_active():
+            mongo_db.mongo_save_push_subscription({
+                "endpoint": payload.endpoint,
+                "p256dh": payload.keys.p256dh,
+                "auth": payload.keys.auth,
+                "role": eff_role,
+                "username": eff_username,
+                "user_agent": user_agent
+            })
         return {"success": True, "message": "Push subscription updated"}
-    
+
     new_sub = models.PushSubscription(
         endpoint=payload.endpoint,
         p256dh=payload.keys.p256dh,
         auth=payload.keys.auth,
-        role=payload.role or "customer",
-        username=payload.username or None,
+        role=eff_role,
+        username=eff_username,
         user_agent=user_agent
     )
     db.add(new_sub)
@@ -6653,8 +7461,8 @@ def register_push_subscription(payload: schemas.PushSubscriptionCreate, request:
             "endpoint": payload.endpoint,
             "p256dh": payload.keys.p256dh,
             "auth": payload.keys.auth,
-            "role": payload.role or "customer",
-            "username": payload.username or None,
+            "role": eff_role,
+            "username": eff_username,
             "user_agent": user_agent
         })
 
@@ -6708,7 +7516,7 @@ def get_all_active_push_subscriptions(db: Session) -> list:
 
 @app.get("/api/push/subscribers-count")
 @app.get("/api/api/push/subscribers-count")
-def get_push_subscribers_count(db: Session = Depends(get_db)):
+def get_push_subscribers_count(db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
     subs = get_all_active_push_subscriptions(db)
     customers = sum(1 for s in subs if s.get("role") == "customer")
     suppliers = sum(1 for s in subs if s.get("role") == "supplier")
@@ -6726,7 +7534,7 @@ def get_push_subscribers_count(db: Session = Depends(get_db)):
 
 @app.post("/api/push/test")
 @app.post("/api/api/push/test")
-async def test_push_notification(request: Request, db: Session = Depends(get_db)):
+async def test_push_notification(request: Request, db: Session = Depends(get_db), caller: dict = Depends(require_authenticated_user)):
     from pywebpush import webpush, WebPushException
     config = get_vapid_config()
 
@@ -6741,14 +7549,25 @@ async def test_push_notification(request: Request, db: Session = Depends(get_db)
     if not subs:
         return {"success": False, "message": "No active registered devices found. Please click 'Enable Alerts on This Device' first."}
 
-    target_sub = None
-    if target_endpoint:
-        for s in subs:
-            if s.get("endpoint") == target_endpoint:
-                target_sub = s
-                break
-    if not target_sub:
-        target_sub = subs[-1]
+    is_admin = _is_caller_admin(caller)
+    caller_uname = str(caller.get("username") or "").strip().lower()
+    if not is_admin:
+        own_subs = [s for s in subs if str(s.get("username") or "").strip().lower() == caller_uname]
+        if target_endpoint:
+            target_sub = next((s for s in own_subs if s.get("endpoint") == target_endpoint), None)
+        else:
+            target_sub = own_subs[-1] if own_subs else None
+        if not target_sub:
+            raise HTTPException(status_code=403, detail="No registered push subscription belongs to your account.")
+    else:
+        target_sub = None
+        if target_endpoint:
+            for s in subs:
+                if s.get("endpoint") == target_endpoint:
+                    target_sub = s
+                    break
+        if not target_sub:
+            target_sub = subs[-1]
 
     sub_info = {
         "endpoint": target_sub["endpoint"],
@@ -6801,7 +7620,12 @@ async def test_push_notification(request: Request, db: Session = Depends(get_db)
 
 @app.post("/api/push/broadcast")
 @app.post("/api/api/push/broadcast")
-def broadcast_push_notification(payload: schemas.PushBroadcastPayload, request: Request, db: Session = Depends(get_db)):
+def broadcast_push_notification(
+    payload: schemas.PushBroadcastPayload,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin)
+):
     from pywebpush import webpush, WebPushException
     config = get_vapid_config()
     subs = get_all_active_push_subscriptions(db)

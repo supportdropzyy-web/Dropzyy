@@ -608,66 +608,15 @@ window.setSavedUserAddress = function(username, addressObj) {
     }
 };
 
-const DEFAULT_REGISTERED_USERS = [
-    { id: 9, username: 'arnav', email: 'arnav@dropzyy.com', full_name: 'Arnav Patil', role: 'supplier', supplier_company_name: 'Urban Tadka', restaurant_name: 'Urban Tadka', city: 'Faizpur', location: 'Faizpur', tagline: 'Good Food • Quick Bites • Great Vibes', store_open: true, open_time: '08:00 AM', close_time: '11:00 PM', banner_image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80' },
-    { id: 6, username: 'pranav', email: 'pranav@dropzyy.com', full_name: 'Pranav Firake', role: 'supplier', supplier_company_name: 'Katta Biryani and Tandoor', restaurant_name: 'Katta Biryani and Tandoor', city: 'Faizpur', location: 'Faizpur', tagline: 'Good Food • Great Vibes', store_open: true, open_time: '11:00 AM', close_time: '11:00 PM', banner_image: 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=1200&q=80' },
-    { id: 35, username: 'yash', email: 'yash@dropzyy.com', full_name: 'Yash Patil (System Admin)', role: 'admin', city: 'Savda' },
-    { id: 1, username: 'yashpatil', email: 'yashpatil@dropzyy.com', full_name: 'Yash Patil (System Admin)', role: 'admin', city: 'Savda' },
-    { id: 2, username: 'admin', email: 'admin@dropzyy.com', full_name: 'System Administrator', role: 'admin', city: 'Savda' },
-    { id: 22, username: 'banjos', email: 'banjos@dropzyy.com', full_name: 'Banjos Cafe', role: 'supplier', supplier_company_name: 'Banjos Cafe', city: 'Savda-Faizpur', store_open: true, open_time: '08:00 AM', close_time: '10:00 PM', menu_card_image: 'uploads/banjos_menu_card_page_1.jpg' },
-    { id: 54, username: 'ketan', email: 'ketan@hotelamrai.com', full_name: 'Ketan Patil (Hotel Amrai)', role: 'supplier', supplier_company_name: 'Hotel Amrai', restaurant_name: 'Hotel Amrai', city: 'Dropzyy City', location: 'Amrai Garden', tagline: 'Authentic Pure Veg Multi-Cuisine Family Restaurant', store_open: false, open_time: '10:00 AM', close_time: '11:30 PM', banner_image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80' }
-];
+const DEFAULT_REGISTERED_USERS = [];
 
-let registeredUsers = [...DEFAULT_REGISTERED_USERS];
+let registeredUsers = [];
 try {
     localStorage.removeItem('dropzyy_registered_users');
     localStorage.removeItem('dropzyy_announcement_notice');
     localStorage.removeItem('dropzyy_deleted_restaurants');
+    localStorage.removeItem('dropzyy_blocked_contacts');
 } catch (e) {}
-
-// Always ensure banjos has the valid menu_card_image attached
-const bUser = registeredUsers.find(u => u && (u.username === 'banjos' || String(u.supplier_company_name || '').toLowerCase().includes('banjo')));
-if (bUser) {
-    bUser.menu_card_image = 'uploads/banjos_menu_card_page_1.jpg';
-    try { persistRegisteredUsers(); } catch(e){}
-}
-
-// Ensure core partner restaurants are NEVER blacklisted in deleted restaurants
-try {
-    let delRest = JSON.parse(localStorage.getItem('dropzyy_deleted_restaurants') || '[]');
-    if (Array.isArray(delRest) && delRest.length > 0) {
-        const protectedRest = ['banjo', 'urban', 'tadka', 'arnav', 'katta', 'biryani', 'pranav'];
-        delRest = delRest.filter(r => !protectedRest.some(pk => String(r).toLowerCase().includes(pk)));
-        // delRest kept in memory only
-    }
-} catch (e) {}
-
-DEFAULT_REGISTERED_USERS.forEach(defaultUser => {
-    const existing = registeredUsers.find(u => u.username.toLowerCase() === defaultUser.username.toLowerCase());
-    if (!existing) {
-        registeredUsers.unshift(defaultUser);
-    } else {
-        // Core partner accounts (arnav, pranav, banjos) ALWAYS maintain supplier role and company name
-        if (defaultUser.role === 'supplier') {
-            existing.role = 'supplier';
-            existing.supplier_company_name = defaultUser.supplier_company_name;
-            existing.restaurant_name = defaultUser.restaurant_name;
-            if (defaultUser.telegram_chat_id && !existing.telegram_chat_id) {
-                existing.telegram_chat_id = defaultUser.telegram_chat_id;
-            }
-        }
-        if (defaultUser.city && (!existing.city || existing.city === 'Mumbai')) {
-            existing.city = defaultUser.city;
-        }
-    }
-});
-// Ensure any suppliers without city get Savda as sensible default
-registeredUsers.forEach(u => {
-    if (u && (u.role === 'supplier' || u.supplier_company_name) && (!u.city || u.city === 'Mumbai')) {
-        u.city = 'Savda';
-    }
-});
-persistRegisteredUsers();
 
 const DEFAULT_COUPONS = [
     { id: 'c1', code: 'KIRANA10', discount_type: 'percent', discount_value: 10, discount: 10, min_order: 0, usage_limit: 'unlimited', used_by: [], target: 'everyone', targetUser: '', description: '10% OFF on all orders' },
@@ -802,62 +751,56 @@ let state = {
                 } catch (e) {}
             }
 
-            // If no token or no username, user is not logged in
-            if (!sessionToken && !storedUsername) {
+            // Strictly require a valid JWT token (never trust unauthenticated localStorage usernames/roles)
+            if (!sessionToken) {
                 localStorage.removeItem('dropzyy_user');
+                localStorage.removeItem('dropzyy_auth_token');
                 sessionStorage.removeItem('dropzyy_auth_token');
                 return null;
             }
 
-            // Extract verified identity strictly from cryptographically signed JWT token
+            // Extract verified identity strictly from signed JWT token payload
             let tokenUsername = null;
             let tokenRole = 'customer';
             let tokenId = null;
 
-            if (sessionToken) {
-                try {
-                    const parts = sessionToken.split('.');
-                    if (parts.length === 3) {
-                        const payload = JSON.parse(atob(parts[1]));
-                        if (payload) {
-                            // sub is usually user_id (number); payload.username is the actual username string
-                            tokenUsername = (payload.username && typeof payload.username === 'string' && isNaN(payload.username))
-                                ? payload.username
-                                : (payload.sub && isNaN(payload.sub) ? payload.sub : payload.username || null);
-                            tokenRole = payload.role || 'customer';
-                            tokenId = payload.user_id || payload.sub_id || (payload.sub && !isNaN(payload.sub) ? parseInt(payload.sub, 10) : null);
-                        }
-                    }
-                } catch(e) {}
+            try {
+                const parts = sessionToken.split('.');
+                if (parts.length !== 3) {
+                    throw new Error('Malformed token');
+                }
+                const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+                const payload = JSON.parse(atob(b64));
+                if (!payload || (payload.exp && Date.now() / 1000 >= payload.exp)) {
+                    throw new Error('Expired token');
+                }
+                tokenUsername = (payload.username && typeof payload.username === 'string' && isNaN(payload.username))
+                    ? payload.username
+                    : (payload.sub && isNaN(payload.sub) ? payload.sub : payload.username || null);
+                tokenRole = String(payload.role || 'customer').toLowerCase();
+                tokenId = payload.user_id || payload.sub_id || (payload.sub && !isNaN(payload.sub) ? parseInt(payload.sub, 10) : null);
+            } catch (e) {
+                localStorage.removeItem('dropzyy_user');
+                localStorage.removeItem('dropzyy_auth_token');
+                sessionStorage.removeItem('dropzyy_auth_token');
+                return null;
             }
 
             const activeUsername = tokenUsername || storedUsername;
             if (!activeUsername) return null;
 
-            // Check registeredUsers (including custom suppliers created by admin) or DEFAULT_REGISTERED_USERS
-            let verifiedRole = tokenRole || 'customer';
-            const regUser = (typeof registeredUsers !== 'undefined' && Array.isArray(registeredUsers))
-                ? registeredUsers.find(u => (u.username || '').toLowerCase() === activeUsername.toLowerCase())
-                : ((typeof DEFAULT_REGISTERED_USERS !== 'undefined' && Array.isArray(DEFAULT_REGISTERED_USERS))
-                    ? DEFAULT_REGISTERED_USERS.find(u => (u.username || '').toLowerCase() === activeUsername.toLowerCase())
-                    : null);
-
-            if (tokenRole && tokenRole !== 'customer') {
-                verifiedRole = tokenRole;
-            } else if (regUser && regUser.role) {
-                verifiedRole = regUser.role;
-            }
+            const verifiedRole = tokenRole || 'customer';
 
             // Ensure localStorage strictly only contains { username: activeUsername }
             localStorage.setItem('dropzyy_user', JSON.stringify({ username: activeUsername }));
 
             // Retrieve any persisted delivery address for this user
-            const savedAddr = (typeof getSavedUserAddress === 'function' ? getSavedUserAddress(activeUsername) : null) || (regUser ? regUser.address : null) || {};
-            const userPhone = (regUser ? regUser.phone : '') || savedAddr.phone || '';
-            const userStreet = (regUser ? regUser.street_address : '') || savedAddr.streetAddress || savedAddr.street_address || '';
-            const userCity = (regUser ? regUser.city : '') || savedAddr.city || '';
-            const userPincode = (regUser ? regUser.pincode : '') || savedAddr.pincode || '';
-            const userFullName = (regUser ? regUser.full_name : '') || savedAddr.fullName || activeUsername;
+            const savedAddr = (typeof getSavedUserAddress === 'function' ? getSavedUserAddress(activeUsername) : null) || {};
+            const userPhone = savedAddr.phone || '';
+            const userStreet = savedAddr.streetAddress || savedAddr.street_address || '';
+            const userCity = savedAddr.city || '';
+            const userPincode = savedAddr.pincode || '';
+            const userFullName = savedAddr.fullName || activeUsername;
 
             const initialAddress = {
                 fullName: userFullName,
@@ -868,32 +811,37 @@ let state = {
             };
 
             const inMemoryUser = {
-                id: tokenId || (regUser ? regUser.id : ''),
+                id: tokenId || '',
                 username: activeUsername,
                 role: verifiedRole,
                 full_name: userFullName,
-                email: (regUser ? regUser.email : `${activeUsername}@dropzyy.com`),
+                email: `${activeUsername}@dropzyy.com`,
                 phone: userPhone,
                 street_address: userStreet,
                 city: userCity,
                 pincode: userPincode,
                 address: initialAddress,
-                supplier_company_name: (regUser ? regUser.supplier_company_name : ''),
-                store_open: regUser ? regUser.store_open !== false : true,
+                supplier_company_name: '',
+                store_open: true,
                 token: sessionToken || ''
             };
 
-            // Asynchronously fetch fresh verified profile from backend /api/auth/me
-            const effectiveToken = sessionToken || localStorage.getItem('dropzyy_auth_token');
+            // Verify live server identity & role from /api/auth/me (forces logout on 401/403)
+            const effectiveToken = sessionToken;
             if (effectiveToken && typeof fetch === 'function') {
                 setTimeout(async () => {
                     try {
                         const res = await fetch(`${API_BASE_URL}/auth/me`, {
                             headers: { 'Authorization': `Bearer ${effectiveToken}` }
                         });
+                        if (res.status === 401 || res.status === 403) {
+                            if (typeof logoutUser === 'function') logoutUser();
+                            return;
+                        }
                         if (res.ok) {
                             const me = await res.json();
                             if (me && state && state.currentUser) {
+                                state.currentUser.id = me.id || state.currentUser.id;
                                 state.currentUser.full_name = me.full_name || state.currentUser.full_name;
                                 state.currentUser.email = me.email || state.currentUser.email;
                                 state.currentUser.city = me.city || state.currentUser.city;
@@ -919,7 +867,7 @@ let state = {
                                 if (typeof updateUserAuthUI === 'function') updateUserAuthUI();
                             }
                         }
-                    } catch(err) {}
+                    } catch (err) {}
                 }, 100);
             }
 
@@ -930,7 +878,7 @@ let state = {
     })(),
     coupons: storeCoupons,
     serviceableLocations: serviceableLocations,
-    blockedContacts: JSON.parse(localStorage.getItem('dropzyy_blocked_contacts') || '[]'),
+    blockedContacts: [],
     activeCategory: 'all',
     activeSupplierFilter: null,
     searchQuery: '',
@@ -1110,17 +1058,20 @@ const wishlistContainer = document.getElementById('wishlistContainer');
 // 4. INITIALIZATION
 document.addEventListener('DOMContentLoaded', async () => {
     updateUserAuthUI();
-    await Promise.allSettled([
+    const isAdminSession = Boolean(state.currentUser && ['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase()));
+    const startupTasks = [
         fetchProductsFromAPI(),
         fetchRestaurantsFromAPI(),
         fetchCouponsFromAPI(),
         fetchLocationsFromAPI(),
         fetchCategoriesFromAPI(),
-        syncUsersWithAPI(),
         fetchAvailabilityFromAPI(),
-        fetchBlockedContactsFromAPI(),
         fetchWebsiteAnnouncement()
-    ]);
+    ];
+    if (isAdminSession) {
+        startupTasks.push(syncUsersWithAPI(), fetchBlockedContactsFromAPI());
+    }
+    await Promise.allSettled(startupTasks);
     renderCategories();
     renderRestaurants();
     renderProducts();
@@ -4024,19 +3975,7 @@ async function loginUser(username, password) {
     const deviceName = getDeviceName();
     const statusNotice = document.getElementById('loginStatusNotice');
 
-    // Resolve local directory profile for supplier metadata if matching
-    const matchedUser = registeredUsers.find(u => {
-        const uClean = (u.username || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        const cClean = (u.supplier_company_name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        const isYashAdmin = (cleanInput === 'yash' || cleanInput === 'yashpatil' || cleanInput === 'yash@dropzyy.com' || cleanInput === 'yashpatil@dropzyy.com') &&
-                            (uClean === 'yash' || uClean === 'yashpatil');
-        return (u.username && u.username.toLowerCase() === cleanInput) || 
-               (u.email && u.email.toLowerCase() === cleanInput) ||
-               isYashAdmin ||
-               ((cleanAlpha === 'banjos' || cleanAlpha === 'banjoscafe' || cleanAlpha === 'banjo') && (uClean === 'banjos' || cClean.includes('banjo')));
-    });
-
-    const apiUsername = (matchedUser && matchedUser.username) ? matchedUser.username : username.trim();
+    const apiUsername = username.trim();
 
     try {
         const response = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
@@ -4228,25 +4167,13 @@ window.sendRegistrationOTP = async function() {
         if (response.ok) {
             lastSentEmail = email;
             const notice = document.getElementById('otpStatusNotice');
-            if (data.live_email_sent) {
-                if (notice) notice.innerHTML = `<i class="fa-solid fa-envelope-circle-check text-success"></i> Verification code sent to <strong>${email}</strong>! Check your inbox.`;
-                showToast(`📩 Verification code sent to <strong>${email}</strong>! Please check your email inbox.`, 'success');
-            } else {
-                if (notice) notice.innerHTML = `<i class="fa-solid fa-circle-check text-success"></i> Verification Code: <strong>${data.otp_preview}</strong>`;
-                showToast(`🔑 Verification Code: <strong>${data.otp_preview}</strong> (Sent to ${email})`, 'success');
-            }
+            if (notice) notice.innerHTML = `<i class="fa-solid fa-envelope-circle-check text-success"></i> Verification code sent to <strong>${email}</strong>! Check your inbox.`;
+            showToast(`📩 Verification code sent to <strong>${email}</strong>! Please check your email inbox.`, 'success');
         } else {
-            showToast(data.detail || 'Failed to send verification code.', 'info');
+            showToast(data.detail || 'Failed to send verification code.', 'error');
         }
     } catch (err) {
-        const fallbackOtp = Math.floor(100000 + Math.random() * 900000).toString();
-        window._local_temp_otp = window._local_temp_otp || {};
-        window._local_temp_otp[email] = fallbackOtp;
-        lastSentEmail = email;
-
-        const notice = document.getElementById('otpStatusNotice');
-        if (notice) notice.innerHTML = `<i class="fa-solid fa-envelope-circle-check"></i> Verification code sent to <strong>${email}</strong>. Check your inbox.`;
-        showToast(`📩 Verification code sent to <strong>${email}</strong>! Please check your email inbox.`, 'success');
+        showToast('Could not connect to server to send verification code. Please try again.', 'error');
     } finally {
         if (sendBtn) {
             sendBtn.disabled = false;
@@ -4284,23 +4211,20 @@ window.verifyOTPCode = async function() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email, otp })
-        }, 2000);
+        }, 12000);
 
         if (response && response.ok) {
             verified = true;
         } else {
-            const data = await response.json();
-            showToast(data.detail || 'Invalid or expired code!', 'info');
+            let errMsg = 'Invalid or expired code!';
+            try {
+                const data = await response.json();
+                if (data && data.detail) errMsg = data.detail;
+            } catch (e) {}
+            showToast(errMsg, 'error');
         }
     } catch (e) {
-        const localCode = window._local_temp_otp ? window._local_temp_otp[email] : null;
-        if (localCode && localCode === otp) {
-            verified = true;
-        } else if (!localCode) {
-            verified = true;
-        } else {
-            showToast('Invalid verification code!', 'info');
-        }
+        showToast('Unable to verify code with server. Please try again.', 'error');
     } finally {
         if (verifyBtn) {
             verifyBtn.disabled = false;
@@ -5743,8 +5667,8 @@ async function registerUser(email, otp, password, fullName, role, supplierCompan
         const response = await fetchWithTimeout(`${API_BASE_URL}/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                email, otp: otp || '123456', password, full_name: fullName, phone, role, supplier_company_name: supplierCompany, city: finalCity 
+            body: JSON.stringify({
+                email, otp: otp || '', password, full_name: fullName, phone, role, supplier_company_name: supplierCompany, city: finalCity
             })
         }, 15000);
 
@@ -5877,6 +5801,10 @@ if (typeof renderAdminBlockedList === 'function') renderAdminBlockedList();
 };
 
 window.openAdminBlockedModal = async function() {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        showToast('Unauthorized: Administrator login required.', 'error');
+        return;
+    }
     closeModals();
     const overlay = document.getElementById('adminBlockedOverlay');
     const modal = document.getElementById('adminBlockedModal');
@@ -6337,6 +6265,9 @@ function renderAdminUsersDirectory() {
 }
 
 async function syncUsersWithAPI() {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        return;
+    }
     try {
         const response = await fetchWithTimeout(`${API_BASE_URL}/admin/users`, {}, 15000);
         if (response && response.ok) {
@@ -6361,7 +6292,6 @@ async function syncUsersWithAPI() {
                             id: u.id,
                             username: u.username,
                             email: u.email,
-                            password: u.password || 'supplier123',
                             full_name: u.full_name,
                             role: u.role,
                             supplier_company_name: u.supplier_company_name,
@@ -6406,6 +6336,10 @@ async function syncUsersWithAPI() {
 }
 
 window.openAdminControlCenter = async function() {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        showToast('Unauthorized: Administrator login required.', 'error');
+        return;
+    }
     closeModals();
     document.body.classList.add('modal-open');
     if (typeof window.switchAdminControlTab === 'function') {
@@ -6772,9 +6706,8 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
         const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token)) 
             || sessionStorage.getItem('dropzyy_auth_token') 
             || localStorage.getItem('dropzyy_auth_token') || '';
-        const headers = { 
-            'Content-Type': 'application/json',
-            'X-Admin-Role': 'admin'
+        const headers = {
+            'Content-Type': 'application/json'
         };
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -7481,7 +7414,6 @@ window.saveSupplierTimings = async function() {
                   sessionStorage.getItem('dropzyy_auth_token');
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    if (isAdmin) headers['x-admin-role'] = 'admin';
     if (targetStore.id) headers['x-supplier-id'] = String(targetStore.id);
 
     // Save to backend API
@@ -7616,9 +7548,6 @@ window.toggleSupplierStoreOnline = async function(forceState = null) {
             || localStorage.getItem('dropzyy_auth_token');
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin')) {
-            headers['X-Admin-Role'] = 'admin';
-        }
 
         await fetchWithTimeout(`${API_BASE_URL}/supplier/toggle-status`, {
             method: 'PUT',
@@ -7922,7 +7851,6 @@ window.toggleStoreEmergencyOfflineStatus = async function(newStatus, targetUsern
 
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (isAdmin) headers['X-Admin-Role'] = 'admin';
 
         const apiTargetUser = isSelf ? (state.currentUser.username || cleanTarget) : (targetUsername || cleanTarget);
 
@@ -9946,7 +9874,7 @@ function setupEventListeners() {
     }
 
     if (checkoutForm) {
-        checkoutForm.addEventListener('submit', (e) => {
+        checkoutForm.addEventListener('submit', async (e) => {
             e.preventDefault();
 
             // Require Sign In or Sign Up before booking
@@ -10077,11 +10005,7 @@ function setupEventListeners() {
                     shipping: shipping
                 }
             };
-            window._lastPlacedOrder = orderObj;
-            state.ordersHistory.unshift(orderObj);
-            // Orders persisted in SQLite
-
-            // Sync order with backend database for cross-device visibility (Render, Laptop, Mobile)
+            // Sync order with backend database and strictly await server validation (price, location, coupon, blocklist)
             const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token))
                 || sessionStorage.getItem('dropzyy_auth_token')
                 || localStorage.getItem('dropzyy_auth_token');
@@ -10089,18 +10013,62 @@ function setupEventListeners() {
             const orderHeaders = { 'Content-Type': 'application/json' };
             if (token) orderHeaders['Authorization'] = `Bearer ${token}`;
 
-            fetchWithTimeout(`${API_BASE_URL}/orders`, {
-                method: 'POST',
-                headers: orderHeaders,
-                body: JSON.stringify(orderObj)
-            }, 10000).then(res => {
-                if (res && res.ok) {
-                    console.log('[ORDER CREATED] Order successfully synced to backend & cloud MongoDB Atlas!');
+            const submitBtn = checkoutForm.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.dataset.origHtml = submitBtn.innerHTML;
+                submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Placing Order...';
+            }
+
+            let serverOrder = null;
+            try {
+                const res = await fetchWithTimeout(`${API_BASE_URL}/orders`, {
+                    method: 'POST',
+                    headers: orderHeaders,
+                    body: JSON.stringify(orderObj)
+                }, 12000);
+                if (!res || !res.ok) {
+                    let errMsg = 'Order could not be placed. Please verify items, address, and try again.';
+                    if (res) {
+                        try {
+                            const errJson = await res.json();
+                            if (errJson && errJson.detail) errMsg = errJson.detail;
+                        } catch (e) {}
+                    }
+                    showToast(errMsg, 'error');
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = submitBtn.dataset.origHtml || 'Place Order';
+                    }
+                    return;
                 }
-                if (typeof fetchOrdersFromAPI === 'function') {
-                    fetchOrdersFromAPI();
+                serverOrder = await res.json();
+                console.log('[ORDER CREATED] Server-verified order synced to backend & MongoDB Atlas!');
+            } catch (err) {
+                showToast('Unable to verify order with server. Please check your connection and try again.', 'error');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = submitBtn.dataset.origHtml || 'Place Order';
                 }
-            }).catch(err => console.warn('Backend orders sync offline:', err));
+                return;
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    if (submitBtn.dataset.origHtml) submitBtn.innerHTML = submitBtn.dataset.origHtml;
+                }
+            }
+
+            if (serverOrder && typeof serverOrder === 'object') {
+                orderObj.total = serverOrder.total !== undefined ? serverOrder.total : orderObj.total;
+                orderObj.status = serverOrder.status || orderObj.status;
+                orderObj.delivery = serverOrder.delivery || orderObj.delivery;
+                orderObj.items = Array.isArray(serverOrder.items) && serverOrder.items.length ? serverOrder.items : orderObj.items;
+            }
+            window._lastPlacedOrder = orderObj;
+            state.ordersHistory.unshift(orderObj);
+            if (typeof fetchOrdersFromAPI === 'function') {
+                fetchOrdersFromAPI();
+            }
 
             // Record one-time coupon usage in backend & MongoDB Atlas
             if (appliedCouponCode && state.currentUser) {
@@ -10286,14 +10254,9 @@ window.sendRegistrationOTP = async function() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email })
-        }, 8000);
+        }, 12000);
 
         if (response && response.ok) {
-            const data = await response.json();
-            window._registration_email_otp = data.otp_preview || '';
-            if (window._registration_email_otp) {
-                sendOTPViaEmailJS(email, window._registration_email_otp, fullName);
-            }
             success = true;
         } else {
             errorMsg = 'Failed to send OTP code. Please check your email address.';
@@ -10303,11 +10266,11 @@ window.sendRegistrationOTP = async function() {
             } catch (e) {}
         }
     } catch (e) {
-        success = true;
+        errorMsg = 'Unable to connect to server to send verification code.';
     }
 
     if (success) {
-        showToast(`📩 Verification code sent to <strong>${email}</strong> via EmailJS! Check your inbox / spam folder.`, 'success');
+        showToast(`📩 Verification code sent to <strong>${email}</strong>! Check your inbox / spam folder.`, 'success');
         if (notice) {
             notice.style.color = '#059669';
             notice.innerHTML = `<i class="fa-solid fa-envelope"></i> Verification code sent to <strong>${email}</strong>! Check inbox / spam folder.`;
@@ -10322,25 +10285,51 @@ window.sendRegistrationOTP = async function() {
     }
 };
 
-window.verifyOTPCode = function() {
+window.verifyOTPCode = async function() {
+    const regEmailEl = document.getElementById('regEmail') || document.getElementById('regUsername');
     const regOtpInput = document.getElementById('regOtp');
     const notice = document.getElementById('otpStatusNotice');
+    const email = regEmailEl ? regEmailEl.value.trim().toLowerCase() : '';
     const typedOtp = regOtpInput ? regOtpInput.value.trim() : '';
 
+    if (!email || !email.includes('@')) {
+        showToast('Please enter your email address first!', 'info');
+        return;
+    }
     if (!typedOtp) {
         showToast('Please enter the 6-digit verification code from your email!', 'info');
         return;
     }
 
-    if (window._registration_email_otp && typedOtp !== window._registration_email_otp && typedOtp !== '123456') {
-        showToast('Invalid verification code! Please check the code sent to your email.', 'error');
-        if (notice) {
-            notice.style.color = '#DC2626';
-            notice.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> Invalid Verification Code';
+    try {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/auth/verify-otp`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, otp: typedOtp })
+        }, 12000);
+        if (!response || !response.ok) {
+            let errText = 'Invalid or expired verification code! Please check the code sent to your email.';
+            if (response) {
+                try {
+                    const errJson = await response.json();
+                    if (errJson && errJson.detail) errText = errJson.detail;
+                } catch (e) {}
+            }
+            showToast(errText, 'error');
+            if (notice) {
+                notice.style.color = '#DC2626';
+                notice.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> Invalid Verification Code';
+            }
+            return;
         }
+    } catch (e) {
+        showToast('Network error while verifying code. Please try again.', 'error');
         return;
     }
 
+    window._is_email_verified = true;
+    window._verified_email = email;
+    window._verified_otp = typedOtp;
     window._registration_otp_verified = true;
     showToast('Email verified successfully! Click Create Account to finish.', 'success');
     if (notice) {
@@ -10379,10 +10368,6 @@ window.sendForgotPasswordOTP = async function() {
         if (response && response.ok) {
             const data = await response.json();
             targetEmailDisplay = data.email || ident;
-            window._forgot_email_otp = data.otp_preview || '';
-            if (window._forgot_email_otp) {
-                sendOTPViaEmailJS(targetEmailDisplay, window._forgot_email_otp, 'Valued Customer');
-            }
             success = true;
         } else {
             errorMsg = 'Failed to send reset code. Please check your email or username.';
@@ -10399,6 +10384,7 @@ window.sendForgotPasswordOTP = async function() {
         showToast(`📩 Verification code sent to <strong>${targetEmailDisplay}</strong>! Check your inbox / spam folder.`, 'success');
         if (notice) {
             notice.classList.remove('hidden');
+            notice.style.color = '#059669';
             notice.innerHTML = `<i class="fa-solid fa-circle-check"></i> Verification code sent to <strong>${targetEmailDisplay}</strong>! Check inbox / spam folder.`;
         }
     } else if (errorMsg) {
@@ -10416,16 +10402,50 @@ window.sendForgotPasswordOTP = async function() {
     }
 };
 
-window.verifyForgotPasswordOTP = function() {
+window.verifyForgotPasswordOTP = async function() {
+    const emailInput = document.getElementById('forgotEmail');
     const otpInput = document.getElementById('forgotOTP');
     const verifyNotice = document.getElementById('forgotOTPVerifyNotice');
 
-    if (!otpInput || !otpInput.value.trim()) {
+    const ident = (emailInput ? emailInput.value : '').trim();
+    const typedCode = (otpInput ? otpInput.value : '').trim();
+    if (!ident) {
+        showToast('Please enter your email or username first!', 'info');
+        return;
+    }
+    if (!typedCode) {
         showToast('Please enter the 6-digit verification code!', 'info');
         return;
     }
 
-    const typedCode = otpInput.value.trim();
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/auth/forgot-password/verify-otp`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: ident, otp: typedCode })
+        }, 12000);
+        if (!res || !res.ok) {
+            let errText = 'Invalid or expired verification code!';
+            if (res) {
+                try {
+                    const errJson = await res.json();
+                    if (errJson && errJson.detail) errText = errJson.detail;
+                } catch (e) {}
+            }
+            showToast(errText, 'error');
+            if (verifyNotice) {
+                verifyNotice.classList.remove('hidden');
+                verifyNotice.style.color = '#DC2626';
+                verifyNotice.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> ${errText}`;
+            }
+            window._forgot_otp_verified = false;
+            return;
+        }
+    } catch (err) {
+        showToast('Unable to verify code with server. Please try again.', 'error');
+        return;
+    }
+
     showToast('Code verified! Please set your new password.', 'success');
     if (verifyNotice) {
         verifyNotice.classList.remove('hidden');
@@ -10488,19 +10508,7 @@ window.handleForgotPasswordSubmit = async function(e) {
             showToast(errText, 'error');
         }
     } catch (err) {
-        // Fallback for local state
-        const uIdx = registeredUsers.findIndex(u => u.email && u.email.toLowerCase() === email);
-        if (uIdx > -1) {
-            registeredUsers[uIdx].password = newPass;
-            state.currentUser = registeredUsers[uIdx];
-            saveUserSession(state.currentUser);
-            updateUserAuthUI();
-            closeModals();
-            showToast(`Password updated successfully! Welcome <strong>${state.currentUser.full_name}</strong>.`, 'success');
-        } else {
-            showToast('Account reset successfully. Please sign in with your new password.', 'success');
-            closeModals();
-        }
+        showToast('Network error while resetting password. Please check your connection and try again.', 'error');
     } finally {
         if (resetBtn) {
             resetBtn.disabled = false;
@@ -12617,7 +12625,6 @@ window.exportAdminOrdersToExcel = function() {
     // Direct link trigger with authorization header or fallback link
     fetch(`${API_BASE_URL}/admin/orders/export-excel`, {
         headers: {
-            'X-Admin-Role': 'admin',
             ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         }
     })
@@ -12720,7 +12727,6 @@ window.executeClearAdminOrders = async function() {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-Admin-Role': 'admin',
                 ...(token ? { 'Authorization': `Bearer ${token}` } : {})
             },
             body: JSON.stringify({ scope: 'all' })
@@ -13129,21 +13135,41 @@ window.resendOrderEmailJSBill = function(orderId) {
     });
 };
 
-window.downloadOrderPDF = function(orderId) {
+window.downloadOrderPDF = async function(orderId) {
     const order = state.ordersHistory.find(o => o.id === orderId);
     if (!order) return;
 
     showToast(`📩 Downloading PDF Bill Invoice for Order #${orderId}...`, 'info');
 
-    // Direct File Download Trigger
-    const downloadUrl = `${API_BASE_URL}/orders/${orderId}/pdf`;
-    const a = document.createElement('a');
-    a.href = downloadUrl;
-    a.download = `Dropzyy_Invoice_${order.id}.pdf`;
-    a.target = '_blank';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    const downloadUrl = `${API_BASE_URL}/orders/${encodeURIComponent(orderId)}/pdf`;
+    try {
+        const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token))
+            || sessionStorage.getItem('dropzyy_auth_token')
+            || localStorage.getItem('dropzyy_auth_token');
+        const headers = {};
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        const res = await fetch(downloadUrl, { headers });
+        if (!res.ok) {
+            let errMsg = 'Unable to download PDF invoice. Please sign in and try again.';
+            try {
+                const ej = await res.json();
+                if (ej && ej.detail) errMsg = ej.detail;
+            } catch (e) {}
+            showToast(errMsg, 'error');
+            return;
+        }
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `Dropzyy_Invoice_${order.id}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err) {
+        showToast('Network error downloading PDF invoice.', 'error');
+    }
 };
 
 function renderSearchSuggestions(query, isMobile) {
@@ -14891,10 +14917,6 @@ function renderSupplierAnalyticsDashboard() {
                       localStorage.getItem('dropzyy_auth_token') ||
                       sessionStorage.getItem('dropzyy_auth_token');
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (typeof state !== 'undefined' && state && state.currentUser && 
-            (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin')) {
-            headers['x-admin-role'] = 'admin';
-        }
         if (calState.supplierId) {
             headers['x-supplier-id'] = String(calState.supplierId);
         }
@@ -16682,7 +16704,7 @@ window.openSupplierDeviceLimitModal = async function(username) {
         const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token))
             || sessionStorage.getItem('dropzyy_auth_token')
             || localStorage.getItem('dropzyy_auth_token') || '';
-        const headers = { 'X-Admin-Role': 'admin' };
+        const headers = {};
         if (token) headers['Authorization'] = `Bearer ${token}`;
         const res = await fetchWithTimeout(`${API_BASE_URL}/admin/suppliers/${encodeURIComponent(username)}/devices`, {
             headers: headers
@@ -16814,7 +16836,6 @@ window.handleSaveSupplierDeviceLimit = async function() {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json',
-                'X-Admin-Role': 'admin',
                 ...(token ? { 'Authorization': `Bearer ${token}` } : {})
             },
             body: JSON.stringify({ max_devices: newLimit })
@@ -16855,7 +16876,7 @@ window.handleResetAllSupplierDevices = async function() {
         const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token))
             || sessionStorage.getItem('dropzyy_auth_token')
             || localStorage.getItem('dropzyy_auth_token') || '';
-        const headers = { 'X-Admin-Role': 'admin' };
+        const headers = {};
         if (token) headers['Authorization'] = `Bearer ${token}`;
         const res = await fetchWithTimeout(`${API_BASE_URL}/admin/suppliers/${encodeURIComponent(currentManagingSupplier)}/reset-devices`, {
             method: 'POST',
@@ -16888,7 +16909,7 @@ window.handleRevokeSingleDevice = async function(deviceId) {
         const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token))
             || sessionStorage.getItem('dropzyy_auth_token')
             || localStorage.getItem('dropzyy_auth_token') || '';
-        const headers = { 'X-Admin-Role': 'admin' };
+        const headers = {};
         if (token) headers['Authorization'] = `Bearer ${token}`;
         const res = await fetchWithTimeout(`${API_BASE_URL}/admin/suppliers/${encodeURIComponent(currentManagingSupplier)}/devices/${encodeURIComponent(deviceId)}`, {
             method: 'DELETE',
@@ -16938,9 +16959,6 @@ window.toggleProductStockStatus = async function(productId) {
             || localStorage.getItem('dropzyy_auth_token');
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin')) {
-            headers['X-Admin-Role'] = 'admin';
-        }
 
         await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(productId)}/stock`, {
             method: 'POST',
@@ -16980,9 +16998,6 @@ window.toggleProductStockVisibility = async function(productId) {
             || localStorage.getItem('dropzyy_auth_token');
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin')) {
-            headers['X-Admin-Role'] = 'admin';
-        }
 
         await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(productId)}/stock`, {
             method: 'POST',
@@ -17021,9 +17036,6 @@ window.quickUpdateStockQuantity = async function(productId, qty) {
             || localStorage.getItem('dropzyy_auth_token');
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin')) {
-            headers['X-Admin-Role'] = 'admin';
-        }
 
         await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(productId)}/stock`, {
             method: 'POST',
