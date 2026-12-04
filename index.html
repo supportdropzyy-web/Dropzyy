@@ -233,12 +233,6 @@
                             </button>
                             <div id="headerRegionChipsDesktop" class="loc-zone-chips" style="display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap;"></div>
                             <input type="text" id="headerLocationSearchInput" placeholder="Search village or pincode..." oninput="filterHeaderLocationDropdown(this.value, 'desktop')" onclick="event.stopPropagation()" style="width: 100%; padding: 6px 10px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.8rem; outline: none;">
-                            <div class="loc-zone-chips" style="display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap;">
-                                <button type="button" class="loc-zone-chip active" data-zone="all" onclick="setHeaderLocationZone('all', 'desktop', this)">All</button>
-                                <button type="button" class="loc-zone-chip" data-zone="0-5" onclick="setHeaderLocationZone('0-5', 'desktop', this)">0-5 KM</button>
-                                <button type="button" class="loc-zone-chip" data-zone="6-10" onclick="setHeaderLocationZone('6-10', 'desktop', this)">6-10 KM</button>
-                                <button type="button" class="loc-zone-chip" data-zone="11-15" onclick="setHeaderLocationZone('11-15', 'desktop', this)">11-15 KM</button>
-                            </div>
                         </div>
                         <div class="location-items-list" id="headerLocationItemsList">
                             <!-- Populated dynamically by renderHeaderLocationSelector() -->
@@ -351,12 +345,6 @@
                             </button>
                             <div id="headerRegionChipsMobile" class="loc-zone-chips" style="display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap;"></div>
                             <input type="text" id="mobileLocationSearchInput" placeholder="Search village or pincode..." oninput="filterHeaderLocationDropdown(this.value, 'mobile')" onclick="event.stopPropagation()" style="width: 100%; padding: 6px 10px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.8rem; outline: none;">
-                            <div class="loc-zone-chips" style="display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap;">
-                                <button type="button" class="loc-zone-chip active" data-zone="all" onclick="setHeaderLocationZone('all', 'mobile', this)">All</button>
-                                <button type="button" class="loc-zone-chip" data-zone="0-5" onclick="setHeaderLocationZone('0-5', 'mobile', this)">0-5 KM</button>
-                                <button type="button" class="loc-zone-chip" data-zone="6-10" onclick="setHeaderLocationZone('6-10', 'mobile', this)">6-10 KM</button>
-                                <button type="button" class="loc-zone-chip" data-zone="11-15" onclick="setHeaderLocationZone('11-15', 'mobile', this)">11-15 KM</button>
-                            </div>
                         </div>
                         <div class="location-items-list" id="mobileLocationItemsList">
                             <!-- Populated dynamically -->
@@ -717,7 +705,6 @@
                     </div>
                     <div style="font-size: 0.86rem; font-weight: 800; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                         <span id="cartSelectedVillageName">Savda</span> (<span id="cartSelectedVillagePin">425502</span>)
-                        <span id="cartSelectedVillageDist" style="font-size: 0.74rem; font-weight: 700; color: #0369A1; margin-left: 4px;">• 0 KM</span>
                     </div>
                     <div id="cartSelectedVillageMinText" style="font-size: 0.72rem; font-weight: 700; color: #64748B; margin-top: 2px;">Min Order: ₹100</div>
                 </div>
@@ -785,14 +772,7 @@
             <input type="text" id="cartPromptSearchInput" placeholder="Search village or pincode (e.g. Savda, Faizpur, Andalwadi, 425502)..." oninput="renderCartAddressPromptList()" style="width: 100%; padding: 9px 12px; border: 1.5px solid #10B981; border-radius: 8px; font-size: 0.86rem; font-weight: 600;">
         </div>
 
-        <div class="loc-zone-chips" id="cartPromptRegionChips" style="display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;"></div>
-
-        <div class="loc-zone-chips" id="cartPromptZoneChips" style="display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap;">
-            <button type="button" class="loc-zone-chip active" onclick="setCartPromptZone('all', this)">All Villages</button>
-            <button type="button" class="loc-zone-chip" onclick="setCartPromptZone('0-5', this)">0-5 KM (₹29)</button>
-            <button type="button" class="loc-zone-chip" onclick="setCartPromptZone('6-10', this)">6-10 KM (₹35-59)</button>
-            <button type="button" class="loc-zone-chip" onclick="setCartPromptZone('11-15', this)">11-15 KM (₹65-89)</button>
-        </div>
+        <div class="loc-zone-chips" id="cartPromptRegionChips" style="display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap;"></div>
 
         <div id="cartPromptVillagesList" style="max-height: 290px; overflow-y: auto; border: 1px solid #E2E8F0; border-radius: 10px; background: #F8FAFC;">
             <!-- Populated dynamically by renderCartAddressPromptList() -->

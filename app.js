@@ -3590,13 +3590,11 @@ function updateCartUI() {
     // Sync Cart Drawer Delivery Village Bar & Min Order Notice
     const cVName = document.getElementById('cartSelectedVillageName');
     const cVPin = document.getElementById('cartSelectedVillagePin');
-    const cVDist = document.getElementById('cartSelectedVillageDist');
     const cVMinText = document.getElementById('cartSelectedVillageMinText');
     const cMinNotice = document.getElementById('cartMinOrderNotice');
     const cShipLabel = document.getElementById('cartShippingLabel');
     if (cVName) cVName.textContent = activeDestName;
     if (cVPin) cVPin.textContent = activeDestPin;
-    if (cVDist) cVDist.textContent = activeDestKm !== null ? `• ${activeDestKm} KM` : '';
     if (cVMinText) cVMinText.textContent = `Min Order: ₹${activeMinOrder}`;
     if (cMinNotice) {
         if (totalItems > 0 && subtotal < activeMinOrder) {
@@ -5196,13 +5194,12 @@ window.handleCitySearchInput = function(query, mode) {
             const aSafe = String(name).replace(/'/g, "\\'");
             const pSafe = String(l.pincode || '').replace(/'/g, "\\'");
             const idSafe = String(l.id || '').replace(/'/g, "\\'");
-            const distTxt = (l.distance_km !== null && l.distance_km !== undefined && l.distance_km !== '') ? `${l.distance_km} KM` : '';
             const feeTxt = (l.delivery_charge !== null && l.delivery_charge !== undefined && l.delivery_charge !== '') ? `₹${l.delivery_charge}` : '';
             return `
                 <div style="padding: 10px 14px; border-bottom: 1px solid #F1F5F9; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.88rem; background: #FFF;" onclick="selectCitySuggestion('${aSafe}', '${pSafe}', '${mode}', '${idSafe}')">
                     <div>
                         <div style="font-weight: 700; color: #0F172A;"><i class="fa-solid fa-location-dot text-primary"></i> ${name}</div>
-                        <small style="color: #64748B; font-size: 0.74rem;">Pincode: ${l.pincode}${distTxt ? ' • ' + distTxt : ''}</small>
+                        <small style="color: #64748B; font-size: 0.74rem;">Pincode: ${l.pincode}</small>
                     </div>
                     ${feeTxt ? `<span style="font-size: 0.76rem; background: #ECFDF5; color: #047857; padding: 3px 8px; border-radius: 12px; font-weight: 700; white-space: nowrap;">${feeTxt} Delivery</span>` : `<span style="font-size: 0.76rem; background: #ECFDF5; color: #047857; padding: 2px 8px; border-radius: 12px; font-weight: 600;">${l.pincode}</span>`}
                 </div>
@@ -15219,7 +15216,6 @@ window.renderHeaderLocationSelector = function() {
             const isSel = Boolean(selectedLoc) && ((String(loc.id) === String(selectedLoc.id)) ||
                 (String(loc.pincode) === String(selectedLoc.pincode) && String(aName).toLowerCase() === String(areaName).toLowerCase()));
             const fee = getEffectiveVillageFee(loc);
-            const kmText = (loc.distance_km !== undefined && loc.distance_km !== null && loc.distance_km !== '') ? ` • ${loc.distance_km} KM` : '';
             const safeId = String(loc.id || '').replace(/'/g, "\\'");
             const safeName = String(aName).replace(/'/g, "\\'");
             const safePin = String(loc.pincode || '').replace(/'/g, "\\'");
@@ -15229,7 +15225,7 @@ window.renderHeaderLocationSelector = function() {
                         <i class="fa-solid fa-location-dot ${isSel ? 'text-primary' : 'text-danger'}"></i>
                         <div class="location-item-text">
                             <strong>${aName}</strong>
-                            <small>${regions.length > 1 ? locReg + ' • ' : ''}Pin: ${loc.pincode}${kmText}</small>
+                            <small>${regions.length > 1 ? locReg + ' • ' : ''}Pin: ${loc.pincode}</small>
                         </div>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px;">
@@ -15446,7 +15442,6 @@ window.renderCartAddressPromptList = function() {
             : getEffectiveVillageFee(loc);
         const baseFee = getEffectiveVillageFee(loc);
         const minOrderVal = typeof window.getEffectiveMinOrderValue === 'function' ? window.getEffectiveMinOrderValue(loc) : null;
-        const kmText = (loc.distance_km !== undefined && loc.distance_km !== null && loc.distance_km !== '') ? `${loc.distance_km} KM` : '';
         const isSel = activeDest && (String(activeDest.id) === String(loc.id) || (String(activeDest.pincode) === String(loc.pincode) && String(activeDest.area || activeDest.city).toLowerCase() === String(aName).toLowerCase()));
         const safeId = String(loc.id || '').replace(/'/g, "\\'");
         const safeName = String(aName).replace(/'/g, "\\'");
@@ -15466,7 +15461,7 @@ window.renderCartAddressPromptList = function() {
                         ${isSel ? '<i class="fa-solid fa-circle-check text-primary" style="font-size: 0.8rem;"></i>' : ''}
                     </div>
                     <div style="font-size: 0.75rem; color: #64748B; margin-top: 2px;">
-                        Pincode: <strong>${loc.pincode}</strong>${kmText ? ` • <strong>${kmText}</strong>` : ''}${minOrderVal !== null ? ` • Min Order: <strong>₹${minOrderVal}</strong>` : ''}
+                        Pincode: <strong>${loc.pincode}</strong>${minOrderVal !== null ? ` • Min Order: <strong>₹${minOrderVal}</strong>` : ''}
                     </div>
                 </div>
                 <div style="flex-shrink: 0; text-align: right;">
@@ -15626,26 +15621,24 @@ window.detectCustomerLiveLocation = function(source = 'header', event) {
                 refreshStorefrontForRegionChange(prevRegion, nRegion);
                 if (typeof updateCartUI === 'function') updateCartUI();
 
-                const distLabel = nearestDist < 1 ? `${Math.round(nearestDist * 1000)}m` : `${nearestDist.toFixed(1)} km`;
                 const accNote = acc > 3000 ? ' (coarse Wi-Fi GPS — please verify village)' : '';
                 if (cartPromptStatusEl && source === 'cartPrompt') {
                     cartPromptStatusEl.classList.remove('hidden');
-                    cartPromptStatusEl.textContent = `📍 GPS matched: ${nName} (${nearest.pincode}) • ~${distLabel} away • ₹${fee} Fee${accNote}`;
+                    cartPromptStatusEl.textContent = `📍 GPS matched: ${nName} (${nearest.pincode}) • ₹${fee} Fee${accNote}`;
                 }
                 if (source === 'header' || source === 'mobile') {
                     if (typeof window.closeAllLocationDropdowns === 'function') window.closeAllLocationDropdowns();
                 }
                 if (typeof showToast === 'function') {
-                    showToast(`📍 GPS detected near <strong>${nName}</strong> [${nRegion}] (~${distLabel} away) • Delivery Fee: <strong>₹${fee}</strong>${accNote}`, 'success');
+                    showToast(`📍 GPS detected near <strong>${nName}</strong> [${nRegion}] • Delivery Fee: <strong>₹${fee}</strong>${accNote}`, 'success');
                 }
             } else {
-                const distKmTxt = isFinite(nearestDist) ? `~${Math.round(nearestDist)} km from ${nearest.area || nearest.city}` : 'outside serviceable hubs';
                 if (cartPromptStatusEl && source === 'cartPrompt') {
                     cartPromptStatusEl.classList.remove('hidden');
-                    cartPromptStatusEl.textContent = `⚠️ GPS pin captured, but you appear ${distKmTxt}. Please pick a village below.`;
+                    cartPromptStatusEl.textContent = `⚠️ Current GPS location is outside our active delivery hubs. Please pick a village below.`;
                 }
                 if (typeof showToast === 'function') {
-                    showToast(`📍 GPS pin captured (${distKmTxt}). Please select your delivery village manually from the list.`, 'info');
+                    showToast(`📍 Current GPS location appears outside serviceable villages. Please select your delivery village manually from the list.`, 'info');
                 }
             }
         },
