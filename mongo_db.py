@@ -425,6 +425,8 @@ def mongo_get_all_restaurants() -> List[Dict[str, Any]]:
             if not m_img and "banjo" in key:
                 m_img = "uploads/banjos_menu_card_page_1.jpg"
 
+            raw_reg = str(u.get("region") or "").strip()
+            clean_reg = "Jalgaon" if raw_reg.lower() == "savda" else raw_reg
             restaurants.append({
                 "id": uid,
                 "username": uname,
@@ -432,6 +434,7 @@ def mongo_get_all_restaurants() -> List[Dict[str, Any]]:
                 "supplier_company_name": comp or uname,
                 "role": "supplier",
                 "city": u.get("city") or (u.get("address") or {}).get("city") or "Savda",
+                "region": clean_reg,
                 "open_time": u.get("open_time") or "08:00 AM",
                 "close_time": u.get("close_time") or "10:00 PM",
                 "store_open": False if u.get("store_open") in [False, 0, "false", "0", "False"] else bool(u.get("store_open", True)),

@@ -1179,6 +1179,7 @@ async function fetchRestaurantsFromAPI() {
                         if (r.banner_image) registeredUsers[existingIdx].banner_image = r.banner_image;
                         if (r.menu_card_image) registeredUsers[existingIdx].menu_card_image = r.menu_card_image;
                         if (r.city) registeredUsers[existingIdx].city = r.city;
+                        if (r.region) registeredUsers[existingIdx].region = r.region;
                     } else {
                         registeredUsers.push({
                             id: r.id || `sup_${uName}`,
@@ -1187,6 +1188,7 @@ async function fetchRestaurantsFromAPI() {
                             supplier_company_name: r.supplier_company_name,
                             role: 'supplier',
                             city: r.city || 'Savda',
+                            region: r.region || '',
                             open_time: r.open_time || '08:00 AM',
                             close_time: r.close_time || '10:00 PM',
                             store_open: r.store_open !== false,
@@ -1732,14 +1734,20 @@ window.doesProductBelongToSupplier = function(product, supplierUser) {
         if (isProdAmrai && isSupAmrai) return true;
     }
 
-    // 1. Direct ID match
+    const pClean = pSupplier.replace(/[^a-z0-9]/g, '');
+    const cClean = sCompany.replace(/[^a-z0-9]/g, '');
+
+    // If product explicitly specifies another distinct store name, never cross-match on colliding numeric user IDs
+    const hasDistinctNamedStore = Boolean(pClean && cClean && pClean !== cClean && !pClean.includes(cClean) && !cClean.includes(pClean));
+
+    // 1. Direct ID match (guarded against conflicting store names)
     const pSupUserId = product.supplier_user_id || product.supplierUserId;
-    if (supplierUser.id && pSupUserId) {
+    if (!hasDistinctNamedStore && supplierUser.id && pSupUserId) {
         if (String(supplierUser.id) === String(pSupUserId)) return true;
     }
 
     const pSupId = product.supplier_id || product.supplierId;
-    if (supplierUser.supplier_id && pSupId) {
+    if (!hasDistinctNamedStore && supplierUser.supplier_id && pSupId) {
         if (String(supplierUser.supplier_id) === String(pSupId)) return true;
     }
 
@@ -1755,8 +1763,6 @@ window.doesProductBelongToSupplier = function(product, supplierUser) {
     if (sName && sName.length >= 4 && pSupplier.length >= 4 && (pSupplier.includes(sName) || sName.includes(pSupplier))) return true;
 
     // Alphanumeric cleaned match to guarantee robust matching regardless of punctuation/spacing
-    const pClean = pSupplier.replace(/[^a-z0-9]/g, '');
-    const cClean = sCompany.replace(/[^a-z0-9]/g, '');
     const uClean = sUser.replace(/[^a-z0-9]/g, '');
     const nClean = sName.replace(/[^a-z0-9]/g, '');
 
@@ -1879,13 +1885,15 @@ window.renderRestaurants = function() {
     function isPlatformSupplier(name) {
         if (!name) return true;
         const clean = String(name).trim().toLowerCase();
-        if (clean.length <= 2) return true; // Suppress dummy/test entries like 'y', 'd', 'ya'
+        if (clean.length <= 1) return true; // Suppress single-letter dummy entries like 'y', 'd'
+        const exactDummy = ['y', 'd', 'ya', 'test'];
+        if (exactDummy.includes(clean)) return true;
         const systemKeywords = [
             'dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 
             'freshkart mandi', 'direct mandi', 'itc agro',
             'fresh farm', 'test devices', 'mongo store', 'fresh_sup', 'sup_dev', 'mongo_sup',
             'ramesh kirana', 'amul anand dairy', 'amul dairy', 'maharashtra farmers', 'desi kirana', 'supplier',
-            'yashika rangoli', 'test'
+            'yashika rangoli'
         ];
         return systemKeywords.some(sys => clean === sys || clean.includes(sys));
     }
@@ -2045,10 +2053,12 @@ window.renderRestaurants = function() {
             }];
         }
     } else if (isAdminUser) {
-        // Admin sees all partner stores with live operating and emergency status
+        // Admin sees all registered partner stores (except empty legacy dummy entries)
         displaySuppliers = suppliers.filter(sup => {
             const count = state.products.filter(p => doesProductBelongToSupplier(p, sup)).length;
-            return count > 0;
+            const sKey = String(sup.supplier_company_name || sup.username || '').trim().toLowerCase();
+            if (['sai kirana', 'dropzyy store', 'yash'].includes(sKey) && count === 0) return false;
+            return true;
         });
     } else {
         // Customer / Visitor view: ONLY hide stores that are in EMERGENCY OFFLINE mode!
@@ -2068,7 +2078,9 @@ window.renderRestaurants = function() {
                 }
             }
             const count = state.products.filter(p => doesProductBelongToSupplier(p, sup)).length;
-            return count > 0;
+            const sKey = String(sup.supplier_company_name || sup.username || '').trim().toLowerCase();
+            if (['sai kirana', 'dropzyy store', 'yash'].includes(sKey) && count === 0) return false;
+            return true;
         });
 
         // Sort so stores with more items appear first
@@ -2183,7 +2195,7 @@ window.renderRestaurants = function() {
 
                     <div class="restaurant-card-footer" style="margin-top: auto; border-top: 1px dashed #E2E8F0; padding-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                         <div style="font-size: 0.82rem; font-weight: 700; color: #059669; display: flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid fa-bowl-food"></i> ${count} Dish${count === 1 ? '' : 'es'}
+                            <i class="fa-solid fa-bowl-food"></i> ${count > 0 ? `${count} Dish${count === 1 ? '' : 'es'}` : 'Menu Coming Soon'}
                         </div>
                         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                             ${mCard ? `

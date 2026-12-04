@@ -2730,8 +2730,17 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
     # Sync user account to MongoDB Atlas Cloud Database immediately
     if mongo_db.is_mongo_active():
         try:
+            m_uid = new_user.id
+            m_db_users = mongo_db.get_mongo_db()
+            if m_db_users is not None:
+                existing_id_conflict = m_db_users.users.find_one({"$or": [{"id": m_uid}, {"id": str(m_uid)}]})
+                if existing_id_conflict:
+                    max_num_id = max(
+                        [int(str(u.get("id"))) for u in m_db_users.users.find({}, {"id": 1}) if str(u.get("id") or "").isdigit()] + [100]
+                    )
+                    m_uid = max_num_id + 1
             mongo_db.mongo_create_user({
-                "id": new_user.id,
+                "id": m_uid,
                 "username": derived_username,
                 "email": email_clean,
                 "password_hash": new_user.password_hash,
@@ -3345,6 +3354,8 @@ def get_restaurants(response: Response, db: Session = Depends(get_db)):
             comp = u.supplier_company_name or u.full_name or u.username
             if any(d in comp.lower() or d in u.username.lower() for d in ['sup_dev', 'fresh_sup', 'mongo_sup', 'test devices', 'fresh farm', 'mongo store', 'ramesh', 'supplier', 'amul', 'maharashtra farmers']):
                 continue
+            raw_u_reg = str(getattr(u, "region", None) or "").strip()
+            clean_u_reg = "Jalgaon" if raw_u_reg.lower() == "savda" else raw_u_reg
             res.append({
                 "id": u.id,
                 "username": u.username,
@@ -3352,6 +3363,7 @@ def get_restaurants(response: Response, db: Session = Depends(get_db)):
                 "supplier_company_name": comp,
                 "role": "supplier",
                 "city": u.city or "Savda",
+                "region": clean_u_reg,
                 "open_time": u.open_time or "08:00 AM",
                 "close_time": u.close_time or "10:00 PM",
                 "store_open": False if u.store_open in [False, 0, "false", "0", "False"] else bool(u.store_open if u.store_open is not None else True),
