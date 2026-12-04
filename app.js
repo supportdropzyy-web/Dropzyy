@@ -5194,14 +5194,13 @@ window.handleCitySearchInput = function(query, mode) {
             const aSafe = String(name).replace(/'/g, "\\'");
             const pSafe = String(l.pincode || '').replace(/'/g, "\\'");
             const idSafe = String(l.id || '').replace(/'/g, "\\'");
-            const feeTxt = (l.delivery_charge !== null && l.delivery_charge !== undefined && l.delivery_charge !== '') ? `₹${l.delivery_charge}` : '';
             return `
                 <div style="padding: 10px 14px; border-bottom: 1px solid #F1F5F9; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.88rem; background: #FFF;" onclick="selectCitySuggestion('${aSafe}', '${pSafe}', '${mode}', '${idSafe}')">
                     <div>
                         <div style="font-weight: 700; color: #0F172A;"><i class="fa-solid fa-location-dot text-primary"></i> ${name}</div>
                         <small style="color: #64748B; font-size: 0.74rem;">Pincode: ${l.pincode}</small>
                     </div>
-                    ${feeTxt ? `<span style="font-size: 0.76rem; background: #ECFDF5; color: #047857; padding: 3px 8px; border-radius: 12px; font-weight: 700; white-space: nowrap;">${feeTxt} Delivery</span>` : `<span style="font-size: 0.76rem; background: #ECFDF5; color: #047857; padding: 2px 8px; border-radius: 12px; font-weight: 600;">${l.pincode}</span>`}
+                    <span style="font-size: 0.76rem; background: #ECFDF5; color: #047857; padding: 2px 8px; border-radius: 12px; font-weight: 600;">${l.pincode}</span>
                 </div>
             `;
         }).join('');
@@ -15327,7 +15326,7 @@ window.openCartAddressPromptModal = function(addedProductName = null, fromCartCh
                 const fee = getEffectiveVillageFee(matched);
                 const mName = matched.area || matched.city;
                 const sAddr = saved.streetAddress || saved.street_address || '';
-                savedText.textContent = `${sAddr ? sAddr + ', ' : ''}${mName} (${matched.pincode}) • ₹${fee} Fee`;
+                savedText.textContent = `${sAddr ? sAddr + ', ' : ''}${mName} (${matched.pincode})`;
                 savedBtn.onclick = () => window.selectCartPromptVillage(matched.id, mName, matched.pincode);
                 savedBanner.classList.remove('hidden');
                 shownSaved = true;
@@ -15434,19 +15433,15 @@ window.renderCartAddressPromptList = function() {
     listEl.innerHTML = filtered.map(loc => {
         const aName = loc.area || loc.city;
         const locReg = window.getLocationRegion(loc);
-        const fee = (subtotal > 0 && typeof window.calculateOrderDeliveryFee === 'function')
-            ? window.calculateOrderDeliveryFee(subtotal, totalItems, loc)
-            : getEffectiveVillageFee(loc);
-        const baseFee = getEffectiveVillageFee(loc);
         const minOrderVal = typeof window.getEffectiveMinOrderValue === 'function' ? window.getEffectiveMinOrderValue(loc) : null;
         const isSel = activeDest && (String(activeDest.id) === String(loc.id) || (String(activeDest.pincode) === String(loc.pincode) && String(activeDest.area || activeDest.city).toLowerCase() === String(aName).toLowerCase()));
         const safeId = String(loc.id || '').replace(/'/g, "\\'");
         const safeName = String(aName).replace(/'/g, "\\'");
         const safePin = String(loc.pincode || '').replace(/'/g, "\\'");
 
-        const feeBadge = fee === 0 && subtotal > 0
-            ? `<span style="background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; padding: 4px 10px; border-radius: 12px; font-weight: 800; font-size: 0.78rem;">FREE Delivery</span>`
-            : `<span style="background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; padding: 4px 10px; border-radius: 12px; font-weight: 800; font-size: 0.78rem;">₹${baseFee} Delivery</span>`;
+        const selectBadge = isSel
+            ? `<span style="background: #10B981; color: #FFFFFF; padding: 4px 10px; border-radius: 12px; font-weight: 800; font-size: 0.76rem;">Selected ✓</span>`
+            : `<span style="background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; padding: 4px 10px; border-radius: 12px; font-weight: 700; font-size: 0.76rem;">Select</span>`;
 
         return `
             <div onclick="selectCartPromptVillage('${safeId}', '${safeName}', '${safePin}')" style="padding: 11px 14px; border-bottom: 1px solid #E2E8F0; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: ${isSel ? '#ECFDF5' : '#FFFFFF'}; transition: background 0.15s;">
@@ -15462,7 +15457,7 @@ window.renderCartAddressPromptList = function() {
                     </div>
                 </div>
                 <div style="flex-shrink: 0; text-align: right;">
-                    ${feeBadge}
+                    ${selectBadge}
                 </div>
             </div>
         `;
