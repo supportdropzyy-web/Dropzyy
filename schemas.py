@@ -293,6 +293,9 @@ class CouponResponse(BaseModel):
 class LocationCreate(BaseModel):
     city: str
     pincode: str
+    region: Optional[str] = "Savda"
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     delivery_time: Optional[str] = "Standard Delivery"
     delivery_charge: Optional[float] = None
     distance_km: Optional[float] = None
@@ -302,6 +305,9 @@ class LocationCreate(BaseModel):
 class LocationUpdate(BaseModel):
     city: Optional[str] = None
     pincode: Optional[str] = None
+    region: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     delivery_time: Optional[str] = None
     delivery_charge: Optional[float] = None
     distance_km: Optional[float] = None
@@ -312,6 +318,9 @@ class LocationResponse(BaseModel):
     id: Union[int, str]
     city: str
     pincode: str
+    region: Optional[str] = "Savda"
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     delivery_time: str
     delivery_charge: Optional[float] = None
     distance_km: Optional[float] = None

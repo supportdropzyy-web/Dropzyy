@@ -143,6 +143,9 @@ class Location(Base):
     city = Column(String, nullable=True)
     area = Column(String, nullable=True)
     pincode = Column(String, nullable=False)
+    region = Column(String, default="Savda")
+    latitude = Column(Float, nullable=True, default=None)
+    longitude = Column(Float, nullable=True, default=None)
     delivery_time = Column(String, default="Standard Delivery")
     delivery_charge = Column(Float, nullable=True, default=None)  # Custom delivery fee for this location in INR
     distance_km = Column(Float, nullable=True, default=None)      # Distance from store/hub in KM

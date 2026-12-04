@@ -212,7 +212,10 @@ def auto_migrate_db():
             ("delivery_charge", "FLOAT DEFAULT NULL"),
             ("distance_km", "FLOAT DEFAULT NULL"),
             ("min_order_value", "FLOAT DEFAULT NULL"),
-            ("is_active", "BOOLEAN DEFAULT 1")
+            ("is_active", "BOOLEAN DEFAULT 1"),
+            ("region", "VARCHAR DEFAULT 'Savda'"),
+            ("latitude", "FLOAT DEFAULT NULL"),
+            ("longitude", "FLOAT DEFAULT NULL")
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE locations ADD COLUMN {col} {col_type}"))
@@ -722,6 +725,37 @@ def seed_initial_data(db: Session):
         db.add_all([c1, c2, c3])
         db.commit()
 
+    SAVDA_VILLAGE_COORDS = {
+        "savda": (21.1500, 75.8800),
+        "waghode kh.": (21.1420, 75.8640),
+        "faizpur": (21.1700, 75.8500),
+        "maskawad bk.": (21.1450, 75.9150),
+        "maskawad kh.": (21.1454, 75.9208),
+        "maskawad sim": (21.1458, 75.9085),
+        "waghode bk.": (21.1350, 75.8500),
+        "kochur bk.": (21.1813, 75.8898),
+        "kochur kh.": (21.1860, 75.8960),
+        "thorgavhan": (21.1101, 75.8868),
+        "sunode": (21.1189, 75.9365),
+        "hambardi": (21.1833, 75.8083),
+        "virode / viroda": (21.1314, 75.8461),
+        "amode / amoda": (21.1486, 75.8283),
+        "pimprud": (21.1240, 75.8250),
+        "bamnod": (21.1345, 75.8025),
+        "wadhode pr. savda": (21.1520, 75.8150),
+        "vanoli": (21.1760, 75.7920),
+        "karanji": (21.1920, 75.8600),
+        "andalwadi": (21.1398, 75.9445),
+        "mhaiswadi": (21.1680, 75.9350),
+        "tandalwadi": (21.1096, 75.9565),
+        "dasanur": (21.1450, 75.9390),
+        "padalse": (21.1090, 75.7987),
+        "singanur": (21.1472, 75.9539),
+        "chinawal": (21.1958, 75.9269),
+        "bhalod": (21.1638, 75.7706),
+        "marul": (21.2119, 75.8040),
+    }
+
     # Seed Serviceable Locations (Savda & Nearby 28 Villages)
     if db.query(models.Location).count() == 0:
         default_villages = [
@@ -755,10 +789,33 @@ def seed_initial_data(db: Session):
             ("Marul", "425524", 15.0, 89.0),
         ]
         db.add_all([
-            models.Location(city=v_name, area=v_name, pincode=v_pin, distance_km=v_km, delivery_charge=v_fee, delivery_time="Standard Delivery")
+            models.Location(
+                city=v_name,
+                area=v_name,
+                pincode=v_pin,
+                region="Savda",
+                latitude=SAVDA_VILLAGE_COORDS.get(v_name.lower(), (None, None))[0],
+                longitude=SAVDA_VILLAGE_COORDS.get(v_name.lower(), (None, None))[1],
+                distance_km=v_km,
+                delivery_charge=v_fee,
+                delivery_time="Standard Delivery",
+            )
             for (v_name, v_pin, v_km, v_fee) in default_villages
         ])
         db.commit()
+    else:
+        # Backfill missing region and coordinates for existing Savda villages
+        changed_loc = False
+        for loc in db.query(models.Location).all():
+            if not getattr(loc, "region", None):
+                loc.region = "Savda"
+                changed_loc = True
+            key = str(loc.city or loc.area or "").strip().lower()
+            if (getattr(loc, "latitude", None) is None or getattr(loc, "longitude", None) is None) and key in SAVDA_VILLAGE_COORDS:
+                loc.latitude, loc.longitude = SAVDA_VILLAGE_COORDS[key]
+                changed_loc = True
+        if changed_loc:
+            db.commit()
 
     # Seed Platform Categories
     seed_initial_categories(db)
@@ -1615,6 +1672,18 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
     c_addr = customer_info.get("address") or "N/A"
     c_pay = customer_info.get("payment") or "COD"
     c_city = customer_info.get("city") or customer_info.get("area") or "Faizpur"
+    c_region = str(customer_info.get("region") or "").strip()
+    raw_lat = customer_info.get("latitude") if customer_info.get("latitude") is not None else customer_info.get("lat")
+    raw_lng = customer_info.get("longitude") if customer_info.get("longitude") is not None else customer_info.get("lng")
+    gps_url = None
+    try:
+        if raw_lat is not None and raw_lng is not None and str(raw_lat).strip() != "" and str(raw_lng).strip() != "":
+            lat_f = float(raw_lat)
+            lng_f = float(raw_lng)
+            if -90.0 <= lat_f <= 90.0 and -180.0 <= lng_f <= 180.0:
+                gps_url = f"https://maps.google.com/?q={lat_f:.6f},{lng_f:.6f}"
+    except Exception:
+        gps_url = None
 
     # ========================================================
     # 1. DISPATCH TO MASTER ADMIN (Full Order + Customer Info)
@@ -1633,6 +1702,9 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
         if len(admin_item_lines) > 10:
             admin_items_str += f"\n• ...and {len(admin_item_lines) - 10} more item(s)"
 
+        region_line = f"🌐 <b>Region:</b> {c_region}\n" if c_region else ""
+        gps_line = f'🗺️ <b>Live GPS Pin:</b> <a href="{gps_url}">Open in Google Maps</a>\n' if gps_url else ""
+
         admin_message = (
             f"👑 <b>DROPZYY MASTER ORDER ALERT (ADMIN)</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━\n"
@@ -1641,10 +1713,18 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
             f"📦 <b>All Items Ordered ({len(items or [])}):</b>\n{admin_items_str}\n\n"
             f"👤 <b>Customer:</b> {c_name}\n"
             f"📞 <b>Phone:</b> <code>{c_phone}</code>\n"
+            f"{region_line}"
             f"📍 <b>Delivery Address:</b>\n{c_addr}\n"
+            f"{gps_line}"
             f"━━━━━━━━━━━━━━━━━━━━\n"
             f"⚡ <b>Status:</b> Ready for Rider Assignment!"
         )
+
+        inline_buttons = [
+            [{"text": "🟢 Open Master Order in Dropzyy", "url": f"https://dropzyy.onrender.com/?open_order={order_id}"}]
+        ]
+        if gps_url:
+            inline_buttons.append([{"text": "📍 Open Customer GPS Pin (Google Maps)", "url": gps_url}])
 
         for admin_cid in admin_chat_ids:
             admin_payload = {
@@ -1652,11 +1732,7 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
                 "text": admin_message,
                 "parse_mode": "HTML",
                 "reply_markup": {
-                    "inline_keyboard": [
-                        [
-                            {"text": "🟢 Open Master Order in Dropzyy", "url": f"https://dropzyy.onrender.com/?open_order={order_id}"}
-                        ]
-                    ]
+                    "inline_keyboard": inline_buttons
                 }
             }
             try:
@@ -5153,6 +5229,71 @@ def _parse_loc_is_active(val) -> bool:
 
 
 # SERVICEABLE LOCATIONS API ENDPOINTS
+DEFAULT_SAVDA_COORDS_LOOKUP = {
+    "savda": (21.1500, 75.8800),
+    "waghode kh.": (21.1420, 75.8640),
+    "faizpur": (21.1700, 75.8500),
+    "maskawad bk.": (21.1450, 75.9150),
+    "maskawad kh.": (21.1454, 75.9208),
+    "maskawad sim": (21.1458, 75.9085),
+    "waghode bk.": (21.1350, 75.8500),
+    "kochur bk.": (21.1813, 75.8898),
+    "kochur kh.": (21.1860, 75.8960),
+    "thorgavhan": (21.1101, 75.8868),
+    "sunode": (21.1189, 75.9365),
+    "hambardi": (21.1833, 75.8083),
+    "virode / viroda": (21.1314, 75.8461),
+    "amode / amoda": (21.1486, 75.8283),
+    "pimprud": (21.1240, 75.8250),
+    "bamnod": (21.1345, 75.8025),
+    "wadhode pr. savda": (21.1520, 75.8150),
+    "vanoli": (21.1760, 75.7920),
+    "karanji": (21.1920, 75.8600),
+    "andalwadi": (21.1398, 75.9445),
+    "mhaiswadi": (21.1680, 75.9350),
+    "tandalwadi": (21.1096, 75.9565),
+    "dasanur": (21.1450, 75.9390),
+    "padalse": (21.1090, 75.7987),
+    "singanur": (21.1472, 75.9539),
+    "chinawal": (21.1958, 75.9269),
+    "bhalod": (21.1638, 75.7706),
+    "marul": (21.2119, 75.8040),
+}
+
+def _parse_opt_float(val):
+    if val is None or str(val).strip() == "":
+        return None
+    try:
+        return float(val)
+    except Exception:
+        return None
+
+@app.get("/api/locations/geocode")
+def geocode_location_query(q: str, _admin: dict = Depends(require_admin)):
+    """Optional helper for Admin to auto-lookup GPS coordinates for a village/area via Nominatim."""
+    clean_q = str(q or "").strip()
+    if not clean_q:
+        raise HTTPException(status_code=400, detail="Query parameter 'q' is required")
+    try:
+        resp = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": f"{clean_q}, Maharashtra, India", "format": "json", "limit": 1},
+            headers={"User-Agent": "DropzyyDeliveryApp/1.0"},
+            timeout=6,
+        )
+        if resp.ok:
+            data = resp.json()
+            if isinstance(data, list) and len(data) > 0:
+                hit = data[0]
+                return {
+                    "latitude": round(float(hit["lat"]), 6),
+                    "longitude": round(float(hit["lon"]), 6),
+                    "display_name": hit.get("display_name", clean_q),
+                }
+        return {"latitude": None, "longitude": None, "display_name": None}
+    except Exception as err:
+        return {"latitude": None, "longitude": None, "error": str(err)}
+
 @app.get("/api/locations", response_model=List[schemas.LocationResponse])
 def get_locations(db: Session = Depends(get_db)):
     if mongo_db.is_mongo_active():
@@ -5161,13 +5302,22 @@ def get_locations(db: Session = Depends(get_db)):
             res = []
             for idx, l in enumerate(m_locs):
                 loc_id = l.get("id") or str(l.get("_id") or (idx + 1))
-                d_charge = float(l.get("delivery_charge")) if l.get("delivery_charge") is not None and str(l.get("delivery_charge")).strip() != "" else None
-                d_km = float(l.get("distance_km")) if l.get("distance_km") is not None and str(l.get("distance_km")).strip() != "" else None
-                d_min = float(l.get("min_order_value")) if l.get("min_order_value") is not None and str(l.get("min_order_value")).strip() != "" else None
+                city_name = str(l.get("city") or l.get("area") or "Savda")
+                region_name = str(l.get("region") or "").strip() or "Savda"
+                d_charge = _parse_opt_float(l.get("delivery_charge"))
+                d_km = _parse_opt_float(l.get("distance_km"))
+                d_min = _parse_opt_float(l.get("min_order_value"))
+                lat = _parse_opt_float(l.get("latitude"))
+                lng = _parse_opt_float(l.get("longitude"))
+                if (lat is None or lng is None) and city_name.strip().lower() in DEFAULT_SAVDA_COORDS_LOOKUP:
+                    lat, lng = DEFAULT_SAVDA_COORDS_LOOKUP[city_name.strip().lower()]
                 res.append(schemas.LocationResponse(
                     id=int(loc_id) if str(loc_id).isdigit() else loc_id,
-                    city=str(l.get("city") or l.get("area") or "Savda"),
+                    city=city_name,
                     pincode=str(l.get("pincode", "")),
+                    region=region_name,
+                    latitude=lat,
+                    longitude=lng,
                     delivery_time=str(l.get("delivery_time", "Standard Delivery")),
                     delivery_charge=d_charge,
                     distance_km=d_km,
@@ -5179,10 +5329,18 @@ def get_locations(db: Session = Depends(get_db)):
     locs = db.query(models.Location).all()
     res = []
     for l in locs:
+        city_name = l.city or l.area or "Savda"
+        lat = getattr(l, "latitude", None)
+        lng = getattr(l, "longitude", None)
+        if (lat is None or lng is None) and city_name.strip().lower() in DEFAULT_SAVDA_COORDS_LOOKUP:
+            lat, lng = DEFAULT_SAVDA_COORDS_LOOKUP[city_name.strip().lower()]
         res.append(schemas.LocationResponse(
             id=l.id,
-            city=l.city or l.area or "Savda",
+            city=city_name,
             pincode=l.pincode,
+            region=str(getattr(l, "region", None) or "Savda"),
+            latitude=lat,
+            longitude=lng,
             delivery_time=l.delivery_time or "Standard Delivery",
             delivery_charge=l.delivery_charge,
             distance_km=l.distance_km,
@@ -5196,6 +5354,11 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
     pin_clean = str(loc_data.pincode).strip()
     city_clean = str(loc_data.city or "").strip()
     city_lower = city_clean.lower()
+    region_clean = str(loc_data.region or "Savda").strip() or "Savda"
+    lat_val = _parse_opt_float(loc_data.latitude)
+    lng_val = _parse_opt_float(loc_data.longitude)
+    if (lat_val is None or lng_val is None) and city_lower in DEFAULT_SAVDA_COORDS_LOOKUP:
+        lat_val, lng_val = DEFAULT_SAVDA_COORDS_LOOKUP[city_lower]
     is_active_val = True if loc_data.is_active is None else _parse_loc_is_active(loc_data.is_active)
     
     all_l = []
@@ -5219,6 +5382,9 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         city=city_clean,
         area=city_clean,
         pincode=pin_clean,
+        region=region_clean,
+        latitude=lat_val,
+        longitude=lng_val,
         delivery_time=loc_data.delivery_time or "Standard Delivery",
         delivery_charge=loc_data.delivery_charge,
         distance_km=loc_data.distance_km,
@@ -5241,13 +5407,16 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
                 "city": new_loc.city,
                 "area": new_loc.city,
                 "pincode": new_loc.pincode,
+                "region": region_clean,
+                "latitude": lat_val,
+                "longitude": lng_val,
                 "delivery_time": new_loc.delivery_time,
                 "delivery_charge": new_loc.delivery_charge,
                 "distance_km": new_loc.distance_km,
                 "min_order_value": new_loc.min_order_value,
                 "is_active": is_active_val
             })
-            print(f"[MONGODB SYNC SUCCESS] Location '{new_loc.city}' ({new_loc.pincode}) saved to MongoDB Atlas!")
+            print(f"[MONGODB SYNC SUCCESS] Location '{new_loc.city}' ({new_loc.pincode}) [{region_clean}] saved to MongoDB Atlas!")
         except Exception as err:
             print(f"[MONGODB SYNC ERROR] Could not save location: {err}")
             raise HTTPException(status_code=500, detail=f"Failed to save location: {str(err)}")
@@ -5256,6 +5425,9 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         id=int(final_id) if str(final_id).isdigit() else final_id,
         city=new_loc.city or "Savda",
         pincode=new_loc.pincode,
+        region=region_clean,
+        latitude=lat_val,
+        longitude=lng_val,
         delivery_time=new_loc.delivery_time or "Standard Delivery",
         delivery_charge=new_loc.delivery_charge,
         distance_km=new_loc.distance_km,
@@ -5284,6 +5456,11 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
             target_loc.city = data.city.strip()
             target_loc.area = data.city.strip()
         if data.pincode is not None: target_loc.pincode = str(data.pincode).strip()
+        if data.region is not None and data.region.strip(): target_loc.region = data.region.strip()
+        if "latitude" in fields_set or data.latitude is not None:
+            target_loc.latitude = _parse_opt_float(data.latitude)
+        if "longitude" in fields_set or data.longitude is not None:
+            target_loc.longitude = _parse_opt_float(data.longitude)
         if data.delivery_time is not None: target_loc.delivery_time = data.delivery_time
         if "delivery_charge" in fields_set or data.delivery_charge is not None:
             target_loc.delivery_charge = data.delivery_charge
@@ -5305,6 +5482,11 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
                 update_fields["city"] = data.city.strip()
                 update_fields["area"] = data.city.strip()
             if data.pincode is not None: update_fields["pincode"] = str(data.pincode).strip()
+            if data.region is not None and data.region.strip(): update_fields["region"] = data.region.strip()
+            if "latitude" in fields_set or data.latitude is not None:
+                update_fields["latitude"] = _parse_opt_float(data.latitude)
+            if "longitude" in fields_set or data.longitude is not None:
+                update_fields["longitude"] = _parse_opt_float(data.longitude)
             if data.delivery_time is not None: update_fields["delivery_time"] = data.delivery_time
             if "delivery_charge" in fields_set or data.delivery_charge is not None:
                 update_fields["delivery_charge"] = data.delivery_charge
@@ -5336,11 +5518,17 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
     res_km = data.distance_km if "distance_km" in fields_set else (data.distance_km if data.distance_km is not None else (target_loc.distance_km if target_loc else None))
     res_min = data.min_order_value if "min_order_value" in fields_set else (data.min_order_value if data.min_order_value is not None else (getattr(target_loc, "min_order_value", None) if target_loc else None))
     res_active = _parse_loc_is_active(data.is_active) if ("is_active" in fields_set or data.is_active is not None) else _parse_loc_is_active(getattr(target_loc, "is_active", True) if target_loc else True)
+    res_region = (data.region.strip() if (data.region and data.region.strip()) else (getattr(target_loc, "region", None) if target_loc else "Savda")) or "Savda"
+    res_lat = _parse_opt_float(data.latitude) if ("latitude" in fields_set or data.latitude is not None) else getattr(target_loc, "latitude", None)
+    res_lng = _parse_opt_float(data.longitude) if ("longitude" in fields_set or data.longitude is not None) else getattr(target_loc, "longitude", None)
 
     return schemas.LocationResponse(
         id=target_loc.id if target_loc else clean_id,
         city=data.city or (target_loc.city if target_loc else "Savda"),
         pincode=data.pincode or (target_loc.pincode if target_loc else ""),
+        region=res_region,
+        latitude=res_lat,
+        longitude=res_lng,
         delivery_time=data.delivery_time or (target_loc.delivery_time if target_loc else "Standard Delivery"),
         delivery_charge=res_charge,
         distance_km=res_km,

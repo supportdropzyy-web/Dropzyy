@@ -228,6 +228,10 @@
                             <span class="badge" style="background:#ECFDF5; color:#065F46; font-size:0.7rem; font-weight:700;" id="adminLocationsCountBadge">Live</span>
                         </div>
                         <div style="padding: 8px 10px 6px; border-bottom: 1px solid #F1F5F9; background: #FFF;">
+                            <button type="button" onclick="detectCustomerLiveLocation('header', event)" style="width: 100%; margin-bottom: 7px; padding: 7px 10px; background: #ECFDF5; color: #047857; border: 1.5px solid #A7F3D0; border-radius: 8px; font-size: 0.78rem; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;">
+                                <i class="fa-solid fa-location-crosshairs"></i> Use My Current Location (GPS)
+                            </button>
+                            <div id="headerRegionChipsDesktop" class="loc-zone-chips" style="display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap;"></div>
                             <input type="text" id="headerLocationSearchInput" placeholder="Search village or pincode..." oninput="filterHeaderLocationDropdown(this.value, 'desktop')" onclick="event.stopPropagation()" style="width: 100%; padding: 6px 10px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.8rem; outline: none;">
                             <div class="loc-zone-chips" style="display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap;">
                                 <button type="button" class="loc-zone-chip active" data-zone="all" onclick="setHeaderLocationZone('all', 'desktop', this)">All</button>
@@ -342,6 +346,10 @@
                             <span class="badge" style="background:#ECFDF5; color:#065F46; font-size:0.7rem; font-weight:700;" id="mobileAdminLocationsCountBadge">Live</span>
                         </div>
                         <div style="padding: 8px 10px 6px; border-bottom: 1px solid #F1F5F9; background: #FFF;">
+                            <button type="button" onclick="detectCustomerLiveLocation('mobile', event)" style="width: 100%; margin-bottom: 7px; padding: 7px 10px; background: #ECFDF5; color: #047857; border: 1.5px solid #A7F3D0; border-radius: 8px; font-size: 0.78rem; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;">
+                                <i class="fa-solid fa-location-crosshairs"></i> Use My Current Location (GPS)
+                            </button>
+                            <div id="headerRegionChipsMobile" class="loc-zone-chips" style="display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap;"></div>
                             <input type="text" id="mobileLocationSearchInput" placeholder="Search village or pincode..." oninput="filterHeaderLocationDropdown(this.value, 'mobile')" onclick="event.stopPropagation()" style="width: 100%; padding: 6px 10px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.8rem; outline: none;">
                             <div class="loc-zone-chips" style="display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap;">
                                 <button type="button" class="loc-zone-chip active" data-zone="all" onclick="setHeaderLocationZone('all', 'mobile', this)">All</button>
@@ -769,9 +777,15 @@
         </div>
 
         <div style="margin-bottom: 10px;">
+            <button type="button" onclick="detectCustomerLiveLocation('cartPrompt', event)" style="width: 100%; margin-bottom: 8px; padding: 9px 12px; background: #ECFDF5; color: #047857; border: 1.5px solid #10B981; border-radius: 8px; font-size: 0.84rem; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;">
+                <i class="fa-solid fa-location-crosshairs"></i> Use My Current Location (Auto-Detect Village)
+            </button>
+            <div id="cartPromptGpsStatus" class="hidden" style="font-size: 0.76rem; font-weight: 700; color: #0369A1; background: #F0F9FF; border: 1px solid #BAE6FD; padding: 6px 10px; border-radius: 8px; margin-bottom: 8px;"></div>
             <input type="text" id="cartPromptStreetInput" placeholder="Optional: House No., Building, Landmark (e.g. Near Bus Stand)" style="width: 100%; padding: 8px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.84rem; margin-bottom: 8px;">
             <input type="text" id="cartPromptSearchInput" placeholder="Search village or pincode (e.g. Savda, Faizpur, Andalwadi, 425502)..." oninput="renderCartAddressPromptList()" style="width: 100%; padding: 9px 12px; border: 1.5px solid #10B981; border-radius: 8px; font-size: 0.86rem; font-weight: 600;">
         </div>
+
+        <div class="loc-zone-chips" id="cartPromptRegionChips" style="display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;"></div>
 
         <div class="loc-zone-chips" id="cartPromptZoneChips" style="display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap;">
             <button type="button" class="loc-zone-chip active" onclick="setCartPromptZone('all', this)">All Villages</button>
@@ -1788,26 +1802,37 @@
             <p>Add village-wise pincodes (multiple villages can share the same pincode), distance KM, and delivery fee.</p>
         </div>
 
+        <datalist id="adminRegionDatalist">
+            <option value="Savda"></option>
+            <option value="Pune"></option>
+            <option value="Jalgaon"></option>
+            <option value="Bhusawal"></option>
+        </datalist>
+
         <form class="admin-form" id="adminLocationForm" onsubmit="handleCreateLocationSubmit(event)" style="margin-bottom: 20px; background: var(--bg-secondary); padding: 14px; border-radius: var(--radius-md);">
             <h4 style="margin-bottom: 10px;"><i class="fa-solid fa-plus text-primary"></i> Add Village / Location &amp; Custom Pricing</h4>
-            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px;">
                 <div class="form-group">
-                    <label for="locationAreaInput">Village / Area Name *</label>
-                    <input type="text" id="locationAreaInput" required placeholder="e.g. Waghode Kh., Faizpur, Andalwadi">
+                    <label for="locationRegionInput">Region / Hub *</label>
+                    <input type="text" id="locationRegionInput" list="adminRegionDatalist" required value="Savda" placeholder="e.g. Savda, Pune">
                 </div>
                 <div class="form-group">
-                    <label for="locationPincodeInput">Village Pincode * <small style="color:#059669;font-weight:600;">(Same pincode allowed)</small></label>
-                    <input type="text" id="locationPincodeInput" required placeholder="e.g. 425502">
+                    <label for="locationAreaInput">Village / Area Name *</label>
+                    <input type="text" id="locationAreaInput" required placeholder="e.g. Waghode Kh., Kothrud">
+                </div>
+                <div class="form-group">
+                    <label for="locationPincodeInput">Pincode * <small style="color:#059669;font-weight:600;">(Shared OK)</small></label>
+                    <input type="text" id="locationPincodeInput" required placeholder="e.g. 425502 or 411038">
                 </div>
             </div>
             <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
                 <div class="form-group">
                     <label for="locationDeliveryChargeInput">Delivery Charge (₹)</label>
                     <input type="number" id="locationDeliveryChargeInput" min="0" step="1" placeholder="e.g. 29, 65 (Auto from KM if blank)">
-                    <small style="font-size: 0.72rem; color: #64748B;">Custom fee for this village</small>
+                    <small style="font-size: 0.72rem; color: #64748B;">Custom fee for this village/area</small>
                 </div>
                 <div class="form-group">
-                    <label for="locationDistanceKmInput">Distance from Savda (KM)</label>
+                    <label for="locationDistanceKmInput">Distance from Hub (KM)</label>
                     <input type="number" id="locationDistanceKmInput" min="0" step="0.1" placeholder="e.g. 11" oninput="autoEstimateChargeFromKm(this.value)">
                     <small style="font-size: 0.72rem; color: #64748B;">0-5 KM: ₹29 • 11 KM: ₹65</small>
                 </div>
@@ -1822,6 +1847,19 @@
                     <small style="font-size: 0.72rem; color: #64748B;">Shown to customers</small>
                 </div>
             </div>
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 10px;">
+                <div class="form-group">
+                    <label for="locationLatInput">GPS Latitude <small style="color:#64748B;">(Optional)</small></label>
+                    <input type="number" id="locationLatInput" step="0.000001" placeholder="e.g. 18.5074">
+                </div>
+                <div class="form-group">
+                    <label for="locationLngInput">GPS Longitude <small style="color:#64748B;">(Optional)</small></label>
+                    <input type="number" id="locationLngInput" step="0.000001" placeholder="e.g. 73.8077">
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="lookupAdminLocationGps('create')" style="height: 38px; white-space: nowrap; font-weight: 700;">
+                    <i class="fa-solid fa-location-crosshairs text-primary"></i> Auto-Fetch GPS
+                </button>
+            </div>
             <button type="submit" class="btn btn-primary btn-block" style="margin-top: 6px;">
                 <i class="fa-solid fa-floppy-disk"></i> Save Village Location
             </button>
@@ -1832,8 +1870,9 @@
                 <h3 style="margin: 0;">Villages &amp; Pincode Status</h3>
                 <span id="adminLocationsStatusSummary" style="font-size: 0.76rem; font-weight: 700; color: #047857; background: #ECFDF5; border: 1px solid #A7F3D0; padding: 2px 8px; border-radius: 12px;">28 Online</span>
             </div>
-            <input type="text" id="adminLocationFilterInput" placeholder="Filter village or pincode..." oninput="renderAdminLocationsList()" style="padding: 6px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.82rem; min-width: 210px;">
+            <input type="text" id="adminLocationFilterInput" placeholder="Filter village, region or pincode..." oninput="renderAdminLocationsList()" style="padding: 6px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.82rem; min-width: 210px;">
         </div>
+        <div id="adminRegionFilterChips" class="loc-zone-chips" style="display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap;"></div>
         <div class="supplier-products-container" id="adminLocationsListContainer" style="max-height: 280px; overflow-y: auto; margin-top: 6px;">
             <!-- Rendered by JS -->
         </div>
@@ -1849,7 +1888,11 @@
         </div>
         <form id="adminEditLocationForm" onsubmit="handleUpdateLocationSubmit(event)" style="background: var(--bg-secondary); padding: 16px; border-radius: 12px;">
             <input type="hidden" id="editLocationId">
-            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                <div class="form-group">
+                    <label for="editLocationRegionInput"><strong>Region / Hub *</strong></label>
+                    <input type="text" id="editLocationRegionInput" list="adminRegionDatalist" required class="form-control">
+                </div>
                 <div class="form-group">
                     <label for="editLocationAreaInput"><strong>Location / City *</strong></label>
                     <input type="text" id="editLocationAreaInput" required class="form-control">
@@ -1881,6 +1924,19 @@
                     <label for="editLocationTimeInput"><strong>Delivery Note</strong></label>
                     <input type="text" id="editLocationTimeInput" placeholder="e.g. Standard Delivery" class="form-control">
                 </div>
+            </div>
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 12px;">
+                <div class="form-group">
+                    <label for="editLocationLatInput"><strong>GPS Latitude</strong></label>
+                    <input type="number" id="editLocationLatInput" step="0.000001" placeholder="e.g. 21.1500" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label for="editLocationLngInput"><strong>GPS Longitude</strong></label>
+                    <input type="number" id="editLocationLngInput" step="0.000001" placeholder="e.g. 75.8800" class="form-control">
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="lookupAdminLocationGps('edit')" style="height: 38px; white-space: nowrap; font-weight: 700;">
+                    <i class="fa-solid fa-location-crosshairs text-primary"></i> Auto-Fetch GPS
+                </button>
             </div>
             <div class="form-group" style="margin-bottom: 16px;">
                 <label for="editLocationActiveSelect"><strong>Village Service Status</strong></label>
@@ -2625,6 +2681,16 @@
                             <input type="radio" name="addressOption" id="addrOptionNew" value="new" onchange="toggleCheckoutAddressMode(this.value)" style="accent-color: #10B981;">
                             <i class="fa-solid fa-pen-to-square"></i> Enter Self / New Address
                         </label>
+                    </div>
+
+                    <div style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 12px; background: #ECFDF5; border: 1.5px solid #A7F3D0; border-radius: 10px;">
+                        <div style="font-size: 0.8rem; color: #047857; font-weight: 700;">
+                            <i class="fa-solid fa-location-crosshairs"></i>
+                            <span id="checkoutGpsStatusText">Share live GPS pin for fast rider doorstep delivery</span>
+                        </div>
+                        <button type="button" onclick="detectCustomerLiveLocation('checkout', event)" style="background: #10B981; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 12px; font-size: 0.78rem; font-weight: 800; cursor: pointer; white-space: nowrap;">
+                            <i class="fa-solid fa-crosshairs"></i> Pin My Live Location
+                        </button>
                     </div>
 
                     <div class="form-grid">
