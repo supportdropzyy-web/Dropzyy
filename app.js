@@ -3077,6 +3077,9 @@ window.renderRestaurantMenuItemCard = function(p, isOpen) {
                         <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); window._previousRestaurantModalBeforeEdit = state.activeModalRestaurant; openEditProductModal('${p.id}');" style="font-size: 0.68rem; padding: 2px 6px; border-radius: 4px; font-weight: 700; background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE;" title="Edit Product Details">
                             <i class="fa-solid fa-pen-to-square"></i> Edit
                         </button>
+                        <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); deleteProduct('${p.id}');" style="font-size: 0.68rem; padding: 2px 6px; border-radius: 4px; font-weight: 700; background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA;" title="Delete Product Permanently">
+                            <i class="fa-solid fa-trash-can"></i> Delete
+                        </button>
                     </div>
                 ` : ''}
 
@@ -7747,6 +7750,7 @@ function openSupplierDashboard() {
     if (state.currentUser.role !== 'supplier' && state.currentUser.role !== 'admin' && state.currentUser.role !== 'sub_admin') {
         return;
     }
+    if (typeof closeModals === 'function') closeModals();
     renderSupplierDashboard();
 }
 
@@ -7882,6 +7886,8 @@ function renderSupplierDashboard() {
             list = list.filter(p => 
                 (p.title && p.title.toLowerCase().includes(q)) ||
                 (p.category && p.category.toLowerCase().includes(q)) ||
+                (p.supplierName && p.supplierName.toLowerCase().includes(q)) ||
+                (p.supplier_name && p.supplier_name.toLowerCase().includes(q)) ||
                 (p.price && String(p.price).includes(q))
             );
         }
@@ -7953,8 +7959,8 @@ function renderSupplierDashboard() {
                         <button type="button" class="btn btn-sm" onclick="openEditProductModal('${p.id}')" style="background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1;" title="Edit product details">
                             <i class="fa-solid fa-pen"></i> Edit
                         </button>
-                        <button type="button" class="btn btn-sm btn-delete-mobile-span" onclick="deleteProduct('${p.id}')" style="background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA;" title="Delete product">
-                            <i class="fa-solid fa-trash-can"></i>
+                        <button type="button" class="btn btn-sm btn-delete-mobile-span" onclick="deleteProduct('${p.id}')" style="background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; font-weight: 700;" title="Delete product">
+                            <i class="fa-solid fa-trash-can"></i> Delete
                         </button>
                     </div>
                 </div>
@@ -9751,6 +9757,8 @@ window.openAddProductModal = function() {
     closeModals();
     populateCategoryDropdowns();
     if (editProductId) editProductId.value = '';
+    const delBtn = document.getElementById('deleteProdModalBtn');
+    if (delBtn) delBtn.classList.add('hidden');
     if (adminModalTitle) adminModalTitle.innerHTML = `<i class="fa-solid fa-plus-circle text-primary"></i> Add Product`;
     if (adminModalSub) adminModalSub.textContent = `Add a new product or dish to catalog`;
     if (addProductForm) addProductForm.reset();
@@ -9827,6 +9835,8 @@ window.openEditProductModal = function(productId) {
     populateCategoryDropdowns();
 
     if (editProductId) editProductId.value = product.id;
+    const delBtn = document.getElementById('deleteProdModalBtn');
+    if (delBtn) delBtn.classList.remove('hidden');
     if (adminModalTitle) adminModalTitle.innerHTML = `<i class="fa-solid fa-pen-to-square text-primary"></i> Edit Product Details`;
     if (adminModalSub) adminModalSub.textContent = `Update details, pricing & stock for "${product.title}"`;
 
@@ -9959,6 +9969,14 @@ window.openEditProductModal = function(productId) {
 
     if (adminOverlay) adminOverlay.classList.add('active');
     if (adminModal) adminModal.classList.add('active');
+};
+
+window.deleteProductFromEditModal = function() {
+    const pid = editProductId ? String(editProductId.value || '').trim() : '';
+    if (!pid) return;
+    window._previousRestaurantModalBeforeEdit = null;
+    if (typeof closeModals === 'function') closeModals();
+    deleteProduct(pid);
 };
 
 window.deleteProduct = function(productId) {
@@ -11640,7 +11658,7 @@ window.handleForgotPasswordSubmit = async function(e) {
 
 window.closeModals = function() {
     document.body.classList.remove('checkout-active', 'modal-open');
-    document.querySelectorAll('.modal-overlay, .quick-view-modal, .checkout-modal, .order-success-modal, .auth-modal, .admin-modal, .supplier-dashboard-modal, .cart-drawer, .cart-overlay').forEach(el => {
+    document.querySelectorAll('.modal-overlay, .quick-view-modal, .checkout-modal, .order-success-modal, .auth-modal, .admin-modal, .supplier-dashboard-modal, .restaurant-menu-modal, .cart-drawer, .cart-overlay').forEach(el => {
         el.classList.remove('active');
     });
     if (typeof window.closeParchiPhotoViewer === 'function') window.closeParchiPhotoViewer();

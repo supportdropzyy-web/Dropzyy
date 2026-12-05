@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=5.1">
+    <link rel="stylesheet" href="style.css?v=5.2">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -1360,7 +1360,7 @@
                     <i class="fa-solid fa-users-gear"></i> Users &amp; Stores
                 </button>
                 <button type="button" class="admin-cc-tab-btn" id="adminCcTabBtnTools" role="tab" aria-selected="false" onclick="window.switchAdminControlTab('tools')">
-                    <i class="fa-solid fa-grip"></i> Quick Tools <span class="admin-cc-tab-count">12</span>
+                    <i class="fa-solid fa-grip"></i> Quick Tools <span class="admin-cc-tab-count">13</span>
                 </button>
             </div>
             <button type="button" class="btn btn-primary btn-sm admin-cc-create-btn" id="adminCreateAccountBtn">
@@ -1396,6 +1396,14 @@
         <!-- Tab 2: Quick Tools Grid (Clean Uniform Cards for Desktop & Mobile) -->
         <div class="admin-cc-panel hidden" id="adminCcToolsPanel">
             <div class="admin-cc-tools-grid">
+                <button type="button" class="admin-tool-card" id="adminAllCatalogItemsBtn" onclick="openSupplierDashboard()">
+                    <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-boxes-packing"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Catalog &amp; Mandi Items</strong>
+                        <small>Search, edit &amp; delete items</small>
+                    </span>
+                </button>
+
                 <button type="button" class="admin-tool-card" onclick="openDataAnalyticsModal()">
                     <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-chart-line"></i></span>
                     <span class="admin-tool-text">
@@ -2706,7 +2714,10 @@
                 </div>
             </div>
 
-            <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px;">
+            <div style="display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 20px;">
+                <button type="button" class="btn hidden" id="deleteProdModalBtn" onclick="window.deleteProductFromEditModal()" style="background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; margin-right: auto; font-weight: 700;">
+                    <i class="fa-solid fa-trash-can"></i> Delete Item
+                </button>
                 <button type="button" class="btn btn-secondary" id="cancelAdminBtn">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-lg" id="saveProdBtn">
                     <i class="fa-solid fa-floppy-disk"></i> Save Product
@@ -4115,7 +4126,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=6.7"></script>
+    <script src="app.js?v=6.8"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

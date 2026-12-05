@@ -2945,25 +2945,25 @@ body.modal-open #mobileFloatingCartBar,
         z-index: 4 !important;
     }
     .edit-prod-btn {
-        top: auto !important;
-        bottom: 8px !important;
-        right: 36px !important;
-        width: 26px !important;
-        height: 26px !important;
-        font-size: 0.68rem !important;
-        background: rgba(255, 255, 255, 0.95) !important;
-        box-shadow: 0 1px 4px rgba(0,0,0,0.15) !important;
-        z-index: 4 !important;
-    }
-    .delete-prod-btn {
-        top: auto !important;
-        bottom: 8px !important;
+        top: 38px !important;
+        bottom: auto !important;
         right: 6px !important;
         width: 26px !important;
         height: 26px !important;
         font-size: 0.68rem !important;
-        background: rgba(254, 242, 242, 0.95) !important;
-        box-shadow: 0 1px 4px rgba(0,0,0,0.15) !important;
+        background: rgba(255, 255, 255, 0.96) !important;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.16) !important;
+        z-index: 4 !important;
+    }
+    .delete-prod-btn {
+        top: 70px !important;
+        bottom: auto !important;
+        right: 6px !important;
+        width: 26px !important;
+        height: 26px !important;
+        font-size: 0.68rem !important;
+        background: rgba(254, 242, 242, 0.96) !important;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.16) !important;
         z-index: 4 !important;
     }
     .product-info {
