@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=4.9">
+    <link rel="stylesheet" href="style.css?v=5.0">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -1367,6 +1367,11 @@
 
         <!-- Tab 1: Users & Stores Directory -->
         <div class="admin-cc-panel active" id="adminCcUsersPanel">
+            <!-- Admin Platform Toggles: Dropzyy Direct Mandi & Kirana Parchi Online/Offline -->
+            <div class="admin-platform-controls-strip" id="adminPlatformControlsStrip">
+                <!-- Populated dynamically by renderAdminPlatformControls() in app.js -->
+            </div>
+
             <div class="admin-cc-search-filters">
                 <div class="admin-cc-search-box">
                     <i class="fa-solid fa-magnifying-glass"></i>
@@ -4041,7 +4046,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=6.5"></script>
+    <script src="app.js?v=6.6"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

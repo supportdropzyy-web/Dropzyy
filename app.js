@@ -450,6 +450,26 @@ window.isPlatformDirectName = function(name) {
     return PLATFORM_DIRECT_KEYWORDS.some(k => clean === k || clean.includes(k));
 };
 
+window.isDirectMandiOnline = function() {
+    if (typeof state === 'undefined' || !state || !state.deliverySettings) return true;
+    const v = state.deliverySettings.direct_mandi_open;
+    return !(v === false || v === 0 || v === 'false' || v === '0');
+};
+
+window.isParchiFeatureEnabled = function() {
+    if (typeof state === 'undefined' || !state || !state.deliverySettings) return true;
+    const v = state.deliverySettings.parchi_enabled;
+    return !(v === false || v === 0 || v === 'false' || v === '0');
+};
+
+window.syncParchiVisibilityUI = function() {
+    const parchiOn = window.isParchiFeatureEnabled();
+    const quickBtn = document.getElementById('openParchiQuickBtn');
+    if (quickBtn) {
+        quickBtn.classList.toggle('hidden', !parchiOn);
+    }
+};
+
 window.getStoreType = function(sup) {
     if (!sup) return 'direct';
     const rawId = String(sup.id || sup.username || '').trim().toLowerCase();
@@ -979,7 +999,9 @@ let state = {
         standard_delivery_fee: 30,
         is_free_delivery_enabled: true,
         charge_type: 'threshold', // 'threshold' (waived above), 'fixed' (mandatory for all), 'free' (always 0)
-        min_order_value: 50
+        min_order_value: 50,
+        direct_mandi_open: true,
+        parchi_enabled: true
     },
     analyticsDateRange: '7d',
     analyticsCustomStartDate: null,
@@ -1770,13 +1792,17 @@ window.evaluateUserStoreHours = function(user) {
     const formattedClose = formatTime12Hour(closeTime);
 
     // 0. MANUAL STORE ONLINE / OFFLINE TOGGLE CHECK
-    if (liveUser.store_open === false || liveUser.store_open === 0 || liveUser.store_open === 'false' || liveUser.is_online === false) {
+    const isDirectEntity = String(liveUser.id || '').toLowerCase() === 'dropzyy_direct'
+        || String(liveUser.username || '').toLowerCase() === 'dropzyy_direct'
+        || Boolean(liveUser.is_direct_platform);
+    if ((isDirectEntity && !window.isDirectMandiOnline())
+        || liveUser.store_open === false || liveUser.store_open === 0 || liveUser.store_open === 'false' || liveUser.is_online === false) {
         return {
             isOpen: false,
             isManuallyClosed: true,
             openTimeFormatted: formattedOpen,
             closeTimeFormatted: formattedClose,
-            reason: 'Store is Offline / Currently Closed 🔴'
+            reason: isDirectEntity ? 'Dropzyy Direct Mandi is Offline 🔴' : 'Store is Offline / Currently Closed 🔴'
         };
     }
 
@@ -2023,6 +2049,10 @@ window.isSupplierStoreOpen = function(productOrSupplier) {
     if (typeof productOrSupplier === 'object' && (productOrSupplier.id || productOrSupplier.title || productOrSupplier.price !== undefined)) {
         const sup = getSupplierForProduct(productOrSupplier);
         if (!sup) {
+            const pSup = String(productOrSupplier.supplier_company_name || productOrSupplier.supplier_name || productOrSupplier.supplierName || '').trim();
+            if (window.isPlatformDirectName(pSup) && !window.isDirectMandiOnline()) {
+                return { isOpen: false, isManuallyClosed: true, reason: 'Dropzyy Direct Mandi is Offline 🔴' };
+            }
             // General store item not belonging to any custom supplier -> Always Open
             return { isOpen: true, reason: 'Store is Open' };
         }
@@ -2032,6 +2062,9 @@ window.isSupplierStoreOpen = function(productOrSupplier) {
     // If passed a supplier name string
     if (typeof productOrSupplier === 'string') {
         const clean = productOrSupplier.trim().toLowerCase();
+        if (window.isPlatformDirectName(clean) && !window.isDirectMandiOnline()) {
+            return { isOpen: false, isManuallyClosed: true, reason: 'Dropzyy Direct Mandi is Offline 🔴' };
+        }
         const suppliers = registeredUsers.filter(u => u.role === 'supplier' || u.supplier_company_name);
         const sup = suppliers.find(u => 
             ((u.supplier_company_name && u.supplier_company_name.toLowerCase() === clean) ||
@@ -2276,8 +2309,9 @@ window.renderRestaurants = function() {
         });
     }
 
-    // Include Featured Dropzyy Direct Mandi Store Card in All & Kirana modes
-    if (!isSupplierUser && curMode !== 'food') {
+    // Include Featured Dropzyy Direct Mandi Store Card in All & Kirana modes when online (or visible to Admin)
+    const directMandiOpen = window.isDirectMandiOnline();
+    if (!isSupplierUser && curMode !== 'food' && (directMandiOpen || isAdminUser)) {
         if (!displaySuppliers.some(s => String(s.id || '').toLowerCase() === 'dropzyy_direct')) {
             displaySuppliers.unshift({
                 id: 'dropzyy_direct',
@@ -2291,7 +2325,7 @@ window.renderRestaurants = function() {
                 region: 'All',
                 open_time: '07:00 AM',
                 close_time: '10:00 PM',
-                store_open: true,
+                store_open: directMandiOpen,
                 banner_image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1200&q=80'
             });
         }
@@ -2427,7 +2461,7 @@ window.renderRestaurants = function() {
 
                     <div class="restaurant-card-footer" style="margin-top: auto; border-top: 1px dashed #E2E8F0; padding-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                         <div style="font-size: 0.82rem; font-weight: 700; color: #059669; display: flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid ${stKey === 'kirana' || stKey === 'direct' ? 'fa-basket-shopping' : 'fa-bowl-food'}"></i> ${count > 0 ? `${count} ${itemUnitLabel}` : (isDirectVirtual ? 'Parchi Ready • Essentials' : 'Menu Coming Soon')}
+                            <i class="fa-solid ${stKey === 'kirana' || stKey === 'direct' ? 'fa-basket-shopping' : 'fa-bowl-food'}"></i> ${count > 0 ? `${count} ${itemUnitLabel}` : (isDirectVirtual ? (window.isParchiFeatureEnabled() ? 'Parchi Ready • Essentials' : 'Fresh Kirana Essentials') : 'Menu Coming Soon')}
                         </div>
                         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                             ${mCard ? `
@@ -3092,7 +3126,7 @@ window.filterByRestaurant = function(idOrUsername) {
             is_direct_platform: true,
             open_time: '07:00 AM',
             close_time: '10:00 PM',
-            store_open: true
+            store_open: window.isDirectMandiOnline()
         };
     }
 
@@ -3154,6 +3188,7 @@ window.clearRestaurantFilter = function() {
 
 // 7. RENDER PRODUCTS
 function renderProducts() {
+    if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
     const isAdminOrSupplier = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || state.currentUser.role === 'supplier');
     const activeRegionsList = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(true) : ['Jalgaon'];
     const activeCustomerReg = !isAdminOrSupplier && typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
@@ -3305,7 +3340,7 @@ function renderProducts() {
     }
 
     if (filtered.length === 0) {
-        if (state.storeMode === 'kirana' && !state.searchQuery.trim() && !isSupplierUser) {
+        if (state.storeMode === 'kirana' && !state.searchQuery.trim() && !isSupplierUser && window.isParchiFeatureEnabled()) {
             emptyState.classList.add('hidden');
             productGrid.innerHTML = `
                 <div class="parchi-upload-card" onclick="openParchiUploadModal()" role="button" tabindex="0" title="Upload your handwritten Kirana list">
@@ -3460,7 +3495,7 @@ function renderProducts() {
                 </div>
             </div>
         `;
-    }).join('') + ((state.storeMode !== 'food' && !state.searchQuery.trim() && !isSupplierUser) ? `
+    }).join('') + ((state.storeMode !== 'food' && !state.searchQuery.trim() && !isSupplierUser && window.isParchiFeatureEnabled()) ? `
         <div class="parchi-upload-card" onclick="openParchiUploadModal()" role="button" tabindex="0" title="Upload your handwritten Kirana list">
             <div class="parchi-card-icon"><i class="fa-solid fa-camera"></i></div>
             <div style="font-weight: 800; font-size: 1rem; color: #065F46;">Upload Kirana List (Parchi)</div>
@@ -6531,7 +6566,104 @@ window.setAdminUsersFilter = function(filterKey) {
     renderAdminUsersDirectory();
 };
 
+window.renderAdminPlatformControls = function() {
+    const strip = document.getElementById('adminPlatformControlsStrip');
+    if (!strip) return;
+    const directOn = window.isDirectMandiOnline ? window.isDirectMandiOnline() : true;
+    const parchiOn = window.isParchiFeatureEnabled ? window.isParchiFeatureEnabled() : true;
+
+    strip.innerHTML = `
+        <div class="admin-platform-card ${directOn ? '' : 'is-offline'}" id="adminDirectMandiCard">
+            <div class="admin-platform-card-left">
+                <div class="admin-platform-card-icon"><i class="fa-solid fa-bolt"></i></div>
+                <div style="min-width: 0;">
+                    <div class="admin-platform-card-title">
+                        <span>Dropzyy Direct Mandi</span>
+                        <span id="adminDirectMandiBadge" class="admin-user-badge ${directOn ? 'badge-store-online' : 'badge-store-offline'}">
+                            <i class="fa-solid fa-circle" style="font-size: 0.45rem;"></i> ${directOn ? 'Online' : 'Offline'}
+                        </span>
+                    </div>
+                    <div class="admin-platform-card-sub">Instant Kirana catalog &amp; Parchi hub</div>
+                </div>
+            </div>
+            <button type="button" id="adminDirectMandiToggleBtn" class="admin-action-btn ${directOn ? 'btn-offline' : 'btn-online'}" onclick="window.toggleDirectMandiStatus(${directOn ? 'false' : 'true'})">
+                <i class="fa-solid ${directOn ? 'fa-power-off' : 'fa-circle-check'}"></i> ${directOn ? 'Go Offline' : 'Bring Online'}
+            </button>
+        </div>
+
+        <div class="admin-platform-card ${parchiOn ? '' : 'is-offline'}" id="adminParchiFeatureCard">
+            <div class="admin-platform-card-left">
+                <div class="admin-platform-card-icon"><i class="fa-solid fa-camera"></i></div>
+                <div style="min-width: 0;">
+                    <div class="admin-platform-card-title">
+                        <span>Kirana Parchi Upload</span>
+                        <span id="adminParchiFeatureBadge" class="admin-user-badge ${parchiOn ? 'badge-store-online' : 'badge-store-offline'}">
+                            <i class="fa-solid fa-circle" style="font-size: 0.45rem;"></i> ${parchiOn ? 'Online' : 'Offline'}
+                        </span>
+                    </div>
+                    <div class="admin-platform-card-sub">Handwritten list photo &amp; note orders</div>
+                </div>
+            </div>
+            <button type="button" id="adminParchiFeatureToggleBtn" class="admin-action-btn ${parchiOn ? 'btn-offline' : 'btn-online'}" onclick="window.toggleParchiFeatureStatus(${parchiOn ? 'false' : 'true'})">
+                <i class="fa-solid ${parchiOn ? 'fa-power-off' : 'fa-circle-check'}"></i> ${parchiOn ? 'Go Offline' : 'Bring Online'}
+            </button>
+        </div>
+    `;
+};
+
+window._saveAdminPlatformToggle = async function(payload, label) {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        showToast('Only administrators can change platform controls.', 'error');
+        return;
+    }
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/platform-toggles`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }, 12000);
+        if (!res || !res.ok) {
+            let errMsg = `Could not update ${label}`;
+            if (res) {
+                try { const ej = await res.json(); if (ej && ej.detail) errMsg = ej.detail; } catch (e) {}
+            }
+            showToast(errMsg, 'error');
+            return;
+        }
+        const updated = await res.json();
+        state.deliverySettings = Object.assign({}, state.deliverySettings || {}, updated, {
+            direct_mandi_open: updated.direct_mandi_open !== false,
+            parchi_enabled: updated.parchi_enabled !== false
+        });
+        if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+        if (typeof window.renderAdminPlatformControls === 'function') window.renderAdminPlatformControls();
+        if (typeof renderRestaurants === 'function') renderRestaurants();
+        if (typeof renderCategories === 'function') renderCategories();
+        if (typeof renderCategoryPills === 'function') renderCategoryPills();
+        if (typeof renderProducts === 'function') renderProducts();
+
+        const isOn = Object.values(payload)[0] !== false;
+        showToast(`${label} is now <strong>${isOn ? 'ONLINE 🟢' : 'OFFLINE 🔴'}</strong>!`, isOn ? 'success' : 'warning');
+    } catch (err) {
+        console.error('[PLATFORM TOGGLE ERROR]', err);
+        showToast(`Network error updating ${label}.`, 'error');
+    }
+};
+
+window.toggleDirectMandiStatus = async function(nextOpen) {
+    const target = typeof nextOpen === 'boolean' ? nextOpen : !window.isDirectMandiOnline();
+    await window._saveAdminPlatformToggle({ direct_mandi_open: target }, 'Dropzyy Direct Mandi');
+};
+
+window.toggleParchiFeatureStatus = async function(nextOpen) {
+    const target = typeof nextOpen === 'boolean' ? nextOpen : !window.isParchiFeatureEnabled();
+    await window._saveAdminPlatformToggle({ parchi_enabled: target }, 'Kirana Parchi Upload');
+};
+
 function renderAdminUsersDirectory() {
+    if (typeof window.renderAdminPlatformControls === 'function') {
+        window.renderAdminPlatformControls();
+    }
     const usersList = [...registeredUsers];
     const suppliersCount = usersList.filter(u => u.role === 'supplier').length;
     const customersCount = usersList.filter(u => u.role === 'customer' || !u.role).length;
@@ -6788,6 +6920,7 @@ window.openAdminControlCenter = async function() {
     }
 
     renderAdminUsersDirectory();
+    if (typeof window.fetchDeliverySettingsFromAPI === 'function') window.fetchDeliverySettingsFromAPI();
     syncUsersWithAPI();
 };
 
@@ -10452,6 +10585,21 @@ function setupEventListeners() {
                 ? window.getEffectiveMinOrderValue(checkoutDest)
                 : parseFloat((state.deliverySettings && state.deliverySettings.min_order_value) || 50);
             const hasParchiCheckout = state.cart.some(i => i && (i.id === 'kirana_parchi' || String(i.id || '').startsWith('kirana_parchi__')));
+            if (hasParchiCheckout && typeof window.isParchiFeatureEnabled === 'function' && !window.isParchiFeatureEnabled()) {
+                showToast('🔴 <strong>Kirana Parchi Upload is currently OFFLINE!</strong><br>Admin has paused handwritten Parchi orders.', 'error');
+                return;
+            }
+            if (typeof window.isDirectMandiOnline === 'function' && !window.isDirectMandiOnline()) {
+                const hasDirectMandiItem = state.cart.some(i => {
+                    if (!i) return false;
+                    const sName = String(i.supplier_company_name || i.supplier_name || i.supplierName || '').trim();
+                    return typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(sName);
+                });
+                if (hasDirectMandiItem) {
+                    showToast('🔴 <strong>Dropzyy Direct Mandi is currently OFFLINE!</strong><br>Please remove Dropzyy Direct Mandi items or choose an online partner store.', 'error');
+                    return;
+                }
+            }
             if (!hasParchiCheckout && subtotal < minCartVal) {
                 showToast(`Minimum order amount for <strong>${destLabel}</strong> is <strong>₹${minCartVal}</strong>! Please add ₹${Math.ceil(minCartVal - subtotal)} more items.`, 'warning');
                 return;
@@ -14573,10 +14721,18 @@ window.fetchDeliverySettingsFromAPI = async function() {
                     description: data.description || '',
                     per_km_rate: parseFloat(data.per_km_rate !== undefined ? data.per_km_rate : 10),
                     base_km: parseFloat(data.base_km !== undefined ? data.base_km : 2),
-                    base_delivery_fee: parseFloat(data.base_delivery_fee !== undefined ? data.base_delivery_fee : 20)
+                    base_delivery_fee: parseFloat(data.base_delivery_fee !== undefined ? data.base_delivery_fee : 20),
+                    direct_mandi_open: data.direct_mandi_open !== false,
+                    parchi_enabled: data.parchi_enabled !== false
                 };
                 /* cleaned */
-if (typeof updateCartUI === 'function') updateCartUI();
+                if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+                if (typeof window.renderAdminPlatformControls === 'function') window.renderAdminPlatformControls();
+                if (typeof renderRestaurants === 'function') renderRestaurants();
+                if (typeof renderCategories === 'function') renderCategories();
+                if (typeof renderCategoryPills === 'function') renderCategoryPills();
+                if (typeof renderProducts === 'function') renderProducts();
+                if (typeof updateCartUI === 'function') updateCartUI();
             }
         }
     } catch (e) {
@@ -14840,6 +14996,8 @@ window.saveDeliverySettings = async function(event) {
         base_km: baseKmVal,
         base_delivery_fee: baseFeeVal,
         per_km_rate: perKmRateVal,
+        direct_mandi_open: (typeof window.isDirectMandiOnline === 'function') ? window.isDirectMandiOnline() : true,
+        parchi_enabled: (typeof window.isParchiFeatureEnabled === 'function') ? window.isParchiFeatureEnabled() : true,
         description: `Configured: ${cType} mode (Threshold: ${thresholdVal}, Fee: ${feeVal}, PerKM: ${perKmRateVal}/km)`
     };
 
@@ -19178,8 +19336,15 @@ function _syncParchiPhotoUI() {
 }
 
 window.openParchiUploadModal = function() {
+    if (typeof window.isParchiFeatureEnabled === 'function' && !window.isParchiFeatureEnabled()) {
+        showToast('🔴 Kirana Parchi upload is currently OFFLINE (disabled by Admin).', 'warning');
+        return;
+    }
     if (typeof closeModals === 'function') closeModals();
     const sel = document.getElementById('parchiStoreSelect');
+    const submitBtn = document.getElementById('submitParchiBtn');
+    const directOnline = typeof window.isDirectMandiOnline === 'function' ? window.isDirectMandiOnline() : true;
+    let hasSelectableStore = directOnline;
     if (sel) {
         const activeReg = typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
         const kiranaStores = (Array.isArray(registeredUsers) ? registeredUsers : []).filter(u => {
@@ -19193,15 +19358,28 @@ window.openParchiUploadModal = function() {
             }
             return true;
         });
-        const opts = [`<option value="Dropzyy Direct Mandi">⚡ Dropzyy Direct Mandi (Instant Kirana)</option>`];
+        const opts = [];
+        if (directOnline) {
+            opts.push(`<option value="Dropzyy Direct Mandi">⚡ Dropzyy Direct Mandi (Instant Kirana)</option>`);
+        }
         kiranaStores.forEach(ks => {
+            hasSelectableStore = true;
             const label = ks.supplier_company_name || ks.full_name || ks.username;
             opts.push(`<option value="${label.replace(/"/g, '&quot;')}">🛒 ${label}${ks.city ? ' (' + ks.city + ')' : ''}</option>`);
         });
+        if (opts.length === 0) {
+            opts.push(`<option value="" disabled selected>🔴 All Kirana Stores Offline</option>`);
+        }
         sel.innerHTML = opts.join('');
     }
+    if (submitBtn) {
+        submitBtn.disabled = !hasSelectableStore;
+    }
     _syncParchiPhotoUI();
-    _setParchiStatusNotice('');
+    _setParchiStatusNotice(
+        hasSelectableStore ? '' : 'Dropzyy Direct Mandi & Kirana stores are currently Offline. Please try later.',
+        hasSelectableStore ? '' : 'error'
+    );
     const overlay = document.getElementById('parchiUploadOverlay');
     const modal = document.getElementById('parchiUploadModal');
     if (overlay) overlay.classList.add('active');
@@ -19302,7 +19480,18 @@ window.clearParchiPhoto = function() {
 
 window.submitParchiUploadOrder = async function(e) {
     if (e) e.preventDefault();
-    const storeName = document.getElementById('parchiStoreSelect')?.value || 'Dropzyy Direct Mandi';
+    if (typeof window.isParchiFeatureEnabled === 'function' && !window.isParchiFeatureEnabled()) {
+        _setParchiStatusNotice('Kirana Parchi upload is currently OFFLINE (disabled by Admin).', 'error');
+        showToast('Kirana Parchi upload is currently OFFLINE.', 'error');
+        return;
+    }
+    const selEl = document.getElementById('parchiStoreSelect');
+    const storeName = (selEl && selEl.value) ? selEl.value.trim() : '';
+    if (!storeName || (typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(storeName) && typeof window.isDirectMandiOnline === 'function' && !window.isDirectMandiOnline())) {
+        _setParchiStatusNotice('Selected Kirana store (Dropzyy Direct Mandi) is currently Offline.', 'error');
+        showToast('Dropzyy Direct Mandi is currently Offline.', 'error');
+        return;
+    }
     const noteText = (document.getElementById('parchiNoteInput')?.value || '').trim();
     const hasPhoto = Boolean(window._selectedParchiDataUrl || window._selectedParchiFile);
 

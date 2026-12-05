@@ -297,6 +297,15 @@ def auto_migrate_db():
                 conn.commit()
             except Exception:
                 pass
+        for col, col_type in [
+            ("direct_mandi_open", "BOOLEAN DEFAULT 1"),
+            ("parchi_enabled", "BOOLEAN DEFAULT 1")
+        ]:
+            try:
+                conn.execute(text(f"ALTER TABLE delivery_settings ADD COLUMN {col} {col_type}"))
+                conn.commit()
+            except Exception:
+                pass
 
     # Seed Default Delivery Settings if none exist
     try:
@@ -310,6 +319,8 @@ def auto_migrate_db():
                 is_free_delivery_enabled=True,
                 charge_type="threshold",
                 min_order_value=50.0,
+                direct_mandi_open=True,
+                parchi_enabled=True,
                 description="Default: Free Home Delivery for orders above ₹300, ₹30 standard delivery fee below"
             )
             db.add(default_setting)
@@ -633,9 +644,16 @@ async def upload_image_file(
 async def upload_parchi_image(
     request: Request,
     file: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db),
     caller: dict = Depends(require_authenticated_user)
 ):
     """Allow authenticated customers to upload a handwritten Kirana Parchi photo (max 1 MB raster image)."""
+    flags = _get_platform_feature_flags(db)
+    if not flags["parchi_enabled"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Kirana Parchi upload is currently OFFLINE (disabled by Admin)."
+        )
     client_ip = request.client.host if request.client else "unknown"
     if not check_rate_limit(f"parchi_{client_ip}", limit=15, window_sec=60):
         raise HTTPException(status_code=429, detail="Too many uploads. Please wait a minute.")
@@ -5541,6 +5559,7 @@ def create_order(
     has_parchi_order = False
     resolved_parchi_note = ""
     resolved_parchi_image = ""
+    platform_flags = _get_platform_feature_flags(db)
 
     for raw_it in raw_items:
         if not isinstance(raw_it, dict):
@@ -5556,12 +5575,22 @@ def create_order(
             raise HTTPException(status_code=400, detail="Item quantity must be between 1 and 100.")
 
         if item_id == "kirana_parchi" or item_id.startswith("kirana_parchi__"):
+            if not platform_flags["parchi_enabled"]:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Kirana Parchi orders are currently OFFLINE (disabled by Admin)."
+                )
             p_note = str(raw_it.get("parchi_note") or del_dict.get("parchi_note") or "").strip()[:1000]
             p_img_raw = str(raw_it.get("parchi_image") or raw_it.get("image") or del_dict.get("parchi_image") or "").strip()
             p_img = _normalize_parchi_image_ref(p_img_raw)
             if not p_note and not p_img:
                 raise HTTPException(status_code=400, detail="Kirana Parchi order requires either a handwritten list photo or item notes.")
             target_store = str(raw_it.get("supplier_company_name") or raw_it.get("supplier_name") or "Dropzyy Direct Mandi").strip()[:80]
+            if _is_platform_direct_name(target_store) and not platform_flags["direct_mandi_open"]:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Dropzyy Direct Mandi is currently OFFLINE. Please choose another online Kirana store or try later."
+                )
             has_parchi_order = True
             resolved_parchi_note = resolved_parchi_note or p_note
             resolved_parchi_image = resolved_parchi_image or p_img
@@ -5585,6 +5614,13 @@ def create_order(
         db_prod = _lookup_catalog_product(item_id, db)
         if not db_prod:
             raise HTTPException(status_code=400, detail=f"Unknown or unavailable product: {raw_it.get('title', item_id)}")
+
+        prod_sup_name = str(db_prod.get("supplier_company_name") or db_prod.get("supplier_name") or "")
+        if _is_platform_direct_name(prod_sup_name) and not platform_flags["direct_mandi_open"]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Dropzyy Direct Mandi is currently OFFLINE, so '{db_prod.get('title')}' cannot be ordered right now."
+            )
 
         if db_prod.get("is_online") is False or db_prod.get("in_stock") is False:
             raise HTTPException(
@@ -7349,6 +7385,28 @@ def get_restaurant_revenue_analytics(
 # ==============================================================================
 # 🚚 3 & 4. FREE DELIVERY CONFIGURATION & DELIVERY CHARGE MANAGEMENT
 # ==============================================================================
+def _parse_bool_flag(val: Any, default: bool = True) -> bool:
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    if str(val).strip().lower() in ("false", "0", "no", "off", "offline"):
+        return False
+    return bool(val)
+
+_PLATFORM_DIRECT_KW = (
+    "dropzyy direct mandi", "dropzyy direct", "dropzyy mandi",
+    "freshkart mandi", "direct mandi", "itc agro", "fresh farm",
+    "ramesh kirana", "amul anand dairy", "amul dairy",
+    "maharashtra farmers", "desi kirana"
+)
+
+def _is_platform_direct_name(name: Optional[str]) -> bool:
+    clean = str(name or "").strip().lower()
+    if not clean:
+        return True
+    return any(clean == k or k in clean for k in _PLATFORM_DIRECT_KW)
+
 def get_or_create_delivery_settings(db: Session) -> models.DeliverySetting:
     setting = db.query(models.DeliverySetting).first()
     if not setting:
@@ -7358,6 +7416,8 @@ def get_or_create_delivery_settings(db: Session) -> models.DeliverySetting:
             is_free_delivery_enabled=True,
             charge_type="threshold",
             min_order_value=50.0,
+            direct_mandi_open=True,
+            parchi_enabled=True,
             description="Default: Free Home Delivery for orders above ₹300, ₹30 standard delivery fee below"
         )
         db.add(setting)
@@ -7365,39 +7425,75 @@ def get_or_create_delivery_settings(db: Session) -> models.DeliverySetting:
         db.refresh(setting)
     return setting
 
-@app.get("/api/delivery-settings", response_model=schemas.DeliverySettingsResponse)
-def get_delivery_settings(db: Session = Depends(get_db)):
-    """Fetch active platform delivery charge and free delivery threshold configuration."""
+def _get_effective_delivery_settings_dict(db: Session) -> Dict[str, Any]:
+    setting = get_or_create_delivery_settings(db)
+    base_dict = {
+        "id": setting.id or 1,
+        "free_delivery_threshold": float(setting.free_delivery_threshold or 300.0),
+        "standard_delivery_fee": float(setting.standard_delivery_fee or 30.0),
+        "is_free_delivery_enabled": bool(setting.is_free_delivery_enabled),
+        "charge_type": str(setting.charge_type or "threshold"),
+        "min_order_value": float(setting.min_order_value or 50.0),
+        "description": setting.description,
+        "per_km_rate": float(getattr(setting, "per_km_rate", 10.0) or 10.0),
+        "base_km": float(getattr(setting, "base_km", 2.0) or 2.0),
+        "base_delivery_fee": float(getattr(setting, "base_delivery_fee", 20.0) or 20.0),
+        "direct_mandi_open": _parse_bool_flag(getattr(setting, "direct_mandi_open", True), True),
+        "parchi_enabled": _parse_bool_flag(getattr(setting, "parchi_enabled", True), True),
+        "updated_at": setting.updated_at.isoformat() if setting.updated_at else None,
+    }
     if mongo_db.is_mongo_active():
         m_settings = mongo_db.mongo_get_delivery_settings()
         if m_settings:
-            return schemas.DeliverySettingsResponse(
-                id=1,
-                free_delivery_threshold=float(m_settings.get("free_delivery_threshold", 300.0)),
-                standard_delivery_fee=float(m_settings.get("standard_delivery_fee", 30.0)),
-                is_free_delivery_enabled=bool(m_settings.get("is_free_delivery_enabled", True)),
-                charge_type=str(m_settings.get("charge_type", "threshold")),
-                min_order_value=float(m_settings.get("min_order_value", 50.0)),
-                description=m_settings.get("description"),
-                per_km_rate=float(m_settings.get("per_km_rate", 10.0)),
-                base_km=float(m_settings.get("base_km", 2.0)),
-                base_delivery_fee=float(m_settings.get("base_delivery_fee", 20.0)),
-                updated_at=m_settings.get("updated_at")
-            )
-    setting = get_or_create_delivery_settings(db)
+            base_dict.update({
+                "id": 1,
+                "free_delivery_threshold": float(m_settings.get("free_delivery_threshold", base_dict["free_delivery_threshold"])),
+                "standard_delivery_fee": float(m_settings.get("standard_delivery_fee", base_dict["standard_delivery_fee"])),
+                "is_free_delivery_enabled": _parse_bool_flag(m_settings.get("is_free_delivery_enabled", base_dict["is_free_delivery_enabled"]), True),
+                "charge_type": str(m_settings.get("charge_type", base_dict["charge_type"])),
+                "min_order_value": float(m_settings.get("min_order_value", base_dict["min_order_value"])),
+                "description": m_settings.get("description", base_dict["description"]),
+                "per_km_rate": float(m_settings.get("per_km_rate", base_dict["per_km_rate"])),
+                "base_km": float(m_settings.get("base_km", base_dict["base_km"])),
+                "base_delivery_fee": float(m_settings.get("base_delivery_fee", base_dict["base_delivery_fee"])),
+                "direct_mandi_open": _parse_bool_flag(m_settings.get("direct_mandi_open"), base_dict["direct_mandi_open"]),
+                "parchi_enabled": _parse_bool_flag(m_settings.get("parchi_enabled"), base_dict["parchi_enabled"]),
+                "updated_at": m_settings.get("updated_at") or base_dict["updated_at"],
+            })
+    return base_dict
+
+def _get_platform_feature_flags(db: Session) -> Dict[str, bool]:
+    eff = _get_effective_delivery_settings_dict(db)
+    return {
+        "direct_mandi_open": _parse_bool_flag(eff.get("direct_mandi_open"), True),
+        "parchi_enabled": _parse_bool_flag(eff.get("parchi_enabled"), True),
+    }
+
+def _build_delivery_settings_response(eff: Dict[str, Any]) -> schemas.DeliverySettingsResponse:
     return schemas.DeliverySettingsResponse(
-        id=setting.id,
-        free_delivery_threshold=setting.free_delivery_threshold,
-        standard_delivery_fee=setting.standard_delivery_fee,
-        is_free_delivery_enabled=setting.is_free_delivery_enabled,
-        charge_type=setting.charge_type or "threshold",
-        min_order_value=setting.min_order_value or 50.0,
-        description=setting.description,
-        per_km_rate=getattr(setting, "per_km_rate", 10.0) or 10.0,
-        base_km=getattr(setting, "base_km", 2.0) or 2.0,
-        base_delivery_fee=getattr(setting, "base_delivery_fee", 20.0) or 20.0,
-        updated_at=setting.updated_at.isoformat() if setting.updated_at else None
+        id=eff.get("id", 1),
+        free_delivery_threshold=float(eff.get("free_delivery_threshold", 300.0)),
+        standard_delivery_fee=float(eff.get("standard_delivery_fee", 30.0)),
+        is_free_delivery_enabled=bool(eff.get("is_free_delivery_enabled", True)),
+        charge_type=str(eff.get("charge_type", "threshold")),
+        min_order_value=float(eff.get("min_order_value", 50.0)),
+        description=eff.get("description"),
+        per_km_rate=float(eff.get("per_km_rate", 10.0)),
+        base_km=float(eff.get("base_km", 2.0)),
+        base_delivery_fee=float(eff.get("base_delivery_fee", 20.0)),
+        direct_mandi_open=_parse_bool_flag(eff.get("direct_mandi_open"), True),
+        parchi_enabled=_parse_bool_flag(eff.get("parchi_enabled"), True),
+        updated_at=eff.get("updated_at"),
     )
+
+@app.get("/api/delivery-settings", response_model=schemas.DeliverySettingsResponse)
+def get_delivery_settings(response: Response, db: Session = Depends(get_db)):
+    """Fetch active platform delivery charge, free delivery threshold, and Direct Mandi / Parchi flags."""
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    eff = _get_effective_delivery_settings_dict(db)
+    return _build_delivery_settings_response(eff)
 
 @app.put("/api/admin/delivery-settings", response_model=schemas.DeliverySettingsResponse)
 def update_delivery_settings(
@@ -7406,6 +7502,7 @@ def update_delivery_settings(
     _admin: dict = Depends(require_admin)
 ):
     """Update platform delivery fees, free delivery threshold, and charge modes (Admin Only)."""
+    cur_eff = _get_effective_delivery_settings_dict(db)
     setting = get_or_create_delivery_settings(db)
     setting.free_delivery_threshold = float(data.free_delivery_threshold)
     setting.standard_delivery_fee = float(data.standard_delivery_fee)
@@ -7421,6 +7518,11 @@ def update_delivery_settings(
     if data.base_delivery_fee is not None:
         setting.base_delivery_fee = float(data.base_delivery_fee)
 
+    eff_direct_mandi = _parse_bool_flag(data.direct_mandi_open, cur_eff["direct_mandi_open"]) if data.direct_mandi_open is not None else cur_eff["direct_mandi_open"]
+    eff_parchi = _parse_bool_flag(data.parchi_enabled, cur_eff["parchi_enabled"]) if data.parchi_enabled is not None else cur_eff["parchi_enabled"]
+    setting.direct_mandi_open = eff_direct_mandi
+    setting.parchi_enabled = eff_parchi
+
     setting.updated_at = datetime.datetime.utcnow()
     db.commit()
     db.refresh(setting)
@@ -7434,25 +7536,70 @@ def update_delivery_settings(
         "description": setting.description,
         "per_km_rate": getattr(setting, "per_km_rate", 10.0),
         "base_km": getattr(setting, "base_km", 2.0),
-        "base_delivery_fee": getattr(setting, "base_delivery_fee", 20.0)
+        "base_delivery_fee": getattr(setting, "base_delivery_fee", 20.0),
+        "direct_mandi_open": eff_direct_mandi,
+        "parchi_enabled": eff_parchi,
+        "updated_at": setting.updated_at.isoformat() if setting.updated_at else None,
     }
 
     if mongo_db.is_mongo_active():
         mongo_db.mongo_save_delivery_settings(settings_dict)
 
-    return schemas.DeliverySettingsResponse(
-        id=setting.id,
-        free_delivery_threshold=setting.free_delivery_threshold,
-        standard_delivery_fee=setting.standard_delivery_fee,
-        is_free_delivery_enabled=setting.is_free_delivery_enabled,
-        charge_type=setting.charge_type,
-        min_order_value=setting.min_order_value,
-        description=setting.description,
-        per_km_rate=getattr(setting, "per_km_rate", 10.0),
-        base_km=getattr(setting, "base_km", 2.0),
-        base_delivery_fee=getattr(setting, "base_delivery_fee", 20.0),
-        updated_at=setting.updated_at.isoformat() if setting.updated_at else None
-    )
+    return _build_delivery_settings_response({"id": setting.id, **settings_dict})
+
+@app.put("/api/admin/platform-toggles", response_model=schemas.DeliverySettingsResponse)
+def update_platform_toggles(
+    data: schemas.PlatformTogglesUpdate,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin)
+):
+    """Toggle Dropzyy Direct Mandi and Kirana Parchi Upload Online/Offline (Admin Only)."""
+    cur_eff = _get_effective_delivery_settings_dict(db)
+    setting = get_or_create_delivery_settings(db)
+
+    if data.direct_mandi_open is not None:
+        new_direct = _parse_bool_flag(data.direct_mandi_open, True)
+    else:
+        new_direct = cur_eff["direct_mandi_open"]
+
+    if data.parchi_enabled is not None:
+        new_parchi = _parse_bool_flag(data.parchi_enabled, True)
+    else:
+        new_parchi = cur_eff["parchi_enabled"]
+
+    setting.free_delivery_threshold = cur_eff["free_delivery_threshold"]
+    setting.standard_delivery_fee = cur_eff["standard_delivery_fee"]
+    setting.is_free_delivery_enabled = cur_eff["is_free_delivery_enabled"]
+    setting.charge_type = cur_eff["charge_type"]
+    setting.min_order_value = cur_eff["min_order_value"]
+    setting.per_km_rate = cur_eff["per_km_rate"]
+    setting.base_km = cur_eff["base_km"]
+    setting.base_delivery_fee = cur_eff["base_delivery_fee"]
+    setting.direct_mandi_open = new_direct
+    setting.parchi_enabled = new_parchi
+    setting.updated_at = datetime.datetime.utcnow()
+    db.commit()
+    db.refresh(setting)
+
+    settings_dict = {
+        "free_delivery_threshold": setting.free_delivery_threshold,
+        "standard_delivery_fee": setting.standard_delivery_fee,
+        "is_free_delivery_enabled": setting.is_free_delivery_enabled,
+        "charge_type": setting.charge_type,
+        "min_order_value": setting.min_order_value,
+        "description": setting.description,
+        "per_km_rate": setting.per_km_rate,
+        "base_km": setting.base_km,
+        "base_delivery_fee": setting.base_delivery_fee,
+        "direct_mandi_open": new_direct,
+        "parchi_enabled": new_parchi,
+        "updated_at": setting.updated_at.isoformat() if setting.updated_at else None,
+    }
+
+    if mongo_db.is_mongo_active():
+        mongo_db.mongo_save_delivery_settings(settings_dict)
+
+    return _build_delivery_settings_response({"id": setting.id, **settings_dict})
 
 # ==============================================================================
 # WEBSITE BROADCAST ANNOUNCEMENT NOTICE (ABOVE HERO POSTER)

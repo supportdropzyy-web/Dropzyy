@@ -413,6 +413,12 @@ class DeliverySettingsUpdate(BaseModel):
     per_km_rate: Optional[float] = 10.0
     base_km: Optional[float] = 2.0
     base_delivery_fee: Optional[float] = 20.0
+    direct_mandi_open: Optional[bool] = None
+    parchi_enabled: Optional[bool] = None
+
+class PlatformTogglesUpdate(BaseModel):
+    direct_mandi_open: Optional[bool] = None
+    parchi_enabled: Optional[bool] = None
 
 class DeliverySettingsResponse(BaseModel):
     id: Optional[int] = 1
@@ -425,6 +431,8 @@ class DeliverySettingsResponse(BaseModel):
     per_km_rate: Optional[float] = 10.0
     base_km: Optional[float] = 2.0
     base_delivery_fee: Optional[float] = 20.0
+    direct_mandi_open: bool = True
+    parchi_enabled: bool = True
     updated_at: Optional[str] = None
 
     class Config:

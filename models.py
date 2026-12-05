@@ -199,6 +199,8 @@ class DeliverySetting(Base):
     per_km_rate = Column(Float, default=10.0)                # Additional fee per KM (e.g. 10/km)
     base_km = Column(Float, default=2.0)                     # Base distance included in base fee (e.g. up to 2 KM)
     base_delivery_fee = Column(Float, default=20.0)          # Base fee for first base_km (e.g. 20)
+    direct_mandi_open = Column(Boolean, default=True)        # Platform Dropzyy Direct Mandi Online/Offline
+    parchi_enabled = Column(Boolean, default=True)           # Kirana Parchi Upload Online/Offline
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
 class BlockedContact(Base):

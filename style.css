@@ -7029,4 +7029,80 @@ body:has(.modal-overlay.active, .cart-overlay.active, .cart-drawer.active, .ai-d
     }
 }
 
+/* Admin Platform Feature Toggles Strip (Dropzyy Direct Mandi & Kirana Parchi) */
+.admin-platform-controls-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.admin-platform-card {
+    background: #FFFFFF;
+    border: 1.5px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.admin-platform-card.is-offline {
+    background: #FEF2F2;
+    border-color: #FECACA;
+}
+
+.admin-platform-card-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.admin-platform-card-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+    background: #ECFDF5;
+    color: #059669;
+}
+
+.admin-platform-card.is-offline .admin-platform-card-icon {
+    background: #FEE2E2;
+    color: #DC2626;
+}
+
+.admin-platform-card-title {
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: #0F172A;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.admin-platform-card-sub {
+    font-size: 0.72rem;
+    color: #64748B;
+    margin-top: 2px;
+}
+
+@media (max-width: 768px) {
+    .admin-platform-controls-strip {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+    .admin-platform-card {
+        padding: 9px 10px;
+    }
+}
+
 
