@@ -172,6 +172,12 @@ class ProductCreate(BaseModel):
     show_stock_to_customer: Optional[bool] = True
     variants: Optional[List[Dict[str, Any]]] = None
     food_type: Optional[str] = None
+    service_region: Optional[str] = "All"
+    service_cities: Optional[str] = ""
+    is_deal_item: Optional[bool] = False
+    deal_min_order: Optional[float] = 200.0
+    max_qty_per_order: Optional[int] = 1
+    deal_frequency: Optional[str] = "daily"
 
 class ProductResponse(BaseModel):
     id: str
@@ -197,6 +203,12 @@ class ProductResponse(BaseModel):
     show_stock_to_customer: Optional[bool] = True
     variants: Optional[List[Dict[str, Any]]] = None
     food_type: Optional[str] = None
+    service_region: Optional[str] = "All"
+    service_cities: Optional[str] = ""
+    is_deal_item: Optional[bool] = False
+    deal_min_order: Optional[float] = 200.0
+    max_qty_per_order: Optional[int] = 1
+    deal_frequency: Optional[str] = "daily"
 
     class Config:
         from_attributes = True
@@ -309,6 +321,8 @@ class LocationCreate(BaseModel):
     distance_km: Optional[float] = None
     min_order_value: Optional[float] = None
     is_active: Optional[bool] = True
+    kirana_enabled: Optional[bool] = True
+    parchi_enabled: Optional[bool] = True
 
 class LocationUpdate(BaseModel):
     city: Optional[str] = None
@@ -321,6 +335,13 @@ class LocationUpdate(BaseModel):
     distance_km: Optional[float] = None
     min_order_value: Optional[float] = None
     is_active: Optional[bool] = None
+    kirana_enabled: Optional[bool] = None
+    parchi_enabled: Optional[bool] = None
+
+class RegionServiceTogglesUpdate(BaseModel):
+    region: str
+    kirana_enabled: Optional[bool] = None
+    parchi_enabled: Optional[bool] = None
 
 class LocationResponse(BaseModel):
     id: Union[int, str]
@@ -334,6 +355,8 @@ class LocationResponse(BaseModel):
     distance_km: Optional[float] = None
     min_order_value: Optional[float] = None
     is_active: bool = True
+    kirana_enabled: bool = True
+    parchi_enabled: bool = True
 
     class Config:
         from_attributes = True

@@ -83,6 +83,12 @@ class Product(Base):
     in_stock = Column(Boolean, default=True)
     stock_quantity = Column(Integer, default=50)
     show_stock_to_customer = Column(Boolean, default=True)
+    service_region = Column(String, default="All")
+    service_cities = Column(Text, default="")
+    is_deal_item = Column(Boolean, default=False)
+    deal_min_order = Column(Float, default=200.0)
+    max_qty_per_order = Column(Integer, default=1)
+    deal_frequency = Column(String, default="daily")
     
     supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True)
     supplier_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
@@ -153,6 +159,8 @@ class Location(Base):
     distance_km = Column(Float, nullable=True, default=None)      # Distance from store/hub in KM
     min_order_value = Column(Float, nullable=True, default=None)  # Optional per-location minimum order amount (falls back to global)
     is_active = Column(Boolean, default=True)                     # True = Online for delivery, False = Temporarily Offline
+    kirana_enabled = Column(Boolean, default=True)                # True = Dropzyy Direct / Kirana Mart active in this city
+    parchi_enabled = Column(Boolean, default=True)                # True = Kirana Parchi uploads & orders active in this city
 
 class Category(Base):
     __tablename__ = "categories"

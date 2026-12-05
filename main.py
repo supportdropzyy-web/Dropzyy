@@ -267,6 +267,12 @@ def auto_migrate_db():
             ("in_stock", "BOOLEAN DEFAULT 1"),
             ("stock_quantity", "INTEGER DEFAULT 50"),
             ("show_stock_to_customer", "BOOLEAN DEFAULT 1"),
+            ("service_region", "VARCHAR DEFAULT 'All'"),
+            ("service_cities", "TEXT DEFAULT ''"),
+            ("is_deal_item", "BOOLEAN DEFAULT 0"),
+            ("deal_min_order", "FLOAT DEFAULT 200.0"),
+            ("max_qty_per_order", "INTEGER DEFAULT 1"),
+            ("deal_frequency", "VARCHAR DEFAULT 'daily'"),
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE products ADD COLUMN {col} {col_type}"))
@@ -290,7 +296,9 @@ def auto_migrate_db():
             ("is_active", "BOOLEAN DEFAULT 1"),
             ("region", "VARCHAR DEFAULT 'Jalgaon'"),
             ("latitude", "FLOAT DEFAULT NULL"),
-            ("longitude", "FLOAT DEFAULT NULL")
+            ("longitude", "FLOAT DEFAULT NULL"),
+            ("kirana_enabled", "BOOLEAN DEFAULT 1"),
+            ("parchi_enabled", "BOOLEAN DEFAULT 1")
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE locations ADD COLUMN {col} {col_type}"))
@@ -644,6 +652,8 @@ async def upload_image_file(
 async def upload_parchi_image(
     request: Request,
     file: Optional[UploadFile] = File(None),
+    city: Optional[str] = Query(None),
+    pincode: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     caller: dict = Depends(require_authenticated_user)
 ):
@@ -654,6 +664,13 @@ async def upload_parchi_image(
             status_code=400,
             detail="Kirana Parchi upload is currently OFFLINE (disabled by Admin)."
         )
+    if (city and city.strip()) or (pincode and pincode.strip()):
+        matched_loc = _match_location_for_order(city or "", pincode or "", db)
+        if matched_loc and not matched_loc.get("parchi_enabled", True):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Kirana Parchi service is currently OFFLINE for {matched_loc.get('city')} ({matched_loc.get('region')})."
+            )
     client_ip = request.client.host if request.client else "unknown"
     if not check_rate_limit(f"parchi_{client_ip}", limit=15, window_sec=60):
         raise HTTPException(status_code=429, detail="Too many uploads. Please wait a minute.")
@@ -4267,6 +4284,69 @@ def update_user_by_admin(
     }
 
 # PRODUCT API ENDPOINTS
+def _normalize_service_cities_list(raw_cities: Any) -> List[str]:
+    if not raw_cities:
+        return []
+    if isinstance(raw_cities, list):
+        items = raw_cities
+    else:
+        txt = str(raw_cities).strip()
+        if txt.startswith("["):
+            try:
+                parsed = json.loads(txt)
+                items = parsed if isinstance(parsed, list) else []
+            except Exception:
+                items = txt.split(",")
+        else:
+            items = txt.split(",")
+    cleaned: List[str] = []
+    seen = set()
+    for it in items:
+        s = str(it or "").strip()
+        if s and s.lower() not in seen:
+            seen.add(s.lower())
+            cleaned.append(s)
+    return cleaned
+
+def _product_extra_fields(product_data: schemas.ProductCreate, _caller: dict, existing_prod: Any = None) -> Dict[str, Any]:
+    s_reg = str(getattr(product_data, "service_region", None) or "All").strip() or "All"
+    cities_list = _normalize_service_cities_list(getattr(product_data, "service_cities", ""))
+    s_cities = ", ".join(cities_list)
+    is_deal = _parse_bool_flag(getattr(product_data, "is_deal_item", False), False)
+    try:
+        d_min = max(0.0, float(getattr(product_data, "deal_min_order", 200.0) if getattr(product_data, "deal_min_order", None) is not None else 200.0))
+    except Exception:
+        d_min = 200.0
+    try:
+        d_max_qty = max(1, min(20, int(getattr(product_data, "max_qty_per_order", 1) if getattr(product_data, "max_qty_per_order", None) is not None else 1)))
+    except Exception:
+        d_max_qty = 1
+    raw_freq = str(getattr(product_data, "deal_frequency", None) or "daily").strip().lower()
+    d_freq = raw_freq if raw_freq in ("per_order", "daily", "once") else "daily"
+    if not _is_caller_admin(_caller) and is_deal and d_min < 1.0:
+        d_min = 200.0
+    return {
+        "service_region": s_reg,
+        "service_cities": s_cities,
+        "is_deal_item": is_deal,
+        "deal_min_order": d_min,
+        "max_qty_per_order": d_max_qty,
+        "deal_frequency": d_freq,
+    }
+
+def _product_matches_location(prod: Dict[str, Any], dest_city: Optional[str], dest_region: Optional[str]) -> bool:
+    p_reg = str(prod.get("service_region") or "All").strip()
+    if p_reg and p_reg.lower() != "all" and dest_region:
+        if _normalize_region_key(p_reg) != _normalize_region_key(dest_region):
+            return False
+    cities = _normalize_service_cities_list(prod.get("service_cities"))
+    if cities and dest_city:
+        clean_dest = re.sub(r"\s*\(pincode:\s*[^)]+\)\s*$", "", str(dest_city).strip(), flags=re.I).strip().lower()
+        city_set = {c.lower() for c in cities}
+        if clean_dest not in city_set and not any(c in clean_dest or clean_dest in c for c in city_set):
+            return False
+    return True
+
 @app.get("/api/products", response_model=List[schemas.ProductResponse])
 def get_products(
     response: Response,
@@ -4319,7 +4399,13 @@ def get_products(
                     stock_quantity=int(p.get("stock_quantity", 50)) if (p.get("stock_quantity") is not None and str(p.get("stock_quantity")).lstrip("-").isdigit()) else 50,
                     show_stock_to_customer=bool(p.get("show_stock_to_customer", True)) if p.get("show_stock_to_customer") is not None else True,
                     variants=p.get("variants"),
-                    food_type=p.get("food_type")
+                    food_type=p.get("food_type"),
+                    service_region=str(p.get("service_region") or "All"),
+                    service_cities=str(p.get("service_cities") or ""),
+                    is_deal_item=_parse_bool_flag(p.get("is_deal_item"), False),
+                    deal_min_order=float(p.get("deal_min_order") if p.get("deal_min_order") is not None else 200.0),
+                    max_qty_per_order=int(p.get("max_qty_per_order") if p.get("max_qty_per_order") is not None else 1),
+                    deal_frequency=str(p.get("deal_frequency") or "daily")
                 ))
             return res
         except Exception as m_err:
@@ -4379,6 +4465,7 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
         eff_sup_uid_str = product_data.supplier_user_id
 
     sup_uid = int(eff_sup_uid_str) if (eff_sup_uid_str and str(eff_sup_uid_str).isdigit()) else None
+    extra = _product_extra_fields(product_data, _supplier)
     new_product = models.Product(
         id=product_id,
         title=product_data.title,
@@ -4397,7 +4484,13 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
         is_online=is_on,
         in_stock=in_st,
         stock_quantity=st_qty,
-        show_stock_to_customer=sh_st
+        show_stock_to_customer=sh_st,
+        service_region=extra["service_region"],
+        service_cities=extra["service_cities"],
+        is_deal_item=extra["is_deal_item"],
+        deal_min_order=extra["deal_min_order"],
+        max_qty_per_order=extra["max_qty_per_order"],
+        deal_frequency=extra["deal_frequency"]
     )
     db.add(new_product)
     db.commit()
@@ -4425,7 +4518,8 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
                 "stock_quantity": st_qty,
                 "show_stock_to_customer": sh_st,
                 "variants": product_data.variants,
-                "food_type": product_data.food_type
+                "food_type": product_data.food_type,
+                **extra
             })
             print(f"[MONGODB SYNC SUCCESS] Product '{new_product.title}' saved to MongoDB Atlas!")
         except Exception as m_err:
@@ -4439,6 +4533,8 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
     setattr(new_product, 'show_stock_to_customer', sh_st)
     setattr(new_product, 'variants', product_data.variants)
     setattr(new_product, 'food_type', product_data.food_type)
+    for k, v in extra.items():
+        setattr(new_product, k, v)
     return new_product
 
 @app.put("/api/products/{product_id}", response_model=schemas.ProductResponse)
@@ -4467,6 +4563,7 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
     in_st = bool(product_data.in_stock if product_data.in_stock is not None else True)
     st_qty = max(0, int(product_data.stock_quantity if product_data.stock_quantity is not None else 50))
     sh_st = bool(product_data.show_stock_to_customer if product_data.show_stock_to_customer is not None else True)
+    extra = _product_extra_fields(product_data, _supplier, existing_prod=product or m_existing)
     if mongo_db.is_mongo_active():
         try:
             mongo_db.mongo_save_product({
@@ -4489,7 +4586,8 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
                 "stock_quantity": st_qty,
                 "show_stock_to_customer": sh_st,
                 "variants": product_data.variants,
-                "food_type": product_data.food_type
+                "food_type": product_data.food_type,
+                **extra
             })
         except Exception as m_err:
             print(f"[MONGODB UPDATE WARNING]: {m_err}")
@@ -4516,6 +4614,12 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
             product.stock_quantity = st_qty
         if product_data.show_stock_to_customer is not None:
             product.show_stock_to_customer = bool(product_data.show_stock_to_customer)
+        product.service_region = extra["service_region"]
+        product.service_cities = extra["service_cities"]
+        product.is_deal_item = extra["is_deal_item"]
+        product.deal_min_order = extra["deal_min_order"]
+        product.max_qty_per_order = extra["max_qty_per_order"]
+        product.deal_frequency = extra["deal_frequency"]
         db.commit()
         db.refresh(product)
         setattr(product, 'supplier_company_name', eff_sup_comp)
@@ -4526,6 +4630,8 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         setattr(product, 'show_stock_to_customer', sh_st)
         setattr(product, 'variants', product_data.variants)
         setattr(product, 'food_type', product_data.food_type)
+        for k, v in extra.items():
+            setattr(product, k, v)
         return product
 
     return schemas.ProductResponse(
@@ -4547,7 +4653,8 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         supplier_user_id=eff_sup_uid_str,
         is_online=is_on,
         variants=product_data.variants,
-        food_type=product_data.food_type
+        food_type=product_data.food_type,
+        **extra
     )
 
 @app.api_route("/api/products/{product_id}/stock", methods=["POST", "PUT", "PATCH"])
@@ -5374,8 +5481,98 @@ def _lookup_catalog_product(item_id: str, db: Session) -> Optional[Dict[str, Any
             "is_online": bool(getattr(sp, "is_online", True)),
             "in_stock": bool(getattr(sp, "in_stock", True)),
             "variants": getattr(sp, "variants", None),
+            "service_region": getattr(sp, "service_region", "All") or "All",
+            "service_cities": getattr(sp, "service_cities", "") or "",
+            "is_deal_item": _parse_bool_flag(getattr(sp, "is_deal_item", False), False),
+            "deal_min_order": float(getattr(sp, "deal_min_order", 200.0) if getattr(sp, "deal_min_order", None) is not None else 200.0),
+            "max_qty_per_order": int(getattr(sp, "max_qty_per_order", 1) if getattr(sp, "max_qty_per_order", None) is not None else 1),
+            "deal_frequency": str(getattr(sp, "deal_frequency", "daily") or "daily"),
         }
     return None
+
+def _to_ist_date_str(raw_dt: Optional[str]) -> str:
+    txt = str(raw_dt or "").strip()
+    if not txt:
+        return (datetime.datetime.utcnow() + datetime.timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d")
+    try:
+        iso_clean = txt.replace("Z", "+00:00")
+        dt = datetime.datetime.fromisoformat(iso_clean)
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+        else:
+            dt = dt + datetime.timedelta(hours=5, minutes=30)
+        return dt.strftime("%Y-%m-%d")
+    except Exception:
+        return txt[:10]
+
+def _has_user_claimed_deal_recently(
+    db: Session,
+    user_id: Optional[str],
+    phone_10: str,
+    deal_prod_ids: set,
+    frequency: str
+) -> bool:
+    freq = str(frequency or "daily").strip().lower()
+    if freq == "per_order":
+        return False
+    today_ist = (datetime.datetime.utcnow() + datetime.timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d")
+    target_uid = str(user_id or "").strip().lower()
+    target_p10 = re.sub(r"\D", "", str(phone_10 or ""))[-10:]
+
+    def _order_matches_buyer_and_has_deal(ord_user: Any, ord_date: Any, delivery_obj: Any, items_obj: Any, status_val: Any) -> bool:
+        st_l = str(status_val or "").strip().lower()
+        if "cancel" in st_l:
+            return False
+        deliv = delivery_obj if isinstance(delivery_obj, dict) else {}
+        o_phone = re.sub(r"\D", "", str(deliv.get("phone") or ""))[-10:]
+        o_uid = str(ord_user or "").strip().lower()
+        buyer_match = (target_p10 and o_phone == target_p10) or (target_uid and o_uid == target_uid)
+        if not buyer_match:
+            return False
+        if freq == "daily":
+            if _to_ist_date_str(str(ord_date or "")) != today_ist:
+                return False
+        it_list = items_obj if isinstance(items_obj, list) else []
+        for it in it_list:
+            if not isinstance(it, dict):
+                continue
+            it_id = str(it.get("baseProductId") or it.get("id") or "").split("__v_")[0].strip()
+            if _parse_bool_flag(it.get("is_deal_item"), False) or (it_id and it_id in deal_prod_ids):
+                return True
+        return False
+
+    if mongo_db.is_mongo_active():
+        try:
+            for mo in (mongo_db.mongo_get_all_orders() or []):
+                if _order_matches_buyer_and_has_deal(
+                    mo.get("user_id") or mo.get("userId"),
+                    mo.get("date") or mo.get("created_at"),
+                    mo.get("delivery"),
+                    mo.get("items"),
+                    mo.get("status")
+                ):
+                    return True
+        except Exception:
+            pass
+
+    for so in db.query(models.Order).all():
+        try:
+            d_obj = json.loads(so.delivery_json) if so.delivery_json else {}
+        except Exception:
+            d_obj = {}
+        try:
+            i_obj = json.loads(so.items_json) if so.items_json else []
+        except Exception:
+            i_obj = []
+        if _order_matches_buyer_and_has_deal(
+            so.user_id,
+            so.date or (so.created_at.isoformat() if so.created_at else ""),
+            d_obj,
+            i_obj,
+            so.status
+        ):
+            return True
+    return False
 
 def _match_location_for_order(city_val: str, pin_val: str, db: Session) -> Optional[Dict[str, Any]]:
     """Resolve destination location from MongoDB Atlas or SQLite using exact/pincode matching."""
@@ -5396,6 +5593,8 @@ def _match_location_for_order(city_val: str, pin_val: str, db: Session) -> Optio
                     "distance_km": _parse_opt_float(l.get("distance_km")),
                     "min_order_value": _parse_opt_float(l.get("min_order_value")),
                     "is_active": _parse_loc_is_active(l.get("is_active", True)),
+                    "kirana_enabled": _parse_bool_flag(l.get("kirana_enabled"), True),
+                    "parchi_enabled": _parse_bool_flag(l.get("parchi_enabled"), True),
                 })
     if not locs:
         for l in db.query(models.Location).all():
@@ -5411,6 +5610,8 @@ def _match_location_for_order(city_val: str, pin_val: str, db: Session) -> Optio
                 "distance_km": l.distance_km,
                 "min_order_value": getattr(l, "min_order_value", None),
                 "is_active": _parse_loc_is_active(getattr(l, "is_active", True)),
+                "kirana_enabled": _parse_bool_flag(getattr(l, "kirana_enabled", True), True),
+                "parchi_enabled": _parse_bool_flag(getattr(l, "parchi_enabled", True), True),
             })
 
     if not locs:
@@ -5555,11 +5756,15 @@ def create_order(
 
     sanitized_items: List[Dict[str, Any]] = []
     computed_subtotal = 0.0
+    regular_subtotal = 0.0
     total_qty = 0
     has_parchi_order = False
     resolved_parchi_note = ""
     resolved_parchi_image = ""
     platform_flags = _get_platform_feature_flags(db)
+    loc_kirana_enabled = bool(matched_loc.get("kirana_enabled", True))
+    loc_parchi_enabled = bool(matched_loc.get("parchi_enabled", True))
+    deal_items_claimed: List[tuple] = []
 
     for raw_it in raw_items:
         if not isinstance(raw_it, dict):
@@ -5575,10 +5780,10 @@ def create_order(
             raise HTTPException(status_code=400, detail="Item quantity must be between 1 and 100.")
 
         if item_id == "kirana_parchi" or item_id.startswith("kirana_parchi__"):
-            if not platform_flags["parchi_enabled"]:
+            if not platform_flags["parchi_enabled"] or not loc_parchi_enabled:
                 raise HTTPException(
                     status_code=400,
-                    detail="Kirana Parchi orders are currently OFFLINE (disabled by Admin)."
+                    detail=f"Kirana Parchi orders are currently OFFLINE for {matched_loc.get('city')} ({dest_region})."
                 )
             p_note = str(raw_it.get("parchi_note") or del_dict.get("parchi_note") or "").strip()[:1000]
             p_img_raw = str(raw_it.get("parchi_image") or raw_it.get("image") or del_dict.get("parchi_image") or "").strip()
@@ -5586,10 +5791,10 @@ def create_order(
             if not p_note and not p_img:
                 raise HTTPException(status_code=400, detail="Kirana Parchi order requires either a handwritten list photo or item notes.")
             target_store = str(raw_it.get("supplier_company_name") or raw_it.get("supplier_name") or "Dropzyy Direct Mandi").strip()[:80]
-            if _is_platform_direct_name(target_store) and not platform_flags["direct_mandi_open"]:
+            if _is_platform_direct_name(target_store) and (not platform_flags["direct_mandi_open"] or not loc_kirana_enabled):
                 raise HTTPException(
                     status_code=400,
-                    detail="Dropzyy Direct Mandi is currently OFFLINE. Please choose another online Kirana store or try later."
+                    detail=f"Dropzyy Direct Mandi is currently OFFLINE for {matched_loc.get('city')} ({dest_region}). Please choose another online Kirana store."
                 )
             has_parchi_order = True
             resolved_parchi_note = resolved_parchi_note or p_note
@@ -5616,10 +5821,16 @@ def create_order(
             raise HTTPException(status_code=400, detail=f"Unknown or unavailable product: {raw_it.get('title', item_id)}")
 
         prod_sup_name = str(db_prod.get("supplier_company_name") or db_prod.get("supplier_name") or "")
-        if _is_platform_direct_name(prod_sup_name) and not platform_flags["direct_mandi_open"]:
+        if _is_platform_direct_name(prod_sup_name) and (not platform_flags["direct_mandi_open"] or not loc_kirana_enabled):
             raise HTTPException(
                 status_code=400,
-                detail=f"Dropzyy Direct Mandi is currently OFFLINE, so '{db_prod.get('title')}' cannot be ordered right now."
+                detail=f"Dropzyy Direct Mandi is currently OFFLINE for {matched_loc.get('city')} ({dest_region}), so '{db_prod.get('title')}' cannot be ordered right now."
+            )
+
+        if not _product_matches_location(db_prod, matched_loc.get("city"), dest_region):
+            raise HTTPException(
+                status_code=400,
+                detail=f"'{db_prod.get('title')}' is not available for delivery in {matched_loc.get('city')} ({dest_region})."
             )
 
         if db_prod.get("is_online") is False or db_prod.get("in_stock") is False:
@@ -5662,8 +5873,11 @@ def create_order(
         if unit_price <= 0:
             raise HTTPException(status_code=400, detail=f"Invalid price configuration for '{db_prod.get('title')}'.")
 
+        is_deal = _parse_bool_flag(db_prod.get("is_deal_item"), False)
         line_price = round(unit_price, 2)
         computed_subtotal += line_price * qty
+        if not is_deal:
+            regular_subtotal += line_price * qty
         total_qty += qty
 
         clean_item = {
@@ -5677,12 +5891,44 @@ def create_order(
             "supplier_name": str(db_prod.get("supplier_name") or "Dropzyy Direct"),
             "supplier_company_name": str(db_prod.get("supplier_company_name") or db_prod.get("supplier_name") or "Dropzyy Direct"),
             "supplier_user_id": db_prod.get("supplier_user_id"),
+            "is_deal_item": is_deal,
         }
         if req_variant:
             clean_item["variantName"] = req_variant
+        if is_deal:
+            deal_items_claimed.append((db_prod, qty, clean_item))
         sanitized_items.append(clean_item)
 
     computed_subtotal = round(computed_subtotal, 2)
+    regular_subtotal = round(regular_subtotal, 2)
+
+    # 3b. Enforce ₹1 / Steal Deal caps, ₹200+ regular-cart unlock, and user frequency rules
+    if deal_items_claimed:
+        if len(deal_items_claimed) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Only 1 ₹1 / Steal Deal item is allowed per order."
+            )
+        dp, dq, _ = deal_items_claimed[0]
+        dp_title = str(dp.get("title") or "Steal Deal item")
+        max_q = max(1, int(dp.get("max_qty_per_order") or 1))
+        if dq > max_q:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Quantity limit: You can order at most {max_q} unit(s) of '{dp_title}' per order."
+            )
+        req_min = max(0.0, float(dp.get("deal_min_order") if dp.get("deal_min_order") is not None else 200.0))
+        if regular_subtotal < req_min:
+            raise HTTPException(
+                status_code=400,
+                detail=f"'{dp_title}' requires at least ₹{int(req_min)} in regular items (current: ₹{int(regular_subtotal)}). Handwritten ₹0 Parchi does not count toward ₹{int(req_min)}."
+            )
+        dp_freq = str(dp.get("deal_frequency") or "daily").strip().lower()
+        deal_id_set = {str(dp.get("id") or "")}
+        if _has_user_claimed_deal_recently(db, resolved_user_id, phone_10, deal_id_set, dp_freq):
+            if dp_freq == "once":
+                raise HTTPException(status_code=400, detail=f"'{dp_title}' is limited to 1 order per customer.")
+            raise HTTPException(status_code=400, detail=f"Daily Steal Deal limit reached: Only 1 ₹1 Deal order per day per customer.")
 
     # 4. Enforce minimum order value
     eff_min_order = matched_loc.get("min_order_value")
@@ -5758,10 +6004,11 @@ def create_order(
 
         d_type = str(matched_coupon.get("discount_type") or "flat").strip().lower()
         d_val = float(matched_coupon.get("discount_value") or 0.0)
+        coupon_base = regular_subtotal if deal_items_claimed else computed_subtotal
         if d_type == "flat":
-            computed_discount = float(min(computed_subtotal, round(d_val)))
+            computed_discount = float(min(coupon_base, round(d_val)))
         else:
-            computed_discount = float(min(computed_subtotal, round(computed_subtotal * (d_val / 100.0))))
+            computed_discount = float(min(coupon_base, round(coupon_base * (d_val / 100.0))))
         computed_discount = max(0.0, computed_discount)
         validated_coupon_code = raw_coupon_code
 
@@ -6390,7 +6637,9 @@ def get_locations(db: Session = Depends(get_db), token_user: Optional[dict] = De
                     delivery_charge=d_charge,
                     distance_km=d_km,
                     min_order_value=d_min,
-                    is_active=is_act
+                    is_active=is_act,
+                    kirana_enabled=_parse_bool_flag(l.get("kirana_enabled"), True),
+                    parchi_enabled=_parse_bool_flag(l.get("parchi_enabled"), True)
                 ))
             return res
 
@@ -6418,7 +6667,9 @@ def get_locations(db: Session = Depends(get_db), token_user: Optional[dict] = De
             delivery_charge=l.delivery_charge,
             distance_km=l.distance_km,
             min_order_value=getattr(l, "min_order_value", None),
-            is_active=is_act
+            is_active=is_act,
+            kirana_enabled=_parse_bool_flag(getattr(l, "kirana_enabled", True), True),
+            parchi_enabled=_parse_bool_flag(getattr(l, "parchi_enabled", True), True)
         ))
     return res
 
@@ -6433,6 +6684,8 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
     if (lat_val is None or lng_val is None) and city_lower in DEFAULT_SAVDA_COORDS_LOOKUP:
         lat_val, lng_val = DEFAULT_SAVDA_COORDS_LOOKUP[city_lower]
     is_active_val = True if loc_data.is_active is None else _parse_loc_is_active(loc_data.is_active)
+    kirana_val = _parse_bool_flag(loc_data.kirana_enabled, True)
+    parchi_val = _parse_bool_flag(loc_data.parchi_enabled, True)
     
     all_l = []
     if mongo_db.is_mongo_active():
@@ -6462,7 +6715,9 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         delivery_charge=loc_data.delivery_charge,
         distance_km=loc_data.distance_km,
         min_order_value=loc_data.min_order_value,
-        is_active=is_active_val
+        is_active=is_active_val,
+        kirana_enabled=kirana_val,
+        parchi_enabled=parchi_val
     )
     db.add(new_loc)
     db.commit()
@@ -6487,7 +6742,9 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
                 "delivery_charge": new_loc.delivery_charge,
                 "distance_km": new_loc.distance_km,
                 "min_order_value": new_loc.min_order_value,
-                "is_active": is_active_val
+                "is_active": is_active_val,
+                "kirana_enabled": kirana_val,
+                "parchi_enabled": parchi_val
             })
             print(f"[MONGODB SYNC SUCCESS] Location '{new_loc.city}' ({new_loc.pincode}) [{region_clean}] saved to MongoDB Atlas!")
         except Exception as err:
@@ -6505,7 +6762,9 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         delivery_charge=new_loc.delivery_charge,
         distance_km=new_loc.distance_km,
         min_order_value=new_loc.min_order_value,
-        is_active=is_active_val
+        is_active=is_active_val,
+        kirana_enabled=kirana_val,
+        parchi_enabled=parchi_val
     )
 
 @app.put("/api/locations/{location_id}", response_model=schemas.LocationResponse)
@@ -6543,6 +6802,10 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
             target_loc.min_order_value = data.min_order_value
         if "is_active" in fields_set or data.is_active is not None:
             target_loc.is_active = _parse_loc_is_active(data.is_active)
+        if ("kirana_enabled" in fields_set or data.kirana_enabled is not None) and data.kirana_enabled is not None:
+            target_loc.kirana_enabled = _parse_bool_flag(data.kirana_enabled, True)
+        if ("parchi_enabled" in fields_set or data.parchi_enabled is not None) and data.parchi_enabled is not None:
+            target_loc.parchi_enabled = _parse_bool_flag(data.parchi_enabled, True)
         db.commit()
         db.refresh(target_loc)
 
@@ -6569,6 +6832,10 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
                 update_fields["min_order_value"] = data.min_order_value
             if "is_active" in fields_set or data.is_active is not None:
                 update_fields["is_active"] = _parse_loc_is_active(data.is_active)
+            if data.kirana_enabled is not None:
+                update_fields["kirana_enabled"] = _parse_bool_flag(data.kirana_enabled, True)
+            if data.parchi_enabled is not None:
+                update_fields["parchi_enabled"] = _parse_bool_flag(data.parchi_enabled, True)
 
             or_clauses = [{"id": clean_id}, {"city": clean_id}, {"area": clean_id}]
             if len(clean_id) == 24:
@@ -6594,6 +6861,8 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
     res_region = (data.region.strip() if (data.region and data.region.strip()) else (getattr(target_loc, "region", None) if target_loc else "Jalgaon")) or "Jalgaon"
     res_lat = _parse_opt_float(data.latitude) if ("latitude" in fields_set or data.latitude is not None) else getattr(target_loc, "latitude", None)
     res_lng = _parse_opt_float(data.longitude) if ("longitude" in fields_set or data.longitude is not None) else getattr(target_loc, "longitude", None)
+    res_kirana = _parse_bool_flag(data.kirana_enabled, True) if data.kirana_enabled is not None else _parse_bool_flag(getattr(target_loc, "kirana_enabled", True) if target_loc else True, True)
+    res_parchi = _parse_bool_flag(data.parchi_enabled, True) if data.parchi_enabled is not None else _parse_bool_flag(getattr(target_loc, "parchi_enabled", True) if target_loc else True, True)
 
     return schemas.LocationResponse(
         id=target_loc.id if target_loc else clean_id,
@@ -6606,8 +6875,54 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
         delivery_charge=res_charge,
         distance_km=res_km,
         min_order_value=res_min,
-        is_active=res_active
+        is_active=res_active,
+        kirana_enabled=res_kirana,
+        parchi_enabled=res_parchi
     )
+
+@app.put("/api/admin/locations/region-toggles")
+def update_region_service_toggles(
+    data: schemas.RegionServiceTogglesUpdate,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin)
+):
+    """Bulk toggle Kirana Mart and/or Parchi across every location in a Region (Admin Only)."""
+    target_norm = _normalize_region_key(data.region)
+    if data.kirana_enabled is None and data.parchi_enabled is None:
+        raise HTTPException(status_code=400, detail="Provide kirana_enabled and/or parchi_enabled.")
+
+    updated_count = 0
+    for loc in db.query(models.Location).all():
+        if _normalize_region_key(getattr(loc, "region", None)) == target_norm:
+            if data.kirana_enabled is not None:
+                loc.kirana_enabled = _parse_bool_flag(data.kirana_enabled, True)
+            if data.parchi_enabled is not None:
+                loc.parchi_enabled = _parse_bool_flag(data.parchi_enabled, True)
+            updated_count += 1
+    db.commit()
+
+    if mongo_db.is_mongo_active():
+        try:
+            db_m = mongo_db.get_mongo_db()
+            upd = {}
+            if data.kirana_enabled is not None:
+                upd["kirana_enabled"] = _parse_bool_flag(data.kirana_enabled, True)
+            if data.parchi_enabled is not None:
+                upd["parchi_enabled"] = _parse_bool_flag(data.parchi_enabled, True)
+            for ml in (mongo_db.mongo_get_all_locations() or []):
+                if _normalize_region_key(ml.get("region")) == target_norm:
+                    db_m.locations.update_one({"id": ml.get("id")}, {"$set": upd})
+                    updated_count = max(updated_count, 1)
+        except Exception as err:
+            print(f"[MONGO REGION TOGGLE ERR]: {err}")
+
+    return {
+        "status": "success",
+        "region": data.region,
+        "updated_locations": updated_count,
+        "kirana_enabled": data.kirana_enabled,
+        "parchi_enabled": data.parchi_enabled,
+    }
 
 @app.put("/api/locations/{location_id}/toggle-status")
 def toggle_location_status(location_id: str, payload: dict, db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):

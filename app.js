@@ -450,16 +450,75 @@ window.isPlatformDirectName = function(name) {
     return PLATFORM_DIRECT_KEYWORDS.some(k => clean === k || clean.includes(k));
 };
 
+window.getSelectedCityLocation = function() {
+    const locations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
+        : ((typeof state !== 'undefined' && Array.isArray(state.serviceableLocations)) ? state.serviceableLocations : []);
+    let rawSel = null;
+    try { rawSel = JSON.parse(sessionStorage.getItem('dropzyy_selected_location') || 'null'); } catch (e) {}
+    if (rawSel && typeof window.findMatchingLocation === 'function') {
+        const m = window.findMatchingLocation(locations, rawSel.area || rawSel.city, rawSel.pincode, rawSel.id);
+        if (m) return m;
+    }
+    return rawSel || null;
+};
+
+window.isDirectMandiOnlineForLocation = function(loc = null) {
+    if (typeof state !== 'undefined' && state && state.deliverySettings) {
+        const v = state.deliverySettings.direct_mandi_open;
+        if (v === false || v === 0 || v === 'false' || v === '0') return false;
+    }
+    const targetLoc = loc || (typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null);
+    if (targetLoc && (targetLoc.kirana_enabled === false || targetLoc.kirana_enabled === 0 || targetLoc.kirana_enabled === 'false')) {
+        return false;
+    }
+    return true;
+};
+
+window.isParchiEnabledForLocation = function(loc = null) {
+    if (typeof state !== 'undefined' && state && state.deliverySettings) {
+        const v = state.deliverySettings.parchi_enabled;
+        if (v === false || v === 0 || v === 'false' || v === '0') return false;
+    }
+    const targetLoc = loc || (typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null);
+    if (targetLoc && (targetLoc.parchi_enabled === false || targetLoc.parchi_enabled === 0 || targetLoc.parchi_enabled === 'false')) {
+        return false;
+    }
+    return true;
+};
+
 window.isDirectMandiOnline = function() {
-    if (typeof state === 'undefined' || !state || !state.deliverySettings) return true;
-    const v = state.deliverySettings.direct_mandi_open;
-    return !(v === false || v === 0 || v === 'false' || v === '0');
+    return window.isDirectMandiOnlineForLocation(null);
 };
 
 window.isParchiFeatureEnabled = function() {
-    if (typeof state === 'undefined' || !state || !state.deliverySettings) return true;
-    const v = state.deliverySettings.parchi_enabled;
-    return !(v === false || v === 0 || v === 'false' || v === '0');
+    return window.isParchiEnabledForLocation(null);
+};
+
+window.isProductAvailableForLocation = function(product) {
+    if (!product) return true;
+    const isAdminOrSupplier = typeof state !== 'undefined' && state && state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || state.currentUser.role === 'supplier');
+    if (isAdminOrSupplier) return true;
+
+    const pReg = String(product.service_region || 'All').trim();
+    const selLoc = window.getSelectedCityLocation();
+    const selRegion = selLoc ? window.getLocationRegion(selLoc) : (typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null);
+
+    if (pReg && pReg.toLowerCase() !== 'all' && selRegion) {
+        if (pReg.toLowerCase() !== selRegion.toLowerCase()) return false;
+    }
+
+    const rawCities = String(product.service_cities || '').trim();
+    if (rawCities && selLoc) {
+        const cityList = rawCities.split(',').map(c => c.trim().toLowerCase()).filter(Boolean);
+        const selCity = String(selLoc.area || selLoc.city || '').trim().toLowerCase();
+        if (cityList.length > 0 && selCity) {
+            if (!cityList.includes(selCity) && !cityList.some(c => selCity.includes(c) || c.includes(selCity))) {
+                return false;
+            }
+        }
+    }
+    return true;
 };
 
 window.syncParchiVisibilityUI = function() {
@@ -1398,7 +1457,13 @@ async function fetchProductsFromAPI() {
                         stock_quantity: (p.stock_quantity !== undefined && p.stock_quantity !== null) ? p.stock_quantity : 50,
                         show_stock_to_customer: p.show_stock_to_customer !== false,
                         variants: p.variants || null,
-                        food_type: p.food_type || null
+                        food_type: p.food_type || null,
+                        service_region: p.service_region || 'All',
+                        service_cities: p.service_cities || '',
+                        is_deal_item: Boolean(p.is_deal_item),
+                        deal_min_order: (p.deal_min_order !== undefined && p.deal_min_order !== null) ? Number(p.deal_min_order) : 200,
+                        max_qty_per_order: (p.max_qty_per_order !== undefined && p.max_qty_per_order !== null) ? Number(p.max_qty_per_order) : 1,
+                        deal_frequency: p.deal_frequency || 'daily'
                     }));
 
                 state.products = apiProducts;
@@ -1466,9 +1531,12 @@ async function fetchLocationsFromAPI() {
                         delivery_charge: (l.delivery_charge !== undefined && l.delivery_charge !== null && l.delivery_charge !== '') ? parseFloat(l.delivery_charge) : null,
                         distance_km: (l.distance_km !== undefined && l.distance_km !== null && l.distance_km !== '') ? parseFloat(l.distance_km) : null,
                         min_order_value: (l.min_order_value !== undefined && l.min_order_value !== null && l.min_order_value !== '') ? parseFloat(l.min_order_value) : null,
-                        is_active: l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false'
+                        is_active: l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false',
+                        kirana_enabled: l.kirana_enabled !== false && l.kirana_enabled !== 0 && l.kirana_enabled !== 'false',
+                        parchi_enabled: l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false'
                     };
                 });
+                if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
                 if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
                 if (typeof renderAdminLocationsList === 'function') renderAdminLocationsList();
                 if (typeof renderHeaderLocationSelector === 'function') renderHeaderLocationSelector();
@@ -3186,9 +3254,86 @@ window.clearRestaurantFilter = function() {
     renderCategoryPills();
 };
 
+window.renderStealDealsShelf = function() {
+    const slot = document.getElementById('stealDealBannerSlot');
+    if (!slot || typeof state === 'undefined') return;
+    const isSupplierUser = state.currentUser && state.currentUser.role === 'supplier';
+    if (isSupplierUser || state.storeMode === 'food') {
+        slot.classList.add('hidden');
+        slot.innerHTML = '';
+        return;
+    }
+
+    const dealProds = (state.products || []).filter(p => {
+        if (!p || !p.is_deal_item) return false;
+        if (!isProductOnline(p)) return false;
+        const inStock = p.in_stock !== false && (p.stock_quantity === undefined || p.stock_quantity === null || Number(p.stock_quantity) > 0);
+        if (!inStock) return false;
+        if (typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(p)) return false;
+        return true;
+    });
+
+    if (dealProds.length === 0) {
+        slot.classList.add('hidden');
+        slot.innerHTML = '';
+        return;
+    }
+
+    const status = window.getCartDealStatus ? window.getCartDealStatus(dealProds) : { regularSubtotal: 0, requiredMin: 200, missingAmount: 200, dealItems: [] };
+    const reqMin = Math.max(1, Number(dealProds[0].deal_min_order || status.requiredMin || 200));
+    const regSub = Number(status.regularSubtotal || 0);
+    const unlocked = regSub >= reqMin;
+    const missing = Math.max(0, Math.ceil(reqMin - regSub));
+    const pct = Math.min(100, Math.round((regSub / reqMin) * 100));
+
+    slot.classList.remove('hidden');
+    slot.classList.toggle('is-unlocked', unlocked);
+    slot.innerHTML = `
+        <div class="steal-deal-header">
+            <div style="font-weight: 800; font-size: 0.96rem; color: #065F46; display: flex; align-items: center; gap: 7px;">
+                <span style="background: #10B981; color: #FFF; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 800;">⚡ ₹1 STEAL DEAL</span>
+                <span>Fresh Vegetable Offer (Max 1/order)</span>
+            </div>
+            <div style="font-size: 0.8rem; font-weight: 800; color: ${unlocked ? '#047857' : '#B45309'};">
+                ${unlocked ? `🟢 UNLOCKED! (Cart: ₹${Math.round(regSub)})` : `🔒 Add ₹${missing} more regular items (₹${Math.round(regSub)} / ₹${reqMin})`}
+            </div>
+        </div>
+        <div class="steal-deal-progress-track">
+            <div class="steal-deal-progress-fill" style="width: ${pct}%;"></div>
+        </div>
+        <div class="steal-deal-cards-row">
+            ${dealProds.map(dp => {
+                const inCart = state.cart.some(ci => String(ci.baseProductId || ci.id) === String(dp.id));
+                const maxQ = Math.max(1, Number(dp.max_qty_per_order || 1));
+                const dpMin = Number(dp.deal_min_order || reqMin || 200);
+                const dpUnlocked = regSub >= dpMin;
+                return `
+                    <div class="steal-deal-card">
+                        <img src="${dp.image || 'dropzyy-logo.png'}" alt="${dp.title}" onerror="this.src='dropzyy-logo.png'">
+                        <div style="flex: 1; min-width: 0;">
+                            <div style="font-size: 0.82rem; font-weight: 800; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${dp.title}</div>
+                            <div style="font-size: 0.72rem; color: #64748B;">${dp.unit || ''} • Max ${maxQ}/order</div>
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px;">
+                                <span>
+                                    <strong style="color: #059669; font-size: 0.92rem;">₹${dp.price}</strong>
+                                    ${dp.originalPrice > dp.price ? `<del style="color: #94A3B8; font-size: 0.72rem; margin-left: 3px;">₹${dp.originalPrice}</del>` : ''}
+                                </span>
+                                <button type="button" onclick="addToCart('${dp.id}', 1)" style="border: none; border-radius: 7px; padding: 4px 10px; font-size: 0.74rem; font-weight: 800; cursor: pointer; background: ${inCart ? '#0F172A' : (dpUnlocked ? '#10B981' : '#F59E0B')}; color: #FFFFFF;">
+                                    ${inCart ? '✓ Added' : (dpUnlocked ? `+ Add ₹${dp.price}` : `🔒 Min ₹${dpMin}`)}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    `;
+};
+
 // 7. RENDER PRODUCTS
 function renderProducts() {
     if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+    if (typeof window.renderStealDealsShelf === 'function') window.renderStealDealsShelf();
     const isAdminOrSupplier = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || state.currentUser.role === 'supplier');
     const activeRegionsList = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(true) : ['Jalgaon'];
     const activeCustomerReg = !isAdminOrSupplier && typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
@@ -3197,8 +3342,8 @@ function renderProducts() {
         const isOnline = isProductOnline(p);
         const canEdit = canUserEditProduct(p);
         
-        // Hide offline products from customers browsing the store
-        if (!isOnline && !canEdit) {
+        // Hide offline or location-restricted products from customers browsing the store
+        if ((!isOnline || !window.isProductAvailableForLocation(p)) && !canEdit) {
             return false;
         }
 
@@ -3505,6 +3650,59 @@ function renderProducts() {
     ` : '');
 }
 
+window.getCartDealStatus = function(overrideDealProds = null) {
+    const cart = (typeof state !== 'undefined' && Array.isArray(state.cart)) ? state.cart : [];
+    let regularSubtotal = 0;
+    const dealItems = [];
+    cart.forEach(item => {
+        if (!item) return;
+        const isParchi = item.id === 'kirana_parchi' || String(item.id || '').startsWith('kirana_parchi__');
+        if (isParchi) return;
+        if (item.is_deal_item) {
+            dealItems.push(item);
+        } else {
+            regularSubtotal += (Number(item.price || 0) * Number(item.qty || 1));
+        }
+    });
+    const listForMin = dealItems.length > 0 ? dealItems : (Array.isArray(overrideDealProds) ? overrideDealProds : []);
+    const requiredMin = listForMin.length > 0
+        ? Math.max(...listForMin.map(d => Math.max(0, Number(d.deal_min_order !== undefined && d.deal_min_order !== null ? d.deal_min_order : 200))))
+        : 200;
+    const missingAmount = Math.max(0, Math.ceil(requiredMin - regularSubtotal));
+    let isValidForCheckout = true;
+    let invalidReason = '';
+    if (dealItems.length > 1) {
+        isValidForCheckout = false;
+        invalidReason = 'Only 1 ₹1 / Steal Deal item is allowed per order. Please remove extra deal items.';
+    } else if (dealItems.length === 1) {
+        const d0 = dealItems[0];
+        const maxQ = Math.max(1, Number(d0.max_qty_per_order || 1));
+        const dMin = Math.max(0, Number(d0.deal_min_order !== undefined && d0.deal_min_order !== null ? d0.deal_min_order : 200));
+        if (Number(d0.qty || 1) > maxQ) {
+            isValidForCheckout = false;
+            invalidReason = `Limit reached: max ${maxQ} unit of '${d0.title}' allowed per order.`;
+        } else if (regularSubtotal < dMin) {
+            isValidForCheckout = false;
+            invalidReason = `Add ₹${Math.ceil(dMin - regularSubtotal)} more in regular items (min ₹${dMin}) to unlock '${d0.title}'. Handwritten ₹0 Parchi does not count toward ₹${dMin}.`;
+        }
+    }
+    return {
+        regularSubtotal: Math.round(regularSubtotal * 100) / 100,
+        dealItems,
+        requiredMin,
+        missingAmount,
+        isValidForCheckout,
+        invalidReason
+    };
+};
+
+window.removeDealItemsFromCart = function() {
+    if (typeof state === 'undefined' || !Array.isArray(state.cart)) return;
+    state.cart = state.cart.filter(i => !i || !i.is_deal_item);
+    updateCartUI();
+    showToast('Removed ₹1 Steal Deal item from cart.', 'info');
+};
+
 // 8. CART MANAGEMENT
 async function addToCart(productId, quantity = 1, variantIndex = null) {
     window._mobileCartBarDismissed = false;
@@ -3524,11 +3722,42 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
         return;
     }
 
+    // Guard: Verify product is available for selected city/region
+    if (typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(product)) {
+        showToast(`'${product.title}' is not available in your selected city/region.`, 'error');
+        return;
+    }
+
     // Guard: Verify supplier store is open
     const storeCheck = isSupplierStoreOpen(product);
     if (!storeCheck.isOpen) {
         showToast(`Store is closed: ${storeCheck.reason}`, 'error');
         return;
+    }
+
+    // Guard: ₹1 Steal Deal unlock threshold (₹200+ regular items) and single-item quantity cap
+    if (product.is_deal_item) {
+        const dealStatus = window.getCartDealStatus();
+        const sameStoreActive = state.cart.length > 0 && window.getCanonicalStoreKey(state.cart[0]) === window.getCanonicalStoreKey(product);
+        const effRegularSubtotal = sameStoreActive ? dealStatus.regularSubtotal : 0;
+        const reqMin = Math.max(0, Number(product.deal_min_order !== undefined && product.deal_min_order !== null ? product.deal_min_order : 200));
+        if (effRegularSubtotal < reqMin) {
+            const need = Math.ceil(reqMin - effRegularSubtotal);
+            showToast(`🔒 <strong>Add ₹${need} more regular items</strong> (min ₹${reqMin}) from this store to unlock <strong>${product.title}</strong> for ₹${product.price}! (₹0 Parchi does not count)`, 'warning');
+            return;
+        }
+        const otherDeal = sameStoreActive && dealStatus.dealItems.find(d => String(d.baseProductId || d.id) !== String(product.id));
+        if (otherDeal) {
+            showToast(`Only <strong>1 ₹1 Steal Deal</strong> is allowed per order. Remove "${otherDeal.title}" first to switch.`, 'warning');
+            return;
+        }
+        const maxQ = Math.max(1, Number(product.max_qty_per_order || 1));
+        const curMatch = sameStoreActive ? state.cart.find(ci => String(ci.baseProductId || ci.id) === String(product.id)) : null;
+        const curQty = curMatch ? Number(curMatch.qty || 0) : 0;
+        if (curQty + quantity > maxQ) {
+            showToast(`Limit reached: Max <strong>${maxQ} unit</strong> of '${product.title}' per order!`, 'warning');
+            return;
+        }
     }
 
     // Determine variant if configured
@@ -3673,7 +3902,15 @@ window.syncProductCardSteppers = function() {
 async function updateCartQuantity(productId, delta) {
     const existingIndex = state.cart.findIndex(item => String(item.id) === String(productId));
     if (existingIndex > -1) {
-        const newQty = state.cart[existingIndex].qty + delta;
+        const curItem = state.cart[existingIndex];
+        const newQty = curItem.qty + delta;
+        if (delta > 0 && curItem.is_deal_item) {
+            const maxQ = Math.max(1, Number(curItem.max_qty_per_order || 1));
+            if (newQty > maxQ) {
+                showToast(`Limit reached: Max ${maxQ} unit of '${curItem.title}' per order!`, 'warning');
+                return;
+            }
+        }
         if (newQty <= 0) {
             state.cart.splice(existingIndex, 1);
         } else {
@@ -3736,9 +3973,11 @@ function saveCart() {
 }
 
 window.calculateCouponDiscount = function(subtotal) {
+    const dealStatus = (typeof window.getCartDealStatus === 'function') ? window.getCartDealStatus() : null;
+    const discountBase = (dealStatus && dealStatus.dealItems.length > 0) ? dealStatus.regularSubtotal : subtotal;
     if (!state.appliedCoupon) {
         if (state.promoDiscount > 0) {
-            return Math.round(subtotal * state.promoDiscount);
+            return Math.round(discountBase * state.promoDiscount);
         }
         return 0;
     }
@@ -3751,9 +3990,9 @@ window.calculateCouponDiscount = function(subtotal) {
     const dVal = parseFloat(c.discount_value !== undefined && c.discount_value !== null ? c.discount_value : (c.discount || 0));
     let discount = 0;
     if (dType === 'flat') {
-        discount = Math.min(subtotal, Math.round(dVal));
+        discount = Math.min(discountBase, Math.round(dVal));
     } else {
-        discount = Math.min(subtotal, Math.round(subtotal * (dVal / 100)));
+        discount = Math.min(discountBase, Math.round(discountBase * (dVal / 100)));
     }
     return Math.max(0, discount);
 };
@@ -4089,6 +4328,12 @@ function updateCartUI() {
     }
 
 
+    const dealStatus = (typeof window.getCartDealStatus === 'function') ? window.getCartDealStatus() : { isValidForCheckout: true, dealItems: [] };
+    const checkoutButtonEl = document.getElementById('checkoutBtn');
+    if (checkoutButtonEl) {
+        checkoutButtonEl.style.opacity = dealStatus.isValidForCheckout ? '1' : '0.6';
+    }
+
     if (state.cart.length === 0) {
         cartItemsContainer.innerHTML = `
             <div class="empty-cart-view" style="text-align: center; padding: 40px 0;">
@@ -4098,15 +4343,25 @@ function updateCartUI() {
             </div>
         `;
     } else {
-        cartItemsContainer.innerHTML = state.cart.map(item => {
+        const dealWarnHtml = !dealStatus.isValidForCheckout ? `
+            <div style="background: #FEF2F2; border: 1.5px solid #FCA5A5; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 0.8rem; color: #991B1B; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                <span><i class="fa-solid fa-triangle-exclamation"></i> ${dealStatus.invalidReason}</span>
+                <button type="button" onclick="window.removeDealItemsFromCart()" style="background: #DC2626; color: #FFF; border: none; border-radius: 6px; padding: 4px 9px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">Remove ₹1 Deal</button>
+            </div>
+        ` : '';
+        cartItemsContainer.innerHTML = dealWarnHtml + state.cart.map(item => {
             const rawImg = item.parchi_image || item.image || 'dropzyy-logo.png';
             const imgSrc = (typeof window._resolveParchiImgUrl === 'function') ? window._resolveParchiImgUrl(rawImg) : rawImg;
             const thumbAttrs = (typeof window._parchiThumbAttrs === 'function') ? window._parchiThumbAttrs(item, item.title || 'Kirana Parchi') : '';
+            const isDeal = Boolean(item.is_deal_item);
+            const maxDealQ = Math.max(1, Number(item.max_qty_per_order || 1));
+            const atDealCap = isDeal && Number(item.qty || 1) >= maxDealQ;
             return `
-            <div class="cart-item">
+            <div class="cart-item" style="${isDeal ? 'border: 1.5px solid #6EE7B7; background: #ECFDF5;' : ''}">
                 <img src="${imgSrc}" alt="${item.title}" class="cart-item-img"${thumbAttrs} onerror="this.src='dropzyy-logo.png'" style="${thumbAttrs ? 'cursor: pointer;' : ''}">
                 <div class="cart-item-details">
                     <div class="cart-item-title">${item.title}</div>
+                    ${isDeal ? `<span class="badge" style="background: #10B981; color: #FFFFFF; font-size: 0.68rem; padding: 2px 7px; border-radius: 4px; font-weight: 800; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">⚡ ₹1 DEAL • Max ${maxDealQ}/order</span>` : ''}
                     ${item.variantName ? `<span class="badge" style="background: #FEF3C7; color: #92400E; font-size: 0.72rem; padding: 2px 7px; border-radius: 4px; font-weight: 700; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">${item.variantName}</span>` : ''}
                     ${item.parchi_note ? `<div style="font-size: 0.75rem; color: #065F46; background: #ECFDF5; padding: 4px 7px; border-radius: 6px; margin: 3px 0;">📝 ${item.parchi_note.slice(0, 120)}</div>` : ''}
                     <div class="cart-item-unit">${item.unit || ''}</div>
@@ -4115,7 +4370,7 @@ function updateCartUI() {
                 <div class="cart-qty-controls">
                     <button class="qty-btn" onclick="updateCartQuantity('${item.id}', -1)">-</button>
                     <span class="qty-val">${item.qty}</span>
-                    <button class="qty-btn" onclick="updateCartQuantity('${item.id}', 1)">+</button>
+                    <button class="qty-btn" onclick="updateCartQuantity('${item.id}', 1)" ${atDealCap ? 'disabled style="opacity:0.4; cursor:not-allowed;" title="Max quantity per order reached"' : ''}>+</button>
                 </div>
                 <button class="remove-item-btn" onclick="removeFromCart('${item.id}')" title="Remove">
                     <i class="fa-solid fa-trash-can"></i>
@@ -4132,6 +4387,9 @@ function updateCartUI() {
     checkoutTotalAmount.textContent = `₹${grandTotal}`;
     if (typeof window.syncProductCardSteppers === 'function') {
         window.syncProductCardSteppers();
+    }
+    if (typeof window.renderStealDealsShelf === 'function') {
+        window.renderStealDealsShelf();
     }
 }
 
@@ -5286,6 +5544,45 @@ function renderAdminLocationsList() {
 
     const filterInput = document.getElementById('adminLocationFilterInput');
     const q = filterInput ? String(filterInput.value || '').trim().toLowerCase() : '';
+
+    // Region bulk toggles toolbar for Kirana & Parchi
+    const regionToolbar = document.getElementById('adminRegionServiceToolbar');
+    if (regionToolbar) {
+        const targetReg = window._adminLocationRegionFilter && window._adminLocationRegionFilter !== 'all'
+            ? window._adminLocationRegionFilter
+            : (uniqueRegions.length === 1 ? uniqueRegions[0] : null);
+        if (targetReg) {
+            const regLocs = state.serviceableLocations.filter(l => {
+                const rawR = (l.region && String(l.region).trim()) || '';
+                const r = (!rawR || rawR.toLowerCase() === 'savda') ? 'Jalgaon' : rawR;
+                return r === targetReg;
+            });
+            const anyKirana = regLocs.some(l => l.kirana_enabled !== false && l.kirana_enabled !== 0 && l.kirana_enabled !== 'false');
+            const anyParchi = regLocs.some(l => l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false');
+            const safeReg = String(targetReg).replace(/'/g, "\\'");
+            regionToolbar.classList.remove('hidden');
+            regionToolbar.innerHTML = `
+                <span style="font-size: 0.78rem; font-weight: 800; color: #0F172A; display: inline-flex; align-items: center; gap: 6px;">
+                    <i class="fa-solid fa-globe text-primary"></i> ${targetReg} Region Controls (${regLocs.length} cities):
+                </span>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-sm" onclick="toggleRegionServiceStatus('${safeReg}', 'kirana', ${anyKirana ? 'false' : 'true'})" style="background: ${anyKirana ? '#FEF2F2' : '#ECFDF5'}; color: ${anyKirana ? '#DC2626' : '#047857'}; border: 1px solid ${anyKirana ? '#FECACA' : '#A7F3D0'}; font-size: 0.72rem; font-weight: 700; padding: 4px 9px; border-radius: 7px;">
+                        🛒 Region Kirana: ${anyKirana ? 'ON (Click Offline)' : 'OFF (Click Online)'}
+                    </button>
+                    <button type="button" class="btn btn-sm" onclick="toggleRegionServiceStatus('${safeReg}', 'parchi', ${anyParchi ? 'false' : 'true'})" style="background: ${anyParchi ? '#FEF2F2' : '#EFF6FF'}; color: ${anyParchi ? '#DC2626' : '#1D4ED8'}; border: 1px solid ${anyParchi ? '#FECACA' : '#BFDBFE'}; font-size: 0.72rem; font-weight: 700; padding: 4px 9px; border-radius: 7px;">
+                        📸 Region Parchi: ${anyParchi ? 'ON (Click Offline)' : 'OFF (Click Online)'}
+                    </button>
+                </div>
+            `;
+        } else {
+            regionToolbar.classList.remove('hidden');
+            regionToolbar.innerHTML = `
+                <span style="font-size: 0.76rem; color: #475569; font-weight: 600;">
+                    <i class="fa-solid fa-circle-info text-primary"></i> Select a Region chip above (e.g. <strong>${uniqueRegions[0] || 'Jalgaon'}</strong>) to bulk-toggle Region Kirana &amp; Parchi, or toggle each city below.
+                </span>
+            `;
+        }
+    }
     const filtered = state.serviceableLocations.filter(l => {
         const rawR = (l.region && String(l.region).trim()) || '';
         const r = (!rawR || rawR.toLowerCase() === 'savda') ? 'Jalgaon' : rawR;
@@ -5330,6 +5627,8 @@ function renderAdminLocationsList() {
             ? `<span style="background: #FEF3C7; color: #92400E; font-weight: 700; font-size: 0.76rem; padding: 3px 8px; border-radius: 6px; border: 1px solid #FDE68A;"><i class="fa-solid fa-cart-shopping"></i> Min: ₹${l.min_order_value}</span>`
             : `<span style="background: #F8FAFC; color: #64748B; font-weight: 600; font-size: 0.72rem; padding: 3px 6px; border-radius: 6px; border: 1px solid #E2E8F0;">Min: Global</span>`;
 
+        const isKiranaCityOn = l.kirana_enabled !== false && l.kirana_enabled !== 0 && l.kirana_enabled !== 'false';
+        const isParchiCityOn = l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false';
         const safeEditId = String(l.id || areaName).replace(/'/g, "\\'");
         return `
             <div class="supplier-item-row" style="padding: 10px 14px; background: ${isLocActive ? '#FFF' : '#FFF5F5'}; border-radius: 10px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid ${isLocActive ? '#E2E8F0' : '#FCA5A5'}; box-shadow: 0 1px 3px rgba(0,0,0,0.03); opacity: ${isLocActive ? '1' : '0.92'};">
@@ -5345,6 +5644,12 @@ function renderAdminLocationsList() {
                         ${distanceBadge}
                         ${minOrderBadge}
                         ${gpsBadge}
+                        <button type="button" onclick="toggleLocationFeatureStatus('${safeEditId}', 'kirana', ${isKiranaCityOn ? 'false' : 'true'})" style="border: 1px solid ${isKiranaCityOn ? '#A7F3D0' : '#FECACA'}; background: ${isKiranaCityOn ? '#ECFDF5' : '#FEF2F2'}; color: ${isKiranaCityOn ? '#047857' : '#DC2626'}; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; cursor: pointer;" title="Toggle Kirana Mart (Direct Mandi) for this city">
+                            🛒 Kirana: ${isKiranaCityOn ? 'ON' : 'OFF'}
+                        </button>
+                        <button type="button" onclick="toggleLocationFeatureStatus('${safeEditId}', 'parchi', ${isParchiCityOn ? 'false' : 'true'})" style="border: 1px solid ${isParchiCityOn ? '#BFDBFE' : '#FECACA'}; background: ${isParchiCityOn ? '#EFF6FF' : '#FEF2F2'}; color: ${isParchiCityOn ? '#1D4ED8' : '#DC2626'}; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; cursor: pointer;" title="Toggle Kirana Parchi Upload for this city">
+                            📸 Parchi: ${isParchiCityOn ? 'ON' : 'OFF'}
+                        </button>
                         <span style="font-size: 0.74rem; color: #64748B;"><i class="fa-solid fa-clock"></i> ${l.delivery_time || 'Standard Delivery'}</span>
                     </div>
                 </div>
@@ -5423,6 +5728,79 @@ window.toggleLocationActiveStatus = async function(locIdOrArea, newStatus) {
     }
 };
 
+window.toggleLocationFeatureStatus = async function(locIdOrArea, featureKey, nextState) {
+    if (!state.serviceableLocations) return;
+    const loc = state.serviceableLocations.find(l => String(l.id) === String(locIdOrArea))
+        || state.serviceableLocations.find(l => String(l.area || l.city || '').toLowerCase() === String(locIdOrArea).toLowerCase());
+    if (!loc) return;
+
+    const field = featureKey === 'parchi' ? 'parchi_enabled' : 'kirana_enabled';
+    const nextBool = Boolean(nextState);
+    const prevVal = loc[field];
+    loc[field] = nextBool;
+
+    renderAdminLocationsList();
+    if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+    if (typeof window.renderRestaurants === 'function') window.renderRestaurants();
+    if (typeof renderProducts === 'function') renderProducts();
+
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/locations/${encodeURIComponent(loc.id || loc.area)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                city: loc.area || loc.city,
+                pincode: loc.pincode,
+                region: loc.region || 'Jalgaon',
+                [field]: nextBool
+            })
+        }, 12000);
+        if (res && res.ok) {
+            const label = featureKey === 'parchi' ? 'Kirana Parchi' : 'Kirana Mart';
+            showToast(`${label} for <strong>${loc.area || loc.city}</strong> is now <strong>${nextBool ? 'ONLINE 🟢' : 'OFFLINE 🔴'}</strong>`, nextBool ? 'success' : 'info');
+        } else {
+            loc[field] = prevVal;
+            renderAdminLocationsList();
+            showToast('Could not update city feature setting.', 'error');
+        }
+    } catch (err) {
+        loc[field] = prevVal;
+        renderAdminLocationsList();
+        showToast('Network error updating city feature setting.', 'error');
+    }
+};
+
+window.toggleRegionServiceStatus = async function(regionName, featureKey, nextState) {
+    const field = featureKey === 'parchi' ? 'parchi_enabled' : 'kirana_enabled';
+    const nextBool = Boolean(nextState);
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/locations/region-toggles`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ region: regionName, [field]: nextBool })
+        }, 12000);
+        if (res && res.ok) {
+            (state.serviceableLocations || []).forEach(l => {
+                const rawR = (l.region && String(l.region).trim()) || '';
+                const r = (!rawR || rawR.toLowerCase() === 'savda') ? 'Jalgaon' : rawR;
+                if (r.toLowerCase() === String(regionName || '').toLowerCase()) {
+                    l[field] = nextBool;
+                }
+            });
+            renderAdminLocationsList();
+            if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+            if (typeof window.renderRestaurants === 'function') window.renderRestaurants();
+            if (typeof renderProducts === 'function') renderProducts();
+            const label = featureKey === 'parchi' ? 'Region Parchi' : 'Region Kirana Mart';
+            showToast(`${label} in <strong>${regionName}</strong> set to <strong>${nextBool ? 'ONLINE 🟢' : 'OFFLINE 🔴'}</strong>`, nextBool ? 'success' : 'info');
+        } else {
+            showToast('Could not update region service toggles.', 'error');
+        }
+    } catch (err) {
+        showToast('Network error updating region service toggles.', 'error');
+    }
+};
+
 window.openEditLocationModal = function(locIdOrArea) {
     if (!state.serviceableLocations) return;
     const loc = state.serviceableLocations.find(l => String(l.id) === String(locIdOrArea))
@@ -5453,6 +5831,10 @@ window.openEditLocationModal = function(locIdOrArea) {
     if (latInput) latInput.value = (loc.latitude !== null && loc.latitude !== undefined) ? loc.latitude : '';
     if (lngInput) lngInput.value = (loc.longitude !== null && loc.longitude !== undefined) ? loc.longitude : '';
     if (activeSelect) activeSelect.value = (loc.is_active === false || loc.is_active === 0 || loc.is_active === 'false') ? 'false' : 'true';
+    const kiranaChk = document.getElementById('editLocationKiranaInput');
+    const parchiChk = document.getElementById('editLocationParchiInput');
+    if (kiranaChk) kiranaChk.checked = loc.kirana_enabled !== false && loc.kirana_enabled !== 0 && loc.kirana_enabled !== 'false';
+    if (parchiChk) parchiChk.checked = loc.parchi_enabled !== false && loc.parchi_enabled !== 0 && loc.parchi_enabled !== 'false';
 
     const modal = document.getElementById('adminEditLocationModal');
     const overlay = document.getElementById('adminEditLocationOverlay');
@@ -5485,6 +5867,10 @@ window.handleUpdateLocationSubmit = async function(e) {
     const timeVal = document.getElementById('editLocationTimeInput').value.trim();
     const activeSelect = document.getElementById('editLocationActiveSelect');
     const is_active = activeSelect ? (activeSelect.value !== 'false') : true;
+    const kiranaChk = document.getElementById('editLocationKiranaInput');
+    const parchiChk = document.getElementById('editLocationParchiInput');
+    const kirana_enabled = kiranaChk ? Boolean(kiranaChk.checked) : true;
+    const parchi_enabled = parchiChk ? Boolean(parchiChk.checked) : true;
 
     if (!area || !pincode) {
         showToast('Please provide location area name and pincode', 'error');
@@ -5508,7 +5894,9 @@ window.handleUpdateLocationSubmit = async function(e) {
         delivery_charge: delivery_charge,
         distance_km: distance_km,
         min_order_value: min_order_value,
-        is_active: is_active
+        is_active: is_active,
+        kirana_enabled: kirana_enabled,
+        parchi_enabled: parchi_enabled
     };
 
     try {
@@ -5537,9 +5925,13 @@ window.handleUpdateLocationSubmit = async function(e) {
                     distance_km: distance_km,
                     min_order_value: min_order_value,
                     is_active: is_active,
+                    kirana_enabled: kirana_enabled,
+                    parchi_enabled: parchi_enabled,
                     delivery_time: delivery_time
                 };
             }
+            if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+            if (typeof renderProducts === 'function') renderProducts();
             renderAdminLocationsList();
             renderServiceableCitiesDatalist();
             if (typeof renderHeaderLocationSelector === 'function') renderHeaderLocationSelector();
@@ -9387,6 +9779,14 @@ window.openAddProductModal = function() {
     const varRows = document.getElementById('variantRowsList');
     if (varRows) varRows.innerHTML = '';
 
+    if (document.getElementById('prodServiceRegion')) document.getElementById('prodServiceRegion').value = 'All';
+    if (document.getElementById('prodServiceCities')) document.getElementById('prodServiceCities').value = '';
+    if (document.getElementById('prodIsDealItem')) document.getElementById('prodIsDealItem').checked = false;
+    if (document.getElementById('prodDealMinOrder')) document.getElementById('prodDealMinOrder').value = '200';
+    if (document.getElementById('prodMaxQtyPerOrder')) document.getElementById('prodMaxQtyPerOrder').value = '1';
+    if (document.getElementById('prodDealFrequency')) document.getElementById('prodDealFrequency').value = 'daily';
+    if (typeof window.toggleProductDealConfigUI === 'function') window.toggleProductDealConfigUI();
+
     if (typeof window.clearProductImagePreview === 'function') {
         window.clearProductImagePreview();
     }
@@ -9493,6 +9893,14 @@ window.openEditProductModal = function(productId) {
     const varRows = document.getElementById('variantRowsList');
     if (varRows) varRows.innerHTML = '';
 
+    if (document.getElementById('prodServiceRegion')) document.getElementById('prodServiceRegion').value = 'All';
+    if (document.getElementById('prodServiceCities')) document.getElementById('prodServiceCities').value = '';
+    if (document.getElementById('prodIsDealItem')) document.getElementById('prodIsDealItem').checked = false;
+    if (document.getElementById('prodDealMinOrder')) document.getElementById('prodDealMinOrder').value = '200';
+    if (document.getElementById('prodMaxQtyPerOrder')) document.getElementById('prodMaxQtyPerOrder').value = '1';
+    if (document.getElementById('prodDealFrequency')) document.getElementById('prodDealFrequency').value = 'daily';
+    if (typeof window.toggleProductDealConfigUI === 'function') window.toggleProductDealConfigUI();
+
     if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
         if (hasVarEl) hasVarEl.checked = true;
         if (varCont) varCont.classList.remove('hidden');
@@ -9529,6 +9937,13 @@ window.openEditProductModal = function(productId) {
 
     if (document.getElementById('prodImage')) document.getElementById('prodImage').value = product.image;
     if (document.getElementById('prodDesc')) document.getElementById('prodDesc').value = product.description || '';
+    if (document.getElementById('prodServiceRegion')) document.getElementById('prodServiceRegion').value = product.service_region || 'All';
+    if (document.getElementById('prodServiceCities')) document.getElementById('prodServiceCities').value = product.service_cities || '';
+    if (document.getElementById('prodIsDealItem')) document.getElementById('prodIsDealItem').checked = Boolean(product.is_deal_item);
+    if (document.getElementById('prodDealMinOrder')) document.getElementById('prodDealMinOrder').value = (product.deal_min_order !== undefined && product.deal_min_order !== null) ? product.deal_min_order : 200;
+    if (document.getElementById('prodMaxQtyPerOrder')) document.getElementById('prodMaxQtyPerOrder').value = (product.max_qty_per_order !== undefined && product.max_qty_per_order !== null) ? product.max_qty_per_order : 1;
+    if (document.getElementById('prodDealFrequency')) document.getElementById('prodDealFrequency').value = product.deal_frequency || 'daily';
+    if (typeof window.toggleProductDealConfigUI === 'function') window.toggleProductDealConfigUI();
 
     // Show image preview
     const previewWrap = document.getElementById('prodImagePreviewWrap');
@@ -9649,6 +10064,14 @@ async function executeDeleteProductConfirmed(productId, product) {
     }
 }
 
+window.toggleProductDealConfigUI = function() {
+    const chk = document.getElementById('prodIsDealItem');
+    const row = document.getElementById('prodDealConfigRow');
+    if (row) {
+        row.classList.toggle('hidden', !(chk && chk.checked));
+    }
+};
+
 function saveProduct(productData, isEdit = false) {
     const isOnlineVal = isProductOnline({ is_online: productData.is_online, isOnline: productData.is_online });
     const sCompName = productData.supplier_company_name || (state.currentUser ? (state.currentUser.supplier_company_name || state.currentUser.full_name) : productData.supplier_name);
@@ -9683,6 +10106,12 @@ function saveProduct(productData, isEdit = false) {
                 show_stock_to_customer: productData.show_stock_to_customer !== false,
                 variants: productData.variants || null,
                 food_type: productData.food_type || null,
+                service_region: productData.service_region || 'All',
+                service_cities: productData.service_cities || '',
+                is_deal_item: Boolean(productData.is_deal_item),
+                deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
+                max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
+                deal_frequency: productData.deal_frequency || 'daily',
                 customAdded: true
             };
         }
@@ -9724,7 +10153,13 @@ function saveProduct(productData, isEdit = false) {
                     stock_quantity: productData.stock_quantity !== undefined ? productData.stock_quantity : 50,
                     show_stock_to_customer: productData.show_stock_to_customer !== false,
                     variants: productData.variants || null,
-                    food_type: productData.food_type || null
+                    food_type: productData.food_type || null,
+                    service_region: productData.service_region || 'All',
+                    service_cities: productData.service_cities || '',
+                    is_deal_item: Boolean(productData.is_deal_item),
+                    deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
+                    max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
+                    deal_frequency: productData.deal_frequency || 'daily'
                 })
             }, 15000).then(() => {
                 persistCustomProducts();
@@ -9756,6 +10191,12 @@ function saveProduct(productData, isEdit = false) {
             show_stock_to_customer: productData.show_stock_to_customer !== false,
             variants: productData.variants || null,
             food_type: productData.food_type || null,
+            service_region: productData.service_region || 'All',
+            service_cities: productData.service_cities || '',
+            is_deal_item: Boolean(productData.is_deal_item),
+            deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
+            max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
+            deal_frequency: productData.deal_frequency || 'daily',
             customAdded: true
         };
 
@@ -9798,7 +10239,13 @@ function saveProduct(productData, isEdit = false) {
                     stock_quantity: productData.stock_quantity !== undefined ? productData.stock_quantity : 50,
                     show_stock_to_customer: productData.show_stock_to_customer !== false,
                     variants: productData.variants || null,
-                    food_type: productData.food_type || null
+                    food_type: productData.food_type || null,
+                    service_region: productData.service_region || 'All',
+                    service_cities: productData.service_cities || '',
+                    is_deal_item: Boolean(productData.is_deal_item),
+                    deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
+                    max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
+                    deal_frequency: productData.deal_frequency || 'daily'
                 })
             }, 15000).then(res => res && res.ok && res.json()).then(saved => {
                 if (saved && saved.id) {
@@ -10337,6 +10784,12 @@ function setupEventListeners() {
             const show_stock_to_customer = document.getElementById('prodShowStockToCustomer') ? (document.getElementById('prodShowStockToCustomer').value === 'true') : true;
             const food_type = document.getElementById('prodFoodType') ? (document.getElementById('prodFoodType').value || null) : null;
             const variants = typeof collectProductVariants === 'function' ? collectProductVariants() : null;
+            const service_region = (document.getElementById('prodServiceRegion')?.value || 'All').trim() || 'All';
+            const service_cities = (document.getElementById('prodServiceCities')?.value || '').trim();
+            const is_deal_item = Boolean(document.getElementById('prodIsDealItem')?.checked);
+            const deal_min_order = Math.max(0, parseFloat(document.getElementById('prodDealMinOrder')?.value || 200) || 200);
+            const max_qty_per_order = Math.max(1, parseInt(document.getElementById('prodMaxQtyPerOrder')?.value || 1, 10) || 1);
+            const deal_frequency = document.getElementById('prodDealFrequency')?.value || 'daily';
 
             if (title && category && price && image) {
                 const supplier_user_id = state.currentUser ? String(state.currentUser.id || state.currentUser.username) : null;
@@ -10351,7 +10804,13 @@ function setupEventListeners() {
                     stock_quantity,
                     show_stock_to_customer,
                     food_type,
-                    variants
+                    variants,
+                    service_region,
+                    service_cities,
+                    is_deal_item,
+                    deal_min_order,
+                    max_qty_per_order,
+                    deal_frequency
                 };
                 saveProduct(productData, Boolean(id));
             }
@@ -10477,6 +10936,13 @@ function setupEventListeners() {
                 showToast('Aapki cart khali hai!', 'info');
                 return;
             }
+            if (typeof window.getCartDealStatus === 'function') {
+                const dCheck = window.getCartDealStatus();
+                if (!dCheck.isValidForCheckout) {
+                    showToast(dCheck.invalidReason, 'warning');
+                    return;
+                }
+            }
 
             // Require Sign In or Sign Up before booking
             if (!state.currentUser) {
@@ -10585,18 +11051,25 @@ function setupEventListeners() {
                 ? window.getEffectiveMinOrderValue(checkoutDest)
                 : parseFloat((state.deliverySettings && state.deliverySettings.min_order_value) || 50);
             const hasParchiCheckout = state.cart.some(i => i && (i.id === 'kirana_parchi' || String(i.id || '').startsWith('kirana_parchi__')));
-            if (hasParchiCheckout && typeof window.isParchiFeatureEnabled === 'function' && !window.isParchiFeatureEnabled()) {
-                showToast('🔴 <strong>Kirana Parchi Upload is currently OFFLINE!</strong><br>Admin has paused handwritten Parchi orders.', 'error');
+            if (hasParchiCheckout && typeof window.isParchiEnabledForLocation === 'function' && !window.isParchiEnabledForLocation(checkoutDest)) {
+                showToast(`🔴 <strong>Kirana Parchi service is currently OFFLINE</strong> for ${destLabel}.`, 'error');
                 return;
             }
-            if (typeof window.isDirectMandiOnline === 'function' && !window.isDirectMandiOnline()) {
+            if (typeof window.isDirectMandiOnlineForLocation === 'function' && !window.isDirectMandiOnlineForLocation(checkoutDest)) {
                 const hasDirectMandiItem = state.cart.some(i => {
                     if (!i) return false;
                     const sName = String(i.supplier_company_name || i.supplier_name || i.supplierName || '').trim();
                     return typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(sName);
                 });
                 if (hasDirectMandiItem) {
-                    showToast('🔴 <strong>Dropzyy Direct Mandi is currently OFFLINE!</strong><br>Please remove Dropzyy Direct Mandi items or choose an online partner store.', 'error');
+                    showToast(`🔴 <strong>Dropzyy Direct Mandi is currently OFFLINE</strong> for ${destLabel}. Please remove Direct Mandi items or choose another online store.`, 'error');
+                    return;
+                }
+            }
+            if (typeof window.getCartDealStatus === 'function') {
+                const dealStatus = window.getCartDealStatus();
+                if (!dealStatus.isValidForCheckout) {
+                    showToast(dealStatus.invalidReason, 'warning');
                     return;
                 }
             }
@@ -16255,11 +16728,12 @@ function haversineDistanceKm(lat1, lon1, lat2, lon2) {
     return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-function refreshStorefrontForRegionChange(prevRegion, newRegion) {
-    if (String(prevRegion || '').toLowerCase() === String(newRegion || '').toLowerCase()) return;
+function refreshStorefrontForRegionChange(prevRegion, newRegion, forceCityRefresh = false) {
+    if (!forceCityRefresh && String(prevRegion || '').toLowerCase() === String(newRegion || '').toLowerCase()) return;
     if (typeof state !== 'undefined' && state.activeSupplierFilter) {
         state.activeSupplierFilter = null;
     }
+    if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
     if (typeof window.renderRestaurants === 'function') window.renderRestaurants();
     if (typeof renderProducts === 'function') renderProducts();
     if (typeof renderCategoryPills === 'function') renderCategoryPills();
@@ -16505,7 +16979,7 @@ window.selectDeliveryLocation = function(locIdOrPin, areaName, pincode) {
             sessionStorage.setItem("dropzyy_location_confirmed", "1");
         } catch(e) {}
         window.renderHeaderLocationSelector();
-        refreshStorefrontForRegionChange(prevRegion, newRegion);
+        refreshStorefrontForRegionChange(prevRegion, newRegion, true);
         if (typeof updateCartUI === 'function') updateCartUI();
         const dDropdown = document.getElementById('headerLocationDropdown');
         const mDropdown = document.getElementById('mobileLocationDropdown');
@@ -16742,7 +17216,7 @@ window.selectCartPromptVillage = function(locId, areaName, pincode) {
         if (stEl && streetEl && streetEl.value.trim()) stEl.value = streetEl.value.trim();
 
         if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
-        refreshStorefrontForRegionChange(prevRegion, newRegion);
+        refreshStorefrontForRegionChange(prevRegion, newRegion, true);
         if (typeof updateCartUI === 'function') updateCartUI();
 
         const subtotal = (state && Array.isArray(state.cart)) ? state.cart.reduce((sum, item) => sum + (item.price * item.qty), 0) : 0;
@@ -19335,51 +19809,139 @@ function _syncParchiPhotoUI() {
     }
 }
 
-window.openParchiUploadModal = function() {
-    if (typeof window.isParchiFeatureEnabled === 'function' && !window.isParchiFeatureEnabled()) {
-        showToast('🔴 Kirana Parchi upload is currently OFFLINE (disabled by Admin).', 'warning');
-        return;
+window._populateParchiCitiesForRegion = function(regionName, preferredLoc = null) {
+    const citySel = document.getElementById('parchiCitySelect');
+    if (!citySel) return null;
+    const locations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
+        : ((typeof state !== 'undefined' && Array.isArray(state.serviceableLocations)) ? state.serviceableLocations : []);
+    const regLocs = locations.filter(l => !regionName || window.getLocationRegion(l).toLowerCase() === String(regionName).toLowerCase());
+    if (regLocs.length === 0) {
+        citySel.innerHTML = `<option value="">No active cities</option>`;
+        return null;
     }
-    if (typeof closeModals === 'function') closeModals();
+    let selectedId = '';
+    if (preferredLoc) {
+        const match = regLocs.find(l => String(l.id) === String(preferredLoc.id) || String(l.area || l.city || '').toLowerCase() === String(preferredLoc.area || preferredLoc.city || '').toLowerCase());
+        if (match) selectedId = String(match.id);
+    }
+    if (!selectedId) selectedId = String(regLocs[0].id);
+
+    citySel.innerHTML = regLocs.map(l => {
+        const cName = l.area || l.city || 'Savda';
+        const pin = l.pincode ? ` (${l.pincode})` : '';
+        const pOff = (l.parchi_enabled === false || l.parchi_enabled === 0 || l.parchi_enabled === 'false') ? ' [Parchi OFF]' : '';
+        return `<option value="${String(l.id).replace(/"/g, '&quot;')}" ${String(l.id) === selectedId ? 'selected' : ''}>${cName}${pin}${pOff}</option>`;
+    }).join('');
+
+    return regLocs.find(l => String(l.id) === selectedId) || regLocs[0];
+};
+
+window._syncParchiStoresAndAvailability = function(selectedLoc = null) {
     const sel = document.getElementById('parchiStoreSelect');
     const submitBtn = document.getElementById('submitParchiBtn');
-    const directOnline = typeof window.isDirectMandiOnline === 'function' ? window.isDirectMandiOnline() : true;
-    let hasSelectableStore = directOnline;
+    const regSel = document.getElementById('parchiRegionSelect');
+    const chosenReg = (regSel && regSel.value) ? regSel.value : (selectedLoc ? window.getLocationRegion(selectedLoc) : (typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null));
+
+    const parchiAllowedHere = typeof window.isParchiEnabledForLocation === 'function'
+        ? window.isParchiEnabledForLocation(selectedLoc)
+        : true;
+    const directOnlineHere = typeof window.isDirectMandiOnlineForLocation === 'function'
+        ? window.isDirectMandiOnlineForLocation(selectedLoc)
+        : true;
+
+    let hasSelectableStore = parchiAllowedHere && directOnlineHere;
     if (sel) {
-        const activeReg = typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
         const kiranaStores = (Array.isArray(registeredUsers) ? registeredUsers : []).filter(u => {
             if (!u || (u.role !== 'supplier' && !u.supplier_company_name)) return false;
             const st = typeof window.getStoreType === 'function' ? window.getStoreType(u) : 'restaurant';
             if (st !== 'kirana' && st !== 'both') return false;
             if (u.store_open === false) return false;
-            if (activeReg && typeof window.getSupplierRegion === 'function') {
+            if (chosenReg && typeof window.getSupplierRegion === 'function') {
                 const sReg = window.getSupplierRegion(u);
-                if (sReg && sReg.toLowerCase() !== 'all' && sReg.toLowerCase() !== activeReg.toLowerCase()) return false;
+                if (sReg && sReg.toLowerCase() !== 'all' && sReg.toLowerCase() !== chosenReg.toLowerCase()) return false;
             }
             return true;
         });
+
         const opts = [];
-        if (directOnline) {
-            opts.push(`<option value="Dropzyy Direct Mandi">⚡ Dropzyy Direct Mandi (Instant Kirana)</option>`);
+        if (parchiAllowedHere) {
+            if (directOnlineHere) {
+                opts.push(`<option value="Dropzyy Direct Mandi">⚡ Dropzyy Direct Mandi (${selectedLoc ? (selectedLoc.area || selectedLoc.city) : (chosenReg || 'All')})</option>`);
+            }
+            kiranaStores.forEach(ks => {
+                hasSelectableStore = true;
+                const label = ks.supplier_company_name || ks.full_name || ks.username;
+                opts.push(`<option value="${label.replace(/"/g, '&quot;')}">🛒 ${label}${ks.city ? ' (' + ks.city + ')' : ''}</option>`);
+            });
         }
-        kiranaStores.forEach(ks => {
-            hasSelectableStore = true;
-            const label = ks.supplier_company_name || ks.full_name || ks.username;
-            opts.push(`<option value="${label.replace(/"/g, '&quot;')}">🛒 ${label}${ks.city ? ' (' + ks.city + ')' : ''}</option>`);
-        });
         if (opts.length === 0) {
-            opts.push(`<option value="" disabled selected>🔴 All Kirana Stores Offline</option>`);
+            const locName = selectedLoc ? `${selectedLoc.area || selectedLoc.city} (${chosenReg || ''})` : (chosenReg || 'selected area');
+            opts.push(`<option value="" disabled selected>${!parchiAllowedHere ? `🔴 Parchi Offline in ${locName}` : `🔴 Kirana Stores Offline in ${locName}`}</option>`);
         }
         sel.innerHTML = opts.join('');
     }
     if (submitBtn) {
         submitBtn.disabled = !hasSelectableStore;
     }
+    if (!parchiAllowedHere) {
+        const locLabel = selectedLoc ? `${selectedLoc.area || selectedLoc.city} (${chosenReg || ''})` : 'this location';
+        _setParchiStatusNotice(`Kirana Parchi service is currently OFFLINE in ${locLabel}. Choose another city above or try later.`, 'error');
+    } else if (!hasSelectableStore) {
+        _setParchiStatusNotice('Dropzyy Direct Mandi & Kirana stores are currently Offline in this city. Please choose another city.', 'error');
+    } else {
+        _setParchiStatusNotice('');
+    }
+};
+
+window.handleParchiRegionChange = function(regionVal) {
+    const loc = window._populateParchiCitiesForRegion(regionVal, null);
+    window._parchiChosenLocation = loc || null;
+    if (loc && typeof window.selectDeliveryLocation === 'function') {
+        try {
+            sessionStorage.setItem('dropzyy_selected_location', JSON.stringify(loc));
+            sessionStorage.setItem('dropzyy_location_confirmed', '1');
+            if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
+        } catch (e) {}
+    }
+    window._syncParchiStoresAndAvailability(loc);
+};
+
+window.handleParchiCityChange = function(locId) {
+    const locations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
+        : ((typeof state !== 'undefined' && Array.isArray(state.serviceableLocations)) ? state.serviceableLocations : []);
+    const loc = locations.find(l => String(l.id) === String(locId)) || null;
+    window._parchiChosenLocation = loc;
+    if (loc) {
+        try {
+            sessionStorage.setItem('dropzyy_selected_location', JSON.stringify(loc));
+            sessionStorage.setItem('dropzyy_location_confirmed', '1');
+            if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
+        } catch (e) {}
+    }
+    window._syncParchiStoresAndAvailability(loc);
+};
+
+window.openParchiUploadModal = function() {
+    const curSelLoc = typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null;
+    if (typeof state !== 'undefined' && state && state.deliverySettings && state.deliverySettings.parchi_enabled === false) {
+        showToast('🔴 Kirana Parchi upload is currently OFFLINE (disabled by Admin).', 'warning');
+        return;
+    }
+    if (typeof closeModals === 'function') closeModals();
+
+    const regions = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(true) : ['Jalgaon'];
+    const regSel = document.getElementById('parchiRegionSelect');
+    const curReg = curSelLoc ? window.getLocationRegion(curSelLoc) : (regions.includes('Jalgaon') ? 'Jalgaon' : (regions[0] || 'Jalgaon'));
+    if (regSel) {
+        regSel.innerHTML = regions.map(r => `<option value="${String(r).replace(/"/g, '&quot;')}" ${r === curReg ? 'selected' : ''}>🌐 ${r}</option>`).join('');
+    }
+    const chosenLoc = window._populateParchiCitiesForRegion(curReg, curSelLoc) || curSelLoc;
+    window._parchiChosenLocation = chosenLoc;
+    window._syncParchiStoresAndAvailability(chosenLoc);
+
     _syncParchiPhotoUI();
-    _setParchiStatusNotice(
-        hasSelectableStore ? '' : 'Dropzyy Direct Mandi & Kirana stores are currently Offline. Please try later.',
-        hasSelectableStore ? '' : 'error'
-    );
     const overlay = document.getElementById('parchiUploadOverlay');
     const modal = document.getElementById('parchiUploadModal');
     if (overlay) overlay.classList.add('active');
@@ -19480,16 +20042,17 @@ window.clearParchiPhoto = function() {
 
 window.submitParchiUploadOrder = async function(e) {
     if (e) e.preventDefault();
-    if (typeof window.isParchiFeatureEnabled === 'function' && !window.isParchiFeatureEnabled()) {
-        _setParchiStatusNotice('Kirana Parchi upload is currently OFFLINE (disabled by Admin).', 'error');
-        showToast('Kirana Parchi upload is currently OFFLINE.', 'error');
+    const chosenLoc = window._parchiChosenLocation || (typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null);
+    if (typeof window.isParchiEnabledForLocation === 'function' && !window.isParchiEnabledForLocation(chosenLoc)) {
+        _setParchiStatusNotice('Kirana Parchi upload is currently OFFLINE for this city.', 'error');
+        showToast('Kirana Parchi upload is currently OFFLINE for this city.', 'error');
         return;
     }
     const selEl = document.getElementById('parchiStoreSelect');
     const storeName = (selEl && selEl.value) ? selEl.value.trim() : '';
-    if (!storeName || (typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(storeName) && typeof window.isDirectMandiOnline === 'function' && !window.isDirectMandiOnline())) {
-        _setParchiStatusNotice('Selected Kirana store (Dropzyy Direct Mandi) is currently Offline.', 'error');
-        showToast('Dropzyy Direct Mandi is currently Offline.', 'error');
+    if (!storeName || (typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(storeName) && typeof window.isDirectMandiOnlineForLocation === 'function' && !window.isDirectMandiOnlineForLocation(chosenLoc))) {
+        _setParchiStatusNotice('Selected Kirana store (Dropzyy Direct Mandi) is currently Offline for this city.', 'error');
+        showToast('Dropzyy Direct Mandi is currently Offline for this city.', 'error');
         return;
     }
     const noteText = (document.getElementById('parchiNoteInput')?.value || '').trim();
@@ -19534,7 +20097,10 @@ window.submitParchiUploadOrder = async function(e) {
                     })
                 };
             }
-            const res = await fetchWithTimeout(`${API_BASE_URL}/orders/parchi-upload`, fetchOpts, 30000);
+            const locQs = chosenLoc
+                ? `?city=${encodeURIComponent(chosenLoc.area || chosenLoc.city || '')}&pincode=${encodeURIComponent(chosenLoc.pincode || '')}`
+                : '';
+            const res = await fetchWithTimeout(`${API_BASE_URL}/orders/parchi-upload${locQs}`, fetchOpts, 30000);
             if (!res || !res.ok) {
                 let errMsg = 'Could not upload Parchi photo. Please sign in and try again.';
                 if (res && (res.status === 401 || res.status === 403)) {
