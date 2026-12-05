@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=4.7">
+    <link rel="stylesheet" href="style.css?v=4.8">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -2678,8 +2678,8 @@
             <div style="color: white; font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
                 <i class="fa-solid fa-book-open text-primary"></i> <span id="menuCardViewerTitle">Restaurant Menu Card Photo</span>
             </div>
-            <button type="button" onclick="closeMenuCardViewerModal()" style="background: transparent; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 4px 8px;" title="Close (Esc)">
-                <i class="fa-solid fa-xmark"></i>
+            <button type="button" onclick="closeMenuCardViewerModal()" style="background: #EF4444; border: none; color: white; font-size: 0.85rem; font-weight: 700; cursor: pointer; padding: 6px 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px;" title="Close (Esc)">
+                <i class="fa-solid fa-xmark"></i> Close
             </button>
         </div>
         <div style="flex: 1; min-height: 420px; overflow: auto; padding: 16px; display: flex; align-items: center; justify-content: center; background: #020617; position: relative;">
@@ -2687,6 +2687,41 @@
                 <i class="fa-solid fa-spinner fa-spin text-primary"></i> Loading Menu Photo...
             </div>
             <img id="menuCardViewerImage" src="" alt="Menu Card" style="max-width: 100%; max-height: 76vh; object-fit: contain; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); position: relative; z-index: 2; display: none;">
+        </div>
+    </div>
+    <!-- Kirana Parchi Full Photo Lightbox Modal (with Close & Zoom) -->
+    <div id="parchiPhotoViewerOverlay" onclick="closeParchiPhotoViewer()"></div>
+    <div id="parchiPhotoViewerModal" role="dialog" aria-modal="true" aria-labelledby="parchiPhotoViewerTitle">
+        <div style="background: #0F172A; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #334155; flex-shrink: 0;">
+            <div style="color: #F8FAFC; font-weight: 700; font-size: 0.92rem; display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden;">
+                <span style="width: 28px; height: 28px; border-radius: 8px; background: rgba(16, 185, 129, 0.2); color: #34D399; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                    <i class="fa-solid fa-camera"></i>
+                </span>
+                <span id="parchiPhotoViewerTitle" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Uploaded Kirana Parchi</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                <button type="button" id="parchiPhotoZoomBtn" onclick="toggleParchiPhotoZoom()" style="background: #1E293B; border: 1px solid #475569; color: #E2E8F0; font-size: 0.8rem; font-weight: 700; cursor: pointer; padding: 6px 11px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px;" title="Toggle Zoom">
+                    <i class="fa-solid fa-magnifying-glass-plus"></i> Zoom In
+                </button>
+                <button type="button" id="closeParchiPhotoViewerBtn" onclick="closeParchiPhotoViewer()" aria-label="Close photo" style="background: #EF4444; border: none; color: #FFFFFF; font-size: 0.84rem; font-weight: 700; cursor: pointer; padding: 6px 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px;" title="Close (Esc)">
+                    <i class="fa-solid fa-xmark"></i> Close
+                </button>
+            </div>
+        </div>
+        <div id="parchiPhotoStage" style="flex: 1; min-height: 280px; max-height: 70vh; overflow: auto; padding: 14px; display: flex; align-items: center; justify-content: center; background: #020617; position: relative;">
+            <div id="parchiPhotoViewerSpinner" style="position: absolute; color: #94A3B8; font-size: 0.92rem; display: flex; align-items: center; gap: 8px; z-index: 1;">
+                <i class="fa-solid fa-spinner fa-spin" style="color: #10B981;"></i> Loading Parchi Photo...
+            </div>
+            <img id="parchiPhotoViewerImg" src="" alt="Full Kirana Parchi" onclick="toggleParchiPhotoZoom()" style="max-width: 100%; max-height: 66vh; object-fit: contain; border-radius: 8px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); position: relative; z-index: 2; display: none; cursor: zoom-in; background: #FFFFFF;">
+        </div>
+        <div id="parchiPhotoViewerNoteBox" style="display: none; background: #ECFDF5; color: #064E3B; padding: 9px 16px; border-top: 1px solid #A7F3D0; font-size: 0.84rem; max-height: 110px; overflow-y: auto; flex-shrink: 0;"></div>
+        <div style="background: #0F172A; padding: 10px 16px; border-top: 1px solid #334155; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; flex-shrink: 0;">
+            <a id="parchiPhotoOpenRawLink" href="#" target="_blank" rel="noopener noreferrer" style="font-size: 0.8rem; font-weight: 600; color: #34D399; text-decoration: underline; display: inline-flex; align-items: center; gap: 5px;">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i> Open Original
+            </a>
+            <button type="button" id="footerCloseParchiPhotoBtn" onclick="closeParchiPhotoViewer()" style="background: #334155; border: 1px solid #475569; color: #FFFFFF; font-size: 0.84rem; font-weight: 700; cursor: pointer; padding: 7px 18px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-xmark"></i> Close Photo
+            </button>
         </div>
     </div>
     <!-- Order Cancellation Details Modal (View by Admin / Supplier / Customer) -->
@@ -3640,9 +3675,10 @@
                     <input type="file" id="parchiCameraInput" accept="image/*" capture="environment" style="display: none;" onchange="handleParchiFileChange(event)">
                     <input type="file" id="parchiFileInput" accept="image/*" style="display: none;" onchange="handleParchiFileChange(event)">
                     <div id="parchiPreviewBox" class="hidden" style="margin-bottom: 10px;">
-                        <img id="parchiPreviewImg" src="" alt="Kirana Parchi Preview" style="max-height: 150px; border-radius: 10px; border: 2px solid #10B981;">
+                        <img id="parchiPreviewImg" src="" alt="Kirana Parchi Preview" onclick="if (this.src && typeof openParchiPhotoViewer === 'function') openParchiPhotoViewer(this.src, 'Kirana Parchi Preview');" title="Tap to view full size" style="max-height: 150px; border-radius: 10px; border: 2px solid #10B981; cursor: pointer;">
                         <div style="margin-top: 6px; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;">
                             <span id="parchiPhotoSizeBadge" style="font-size: 0.78rem; font-weight: 700; color: #047857;"><i class="fa-solid fa-circle-check"></i> Photo Ready</span>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="const im = document.getElementById('parchiPreviewImg'); if (im && im.src && typeof openParchiPhotoViewer === 'function') openParchiPhotoViewer(im.src, 'Kirana Parchi Preview');" style="font-size: 0.75rem; color: #047857; border-color: #6EE7B7;"><i class="fa-solid fa-expand"></i> View Full</button>
                             <button type="button" class="btn btn-secondary btn-sm" onclick="clearParchiPhoto()" style="font-size: 0.75rem;">Remove Photo</button>
                         </div>
                     </div>
@@ -4002,7 +4038,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=6.3"></script>
+    <script src="app.js?v=6.4"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

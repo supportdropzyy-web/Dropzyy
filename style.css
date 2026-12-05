@@ -1027,11 +1027,74 @@ button {
     z-index: 2250 !important;
 }
 
-#cancelOrderActionModal:not(.active), #cancellationDetailsModal:not(.active), #customConfirmModal:not(.active), #menuCardViewerModal:not(.active) {
+#parchiPhotoViewerOverlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.85);
+    backdrop-filter: blur(5px);
+    z-index: 2300 !important;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.18s ease, visibility 0.18s ease;
+}
+
+#parchiPhotoViewerOverlay.active {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+#parchiPhotoViewerModal {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.95);
+    width: min(880px, 95vw);
+    max-width: 95vw;
+    max-height: 92vh;
+    background: #0F172A;
+    color: #F8FAFC;
+    border-radius: 16px;
+    border: 1px solid #334155;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    z-index: 2350 !important;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0 !important;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+}
+
+#parchiPhotoViewerModal.active {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+#cancelOrderActionModal:not(.active), #cancellationDetailsModal:not(.active), #customConfirmModal:not(.active), #menuCardViewerModal:not(.active), #parchiPhotoViewerModal:not(.active) {
     display: none !important;
     opacity: 0 !important;
     visibility: hidden !important;
     pointer-events: none !important;
+}
+
+#parchiPhotoStage.parchi-zoomed {
+    display: block !important;
+    text-align: center;
+}
+
+#parchiPhotoStage.parchi-zoomed #parchiPhotoViewerImg {
+    width: max(150%, 680px);
+    max-width: none !important;
+    max-height: none !important;
+    height: auto;
+    margin: 0 auto;
+    cursor: zoom-out !important;
 }
 
 #cancelOrderActionModal.active, #cancellationDetailsModal.active, #customConfirmModal.active, #menuCardViewerModal.active {
@@ -5915,9 +5978,9 @@ body.modal-open .dropzyy-ai-fab,
 body.checkout-active .mobile-bottom-nav,
 body.checkout-active #mobileFloatingCartBar,
 body.checkout-active .dropzyy-ai-fab,
-body:has(.modal-overlay.active, .cart-overlay.active, .cart-drawer.active, .ai-drawer-overlay.active, .dropzyy-ai-drawer.active, .admin-modal.active, .supplier-dashboard-modal.active, .auth-modal.active, .checkout-modal.active, .quick-view-modal.active, .order-success-modal.active, #restaurantMenuModal.active) .mobile-bottom-nav,
-body:has(.modal-overlay.active, .cart-overlay.active, .cart-drawer.active, .ai-drawer-overlay.active, .dropzyy-ai-drawer.active, .admin-modal.active, .supplier-dashboard-modal.active, .auth-modal.active, .checkout-modal.active, .quick-view-modal.active, .order-success-modal.active, #restaurantMenuModal.active) #mobileFloatingCartBar,
-body:has(.modal-overlay.active, .cart-overlay.active, .cart-drawer.active, .ai-drawer-overlay.active, .dropzyy-ai-drawer.active, .admin-modal.active, .supplier-dashboard-modal.active, .auth-modal.active, .checkout-modal.active, .quick-view-modal.active, .order-success-modal.active, #restaurantMenuModal.active) .dropzyy-ai-fab {
+body:has(.modal-overlay.active, .cart-overlay.active, .cart-drawer.active, .ai-drawer-overlay.active, .dropzyy-ai-drawer.active, .admin-modal.active, .supplier-dashboard-modal.active, .auth-modal.active, .checkout-modal.active, .quick-view-modal.active, .order-success-modal.active, #restaurantMenuModal.active, #parchiPhotoViewerModal.active) .mobile-bottom-nav,
+body:has(.modal-overlay.active, .cart-overlay.active, .cart-drawer.active, .ai-drawer-overlay.active, .dropzyy-ai-drawer.active, .admin-modal.active, .supplier-dashboard-modal.active, .auth-modal.active, .checkout-modal.active, .quick-view-modal.active, .order-success-modal.active, #restaurantMenuModal.active, #parchiPhotoViewerModal.active) #mobileFloatingCartBar,
+body:has(.modal-overlay.active, .cart-overlay.active, .cart-drawer.active, .ai-drawer-overlay.active, .dropzyy-ai-drawer.active, .admin-modal.active, .supplier-dashboard-modal.active, .auth-modal.active, .checkout-modal.active, .quick-view-modal.active, .order-success-modal.active, #restaurantMenuModal.active, #parchiPhotoViewerModal.active) .dropzyy-ai-fab {
     display: none !important;
     visibility: hidden !important;
     opacity: 0 !important;
