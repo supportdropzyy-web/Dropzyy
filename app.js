@@ -8434,25 +8434,26 @@ window.compressImageFile = async function(file, targetMaxSizeBytes = 1000000, pr
                         stepIdx++;
                     }
 
-                    // If still exceeds 1 MB, downscale dimensions
+                    // If still exceeds target, downscale dimensions safely
                     if (blob && blob.size > targetMaxSizeBytes) {
-                        const downscaleFactors = [0.8, 0.65, 0.5];
+                        const downscaleFactors = [0.75, 0.55, 0.4, 0.25];
                         for (let factor of downscaleFactors) {
-                            const sw = Math.max(200, Math.round(w * factor));
-                            const sh = Math.max(200, Math.round(h * factor));
+                            const sw = Math.max(240, Math.round(w * factor));
+                            const sh = Math.max(240, Math.round(h * factor));
                             const sCanvas = document.createElement('canvas');
                             sCanvas.width = sw;
                             sCanvas.height = sh;
                             const sCtx = sCanvas.getContext('2d');
                             sCtx.drawImage(img, 0, 0, sw, sh);
 
-                            const sBlob = await new Promise(r => sCanvas.toBlob(r, 'image/jpeg', 0.6));
+                            const sBlob = await new Promise(r => sCanvas.toBlob(r, 'image/jpeg', 0.65));
                             if (sBlob) {
                                 blob = sBlob;
+                                canvas.width = sw;
+                                canvas.height = sh;
+                                ctx.drawImage(sCanvas, 0, 0);
+                                currentQuality = 0.65;
                                 if (blob.size <= targetMaxSizeBytes) {
-                                    canvas.width = sw;
-                                    canvas.height = sh;
-                                    ctx.drawImage(sCanvas, 0, 0);
                                     break;
                                 }
                             }
@@ -18773,7 +18774,61 @@ document.addEventListener('DOMContentLoaded', () => {
 // ==============================================================================
 window._selectedParchiDataUrl = null;
 window._selectedParchiFile = null;
+window._selectedParchiOriginalFile = null;
 window._selectedParchiFilename = null;
+
+function _formatBytesShort(bytes) {
+    if (!bytes || bytes <= 0) return '0 KB';
+    return bytes >= 1024 * 1024
+        ? `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+        : `${Math.round(bytes / 1024)} KB`;
+}
+
+window.toggleParchiCompressPanel = function() {
+    const panel = document.getElementById('parchiCompressPanel');
+    if (!panel) return;
+    panel.classList.toggle('hidden');
+};
+
+window.compressSelectedParchiImage = async function() {
+    const srcFile = window._selectedParchiOriginalFile || window._selectedParchiFile;
+    if (!srcFile) {
+        _setParchiStatusNotice('Select a Parchi photo first, then reduce its size.', 'info');
+        const inp = document.getElementById('parchiFileInput');
+        if (inp) inp.click();
+        return;
+    }
+    if (typeof window.compressImageFile !== 'function') return;
+
+    const qualityRadio = document.querySelector('input[name="parchiCompressQuality"]:checked');
+    const qVal = qualityRadio ? parseFloat(qualityRadio.value) : 0.82;
+    const targetBytes = qVal <= 0.5 ? 500 * 1024 : 850 * 1024;
+    const resBadge = document.getElementById('parchiCompressResultBadge');
+    if (resBadge) resBadge.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Reducing...';
+
+    try {
+        const compressed = await window.compressImageFile(srcFile, targetBytes, qVal);
+        window._selectedParchiFile = compressed.file;
+        window._selectedParchiDataUrl = compressed.dataUrl;
+        window._selectedParchiFilename = compressed.file.name || srcFile.name || 'parchi.jpg';
+        _syncParchiPhotoUI();
+
+        const origStr = _formatBytesShort(srcFile.size);
+        const newStr = _formatBytesShort(compressed.compressedSize);
+        const savedPct = Math.max(0, Math.round((1 - compressed.compressedSize / srcFile.size) * 100));
+        if (resBadge) {
+            resBadge.textContent = `${origStr} -> ${newStr} (${savedPct}% smaller)`;
+        }
+        const szBadge = document.getElementById('parchiPhotoSizeBadge');
+        if (szBadge) {
+            szBadge.innerHTML = `<i class="fa-solid fa-circle-check"></i> Ready: <strong>${newStr}</strong> (${origStr} reduced)`;
+        }
+        _setParchiStatusNotice(`Parchi photo reduced to ${newStr} (under 1 MB) and ready!`, 'success');
+    } catch (err) {
+        if (resBadge) resBadge.textContent = 'Could not reduce image.';
+        _setParchiStatusNotice('Failed to reduce Parchi photo size. Please try another photo.', 'error');
+    }
+};
 
 function _setParchiStatusNotice(msg, tone = 'error') {
     const el = document.getElementById('parchiUploadStatusNotice');
@@ -18799,9 +18854,13 @@ function _syncParchiPhotoUI() {
     const img = document.getElementById('parchiPreviewImg');
     const box = document.getElementById('parchiPreviewBox');
     const chooseBtn = document.getElementById('parchiChoosePhotoBtn');
+    const szBadge = document.getElementById('parchiPhotoSizeBadge');
     const hasPhoto = Boolean(window._selectedParchiDataUrl);
     if (img && hasPhoto) img.src = window._selectedParchiDataUrl;
     if (box) box.classList.toggle('hidden', !hasPhoto);
+    if (szBadge && hasPhoto && window._selectedParchiFile) {
+        szBadge.innerHTML = `<i class="fa-solid fa-circle-check"></i> Ready (${_formatBytesShort(window._selectedParchiFile.size)})`;
+    }
     if (chooseBtn) {
         chooseBtn.innerHTML = hasPhoto
             ? '<i class="fa-solid fa-rotate"></i> Change Parchi Photo'
@@ -18859,15 +18918,26 @@ window.handleParchiFileChange = async function(event) {
         chooseBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading Photo...';
     }
 
+    window._selectedParchiOriginalFile = file;
+    const origBadge = document.getElementById('parchiCompressOrigSize');
+    if (origBadge) origBadge.textContent = `Original: ${_formatBytesShort(file.size)}`;
+    const panel = document.getElementById('parchiCompressPanel');
+    const resBadge = document.getElementById('parchiCompressResultBadge');
+
     try {
         let readyFile = file;
         let readyDataUrl = '';
         const targetBytes = 850 * 1024;
         if (file.size > targetBytes && typeof window.compressImageFile === 'function') {
-            _setParchiStatusNotice('Optimizing camera photo for fast upload...', 'info');
+            if (panel) panel.classList.remove('hidden');
+            _setParchiStatusNotice(`Photo is ${_formatBytesShort(file.size)} — reducing under 1 MB automatically...`, 'info');
             const compressed = await window.compressImageFile(file, targetBytes, 0.82);
             readyFile = compressed.file || file;
             readyDataUrl = compressed.dataUrl || '';
+            if (resBadge) {
+                const savedPct = Math.max(0, Math.round((1 - readyFile.size / file.size) * 100));
+                resBadge.textContent = `${_formatBytesShort(file.size)} -> ${_formatBytesShort(readyFile.size)} (${savedPct}% reduced)`;
+            }
         }
         if (!readyDataUrl) {
             readyDataUrl = await new Promise((resolve, reject) => {
@@ -18876,10 +18946,12 @@ window.handleParchiFileChange = async function(event) {
                 reader.onerror = () => reject(new Error('Could not read photo file.'));
                 reader.readAsDataURL(readyFile);
             });
+            if (resBadge) resBadge.textContent = `Ready: ${_formatBytesShort(readyFile.size)}`;
         }
         if (readyFile.size > 1024 * 1024) {
-            _setParchiStatusNotice('Photo is too large even after compression. Please crop closer or lower camera resolution.', 'error');
-            showToast('Photo exceeds 1 MB limit after compression.', 'error');
+            if (panel) panel.classList.remove('hidden');
+            _setParchiStatusNotice('Still over 1 MB — pick "Max Reduce" above and tap "Reduce Size Now".', 'error');
+            showToast('Photo exceeds 1 MB limit — use Max Reduce in the size reducer.', 'error');
             event.target.value = '';
             return;
         }
@@ -18887,7 +18959,7 @@ window.handleParchiFileChange = async function(event) {
         window._selectedParchiDataUrl = readyDataUrl;
         window._selectedParchiFilename = readyFile.name || file.name || 'parchi.jpg';
         _syncParchiPhotoUI();
-        _setParchiStatusNotice('Parchi photo ready! Now click "Add Parchi to Basket".', 'success');
+        _setParchiStatusNotice(`Parchi photo ready (${_formatBytesShort(readyFile.size)})! Click "Add Parchi to Basket".`, 'success');
     } catch (err) {
         console.warn('Parchi photo load error:', err);
         _setParchiStatusNotice('Could not read selected photo. Please try choosing from Gallery or taking another photo.', 'error');
@@ -18902,9 +18974,14 @@ window.handleParchiFileChange = async function(event) {
 window.clearParchiPhoto = function() {
     window._selectedParchiDataUrl = null;
     window._selectedParchiFile = null;
+    window._selectedParchiOriginalFile = null;
     window._selectedParchiFilename = null;
     const inp = document.getElementById('parchiFileInput');
     if (inp) inp.value = '';
+    const panel = document.getElementById('parchiCompressPanel');
+    if (panel) panel.classList.add('hidden');
+    const resBadge = document.getElementById('parchiCompressResultBadge');
+    if (resBadge) resBadge.textContent = '';
     _syncParchiPhotoUI();
     _setParchiStatusNotice('');
 };
