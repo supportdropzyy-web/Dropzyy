@@ -537,8 +537,8 @@ def get_mongodb_image(image_id: str):
     raise HTTPException(status_code=404, detail="Image not found")
 
 async def _save_verified_image_upload(
+    request: Request,
     file: Optional[UploadFile],
-    payload: Optional[Dict[str, Any]],
     caller_name: str
 ) -> Dict[str, Any]:
     MAX_FILE_SIZE = 1 * 1024 * 1024  # 1 Megabyte (1,048,576 bytes)
@@ -547,22 +547,31 @@ async def _save_verified_image_upload(
     filename = "upload.jpg"
     content_type = "image/jpeg"
 
-    if file is not None:
+    if file is not None and file.filename:
         filename = file.filename or "upload.jpg"
         content_type = file.content_type or "image/jpeg"
         file_bytes = await file.read()
-    elif payload and "data" in payload:
-        raw_data = str(payload.get("data", "")).strip()
-        filename = payload.get("filename", "upload.jpg")
-        if "," in raw_data:
-            header, b64_str = raw_data.split(",", 1)
-            if "image/" in header:
-                content_type = header.split(";")[0].replace("data:", "")
-            file_bytes = base64.b64decode(b64_str)
-        else:
-            file_bytes = base64.b64decode(raw_data)
     else:
-        raise HTTPException(status_code=400, detail="No file or image data provided.")
+        payload = None
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = None
+        if isinstance(payload, dict) and payload.get("data"):
+            raw_data = str(payload.get("data", "")).strip()
+            filename = str(payload.get("filename") or "upload.jpg")
+            try:
+                if "," in raw_data:
+                    header, b64_str = raw_data.split(",", 1)
+                    if "image/" in header:
+                        content_type = header.split(";")[0].replace("data:", "")
+                    file_bytes = base64.b64decode(b64_str)
+                else:
+                    file_bytes = base64.b64decode(raw_data)
+            except Exception:
+                raise HTTPException(status_code=400, detail="Invalid image base64 data.")
+        else:
+            raise HTTPException(status_code=400, detail="No file or image data provided.")
 
     if len(file_bytes) == 0:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
@@ -610,28 +619,27 @@ async def _save_verified_image_upload(
 
 @app.post("/api/upload")
 async def upload_image_file(
+    request: Request,
     file: Optional[UploadFile] = File(None),
-    payload: Optional[Dict[str, Any]] = Body(None),
     _caller: dict = Depends(require_supplier)
 ):
     """
     Upload store image or menu image directly to MongoDB Atlas Cloud Database.
-    Strictly enforces 1 MB file size limit as requested.
+    Supports both multipart/form-data and JSON base64 uploads cleanly (max 1 MB).
     """
-    return await _save_verified_image_upload(file, payload, _caller.get("username", "supplier"))
+    return await _save_verified_image_upload(request, file, _caller.get("username", "supplier"))
 
 @app.post("/api/orders/parchi-upload")
 async def upload_parchi_image(
     request: Request,
     file: Optional[UploadFile] = File(None),
-    payload: Optional[Dict[str, Any]] = Body(None),
     caller: dict = Depends(require_authenticated_user)
 ):
     """Allow authenticated customers to upload a handwritten Kirana Parchi photo (max 1 MB raster image)."""
     client_ip = request.client.host if request.client else "unknown"
-    if not check_rate_limit(f"parchi_{client_ip}", limit=8, window_sec=60):
+    if not check_rate_limit(f"parchi_{client_ip}", limit=15, window_sec=60):
         raise HTTPException(status_code=429, detail="Too many uploads. Please wait a minute.")
-    return await _save_verified_image_upload(file, payload, caller.get("username", "customer"))
+    return await _save_verified_image_upload(request, file, caller.get("username", "customer"))
 
 # SEED DATA FUNCTION
 def seed_initial_data(db: Session):

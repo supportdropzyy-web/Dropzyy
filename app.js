@@ -4369,6 +4369,10 @@ async function loginUser(username, password) {
         const activeU = state.currentUser || apiUser;
         const displayName = activeU.supplier_company_name || activeU.full_name || activeU.username;
         showToast(`Welcome back, <strong>${displayName}</strong> (${activeU.role})!`, 'success');
+        if (window._pendingParchiResume && typeof window.openParchiUploadModal === 'function') {
+            window._pendingParchiResume = false;
+            setTimeout(() => window.openParchiUploadModal(), 250);
+        }
         return;
     }
 
@@ -18768,7 +18772,42 @@ document.addEventListener('DOMContentLoaded', () => {
 // KIRANA HANDWRITTEN PARCHI UPLOAD FLOW & ADMIN STORE TYPE TOGGLE
 // ==============================================================================
 window._selectedParchiDataUrl = null;
+window._selectedParchiFile = null;
 window._selectedParchiFilename = null;
+
+function _setParchiStatusNotice(msg, tone = 'error') {
+    const el = document.getElementById('parchiUploadStatusNotice');
+    if (!el) return;
+    if (!msg) {
+        el.classList.add('hidden');
+        el.textContent = '';
+        return;
+    }
+    const styles = {
+        error: { bg: '#FEF2F2', color: '#991B1B', border: '#FECACA' },
+        info: { bg: '#EFF6FF', color: '#1E40AF', border: '#BFDBFE' },
+        success: { bg: '#ECFDF5', color: '#065F46', border: '#A7F3D0' }
+    }[tone] || { bg: '#FEF2F2', color: '#991B1B', border: '#FECACA' };
+    el.style.background = styles.bg;
+    el.style.color = styles.color;
+    el.style.border = `1px solid ${styles.border}`;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+}
+
+function _syncParchiPhotoUI() {
+    const img = document.getElementById('parchiPreviewImg');
+    const box = document.getElementById('parchiPreviewBox');
+    const chooseBtn = document.getElementById('parchiChoosePhotoBtn');
+    const hasPhoto = Boolean(window._selectedParchiDataUrl);
+    if (img && hasPhoto) img.src = window._selectedParchiDataUrl;
+    if (box) box.classList.toggle('hidden', !hasPhoto);
+    if (chooseBtn) {
+        chooseBtn.innerHTML = hasPhoto
+            ? '<i class="fa-solid fa-rotate"></i> Change Parchi Photo'
+            : '<i class="fa-solid fa-camera"></i> Snap / Choose Parchi Photo';
+    }
+}
 
 window.openParchiUploadModal = function() {
     if (typeof closeModals === 'function') closeModals();
@@ -18793,6 +18832,8 @@ window.openParchiUploadModal = function() {
         });
         sel.innerHTML = opts.join('');
     }
+    _syncParchiPhotoUI();
+    _setParchiStatusNotice('');
     const overlay = document.getElementById('parchiUploadOverlay');
     const modal = document.getElementById('parchiUploadModal');
     if (overlay) overlay.classList.add('active');
@@ -18800,54 +18841,89 @@ window.openParchiUploadModal = function() {
     document.body.classList.add('modal-open');
 };
 
-window.handleParchiFileChange = function(event) {
+window.handleParchiFileChange = async function(event) {
     const file = event && event.target && event.target.files ? event.target.files[0] : null;
     if (!file) return;
-    if (file.size > 1024 * 1024) {
-        showToast('Please upload a Parchi photo under 1 MB.', 'error');
-        event.target.value = '';
-        return;
-    }
+    _setParchiStatusNotice('');
     const ext = (file.name || '').toLowerCase();
-    if (ext.endsWith('.svg')) {
+    if (ext.endsWith('.svg') || String(file.type || '').toLowerCase().includes('svg')) {
+        _setParchiStatusNotice('SVG files are not allowed. Please upload a JPG, PNG, or WEBP photo.', 'error');
         showToast('SVG files are not allowed. Use JPG, PNG, or WebP.', 'error');
         event.target.value = '';
         return;
     }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-        window._selectedParchiDataUrl = ev.target.result;
-        window._selectedParchiFilename = file.name || 'parchi.jpg';
-        const img = document.getElementById('parchiPreviewImg');
-        const box = document.getElementById('parchiPreviewBox');
-        if (img) img.src = window._selectedParchiDataUrl;
-        if (box) box.classList.remove('hidden');
-    };
-    reader.readAsDataURL(file);
+
+    const chooseBtn = document.getElementById('parchiChoosePhotoBtn');
+    if (chooseBtn) {
+        chooseBtn.disabled = true;
+        chooseBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading Photo...';
+    }
+
+    try {
+        let readyFile = file;
+        let readyDataUrl = '';
+        const targetBytes = 850 * 1024;
+        if (file.size > targetBytes && typeof window.compressImageFile === 'function') {
+            _setParchiStatusNotice('Optimizing camera photo for fast upload...', 'info');
+            const compressed = await window.compressImageFile(file, targetBytes, 0.82);
+            readyFile = compressed.file || file;
+            readyDataUrl = compressed.dataUrl || '';
+        }
+        if (!readyDataUrl) {
+            readyDataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (ev) => resolve(ev.target.result);
+                reader.onerror = () => reject(new Error('Could not read photo file.'));
+                reader.readAsDataURL(readyFile);
+            });
+        }
+        if (readyFile.size > 1024 * 1024) {
+            _setParchiStatusNotice('Photo is too large even after compression. Please crop closer or lower camera resolution.', 'error');
+            showToast('Photo exceeds 1 MB limit after compression.', 'error');
+            event.target.value = '';
+            return;
+        }
+        window._selectedParchiFile = readyFile;
+        window._selectedParchiDataUrl = readyDataUrl;
+        window._selectedParchiFilename = readyFile.name || file.name || 'parchi.jpg';
+        _syncParchiPhotoUI();
+        _setParchiStatusNotice('Parchi photo ready! Now click "Add Parchi to Basket".', 'success');
+    } catch (err) {
+        console.warn('Parchi photo load error:', err);
+        _setParchiStatusNotice('Could not read selected photo. Please try choosing from Gallery or taking another photo.', 'error');
+        showToast('Could not load photo. Please try again.', 'error');
+    } finally {
+        if (chooseBtn) chooseBtn.disabled = false;
+        _syncParchiPhotoUI();
+        if (event && event.target) event.target.value = '';
+    }
 };
 
 window.clearParchiPhoto = function() {
     window._selectedParchiDataUrl = null;
+    window._selectedParchiFile = null;
     window._selectedParchiFilename = null;
     const inp = document.getElementById('parchiFileInput');
     if (inp) inp.value = '';
-    const box = document.getElementById('parchiPreviewBox');
-    if (box) box.classList.add('hidden');
+    _syncParchiPhotoUI();
+    _setParchiStatusNotice('');
 };
 
 window.submitParchiUploadOrder = async function(e) {
     if (e) e.preventDefault();
     const storeName = document.getElementById('parchiStoreSelect')?.value || 'Dropzyy Direct Mandi';
     const noteText = (document.getElementById('parchiNoteInput')?.value || '').trim();
-    const hasPhoto = Boolean(window._selectedParchiDataUrl);
+    const hasPhoto = Boolean(window._selectedParchiDataUrl || window._selectedParchiFile);
 
     if (!noteText && !hasPhoto) {
+        _setParchiStatusNotice('Please snap a Parchi photo OR type your Kirana items list first.', 'info');
         showToast('Please snap a Parchi photo OR type your Kirana items list first.', 'info');
         return;
     }
 
     if (!state.currentUser) {
-        showToast('Please Sign In first to upload & book your Kirana Parchi!', 'info');
+        window._pendingParchiResume = true;
+        showToast('Please Sign In first — your Parchi will stay ready right after login!', 'info');
         closeModals();
         if (typeof openAuthModal === 'function') openAuthModal();
         return;
@@ -18856,28 +18932,41 @@ window.submitParchiUploadOrder = async function(e) {
     const btn = document.getElementById('submitParchiBtn');
     if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Preparing Parchi...';
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading Parchi...';
     }
+    _setParchiStatusNotice(hasPhoto ? 'Uploading your Kirana Parchi photo securely...' : '', 'info');
 
     let uploadedUrl = '';
     if (hasPhoto) {
         try {
-            const res = await fetchWithTimeout(`${API_BASE_URL}/orders/parchi-upload`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    data: window._selectedParchiDataUrl,
-                    filename: window._selectedParchiFilename || 'parchi.jpg'
-                })
-            }, 15000);
+            let fetchOpts;
+            if (window._selectedParchiFile instanceof File || window._selectedParchiFile instanceof Blob) {
+                const fd = new FormData();
+                fd.append('file', window._selectedParchiFile, window._selectedParchiFilename || 'parchi.jpg');
+                fetchOpts = { method: 'POST', body: fd };
+            } else {
+                fetchOpts = {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        data: window._selectedParchiDataUrl,
+                        filename: window._selectedParchiFilename || 'parchi.jpg'
+                    })
+                };
+            }
+            const res = await fetchWithTimeout(`${API_BASE_URL}/orders/parchi-upload`, fetchOpts, 30000);
             if (!res || !res.ok) {
                 let errMsg = 'Could not upload Parchi photo. Please sign in and try again.';
-                if (res) {
+                if (res && (res.status === 401 || res.status === 403)) {
+                    errMsg = 'Session expired. Please Sign In again — your Parchi stays saved.';
+                    window._pendingParchiResume = true;
+                } else if (res) {
                     try {
                         const ej = await res.json();
                         if (ej && ej.detail) errMsg = ej.detail;
                     } catch (err) {}
                 }
+                _setParchiStatusNotice(errMsg, 'error');
                 showToast(errMsg, 'error');
                 if (btn) {
                     btn.disabled = false;
@@ -18888,7 +18977,11 @@ window.submitParchiUploadOrder = async function(e) {
             const upData = await res.json();
             uploadedUrl = upData.url || '';
         } catch (err) {
-            showToast('Network error uploading Parchi photo. Please try again.', 'error');
+            const netMsg = (err && err.name === 'AbortError')
+                ? 'Upload timed out while server was waking up. Please tap "Add Parchi to Basket" once more.'
+                : 'Network error uploading Parchi photo. Please check connection and try again.';
+            _setParchiStatusNotice(netMsg, 'error');
+            showToast(netMsg, 'error');
             if (btn) {
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket';
