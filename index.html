@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=4.8">
+    <link rel="stylesheet" href="style.css?v=4.9">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -588,11 +588,14 @@
     <!-- Categories Section -->
     <section class="categories-section" id="categoriesSection">
         <div class="container">
-            <div class="section-header">
-                <div>
+            <div class="section-header categories-section-header">
+                <div class="categories-header-text">
                     <h2 class="section-title">Hotels, Groceries & Daily Essentials</h2>
-                    <p class="section-subtitle">Order from top partner hotels, fresh dairy, drinks, snacks & daily essentials</p>
+                    <p class="section-subtitle">Fresh hotel food, dairy, groceries & daily essentials</p>
                 </div>
+                <button type="button" id="toggleCategoriesExpandBtn" class="categories-expand-btn hidden" onclick="toggleCategoriesExpanded()">
+                    View All <i class="fa-solid fa-chevron-down"></i>
+                </button>
             </div>
 
             <div class="category-grid-wrapper">
@@ -4038,7 +4041,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=6.4"></script>
+    <script src="app.js?v=6.5"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

@@ -501,6 +501,7 @@ window.setStoreMode = function(mode) {
     if (typeof state === 'undefined') return;
     state.storeMode = cleanMode;
     state.activeCategory = 'all';
+    window._categoriesExpanded = false;
 
     if (state.activeSupplierFilter) {
         const st = window.getStoreType(state.activeSupplierFilter);
@@ -1498,21 +1499,23 @@ async function syncUserDataFromDB() {
     await fetchOrdersFromAPI();
 }
 
-window.getCategoryForMode = function(cat) {
-    if (!cat) return false;
-    const mode = (typeof state !== 'undefined' && state.storeMode) ? state.storeMode : 'all';
-    if (mode === 'all' || cat.id === 'all') return true;
-    if (cat.segment) {
-        return cat.segment === 'all' || cat.segment === 'both' || cat.segment === mode;
-    }
+window.getCategorySegment = function(cat) {
+    if (!cat) return 'food';
     const cid = String(cat.id || '').toLowerCase();
+    if (cid === 'all') return 'all';
+    if (cat.segment) {
+        return String(cat.segment).toLowerCase();
+    }
     const cname = String(cat.name || '').toLowerCase();
     const matchDef = DEFAULT_CATEGORIES.find(dc => dc.id === cid);
     if (matchDef && matchDef.segment) {
-        return matchDef.segment === 'all' || matchDef.segment === 'both' || matchDef.segment === mode;
+        return String(matchDef.segment).toLowerCase();
     }
     if (KIRANA_CAT_SET.has(cid) || /(atta|rice|dal|oil|masala|dairy|milk|butter|sabzi|fruit|clean|detergent|household|personal care|baby|pooja|kirana|grocery|staple)/.test(cname)) {
-        return mode === 'kirana';
+        return 'kirana';
+    }
+    if (FOOD_CAT_SET.has(cid)) {
+        return 'food';
     }
     if (cat.created_by_supplier) {
         const sup = (Array.isArray(registeredUsers) ? registeredUsers : []).find(u =>
@@ -1520,12 +1523,20 @@ window.getCategoryForMode = function(cat) {
         );
         if (sup) {
             const st = window.getStoreType(sup);
-            if (st === 'kirana' || st === 'direct') return mode === 'kirana';
-            if (st === 'both') return true;
-            return mode === 'food';
+            if (st === 'kirana' || st === 'direct') return 'kirana';
+            if (st === 'both') return 'both';
+            return 'food';
         }
     }
-    return mode === 'food';
+    return 'food';
+};
+
+window.getCategoryForMode = function(cat) {
+    if (!cat) return false;
+    const mode = (typeof state !== 'undefined' && state.storeMode) ? state.storeMode : 'all';
+    const seg = window.getCategorySegment(cat);
+    if (mode === 'all' || seg === 'all' || seg === 'both') return true;
+    return seg === mode;
 };
 
 // Helper to dynamically count online items in a category
@@ -1544,35 +1555,118 @@ window.getCategoryItemCount = function(catId) {
     }).length;
 };
 
+window.getOrderedCategoriesForMode = function() {
+    const segOrder = { all: 0, food: 1, kirana: 2, both: 3 };
+    return CATEGORIES
+        .filter(c => window.getCategoryForMode(c))
+        .map((cat, idx) => ({
+            ...cat,
+            _count: (typeof window.getCategoryItemCount === 'function') ? window.getCategoryItemCount(cat.id) : (cat.count || 0),
+            _segment: window.getCategorySegment(cat),
+            _origIdx: idx
+        }))
+        .sort((a, b) => {
+            if (String(a.id).toLowerCase() === 'all') return -1;
+            if (String(b.id).toLowerCase() === 'all') return 1;
+            const aActive = a._count > 0 ? 1 : 0;
+            const bActive = b._count > 0 ? 1 : 0;
+            if (aActive !== bActive) return bActive - aActive;
+            if (aActive && bActive && a._count !== b._count) {
+                return b._count - a._count;
+            }
+            const segDiff = (segOrder[a._segment] ?? 9) - (segOrder[b._segment] ?? 9);
+            if (segDiff !== 0) return segDiff;
+            return a._origIdx - b._origIdx;
+        });
+};
+
+window.toggleCategoriesExpanded = function() {
+    window._categoriesExpanded = !window._categoriesExpanded;
+    if (typeof renderCategories === 'function') renderCategories();
+};
+
 // 6. RENDER CATEGORIES
 function renderCategories() {
-    const visibleCategories = CATEGORIES.filter(c => window.getCategoryForMode(c));
-    // 1. Render in main categoryGrid
+    const orderedCategories = window.getOrderedCategoriesForMode();
+    const isMobileViewport = window.innerWidth <= 768;
+    const activeOnlyCount = orderedCategories.filter(c => String(c.id).toLowerCase() === 'all' || c._count > 0).length;
+    const collapseLimit = isMobileViewport
+        ? 8
+        : Math.max(Math.min(activeOnlyCount, 12), Math.min(8, orderedCategories.length));
+    const activeCatLower = String(state.activeCategory || 'all').toLowerCase();
+    const activeIdx = orderedCategories.findIndex(c => String(c.id).toLowerCase() === activeCatLower);
+    const hasMoreThanLimit = orderedCategories.length > collapseLimit;
+    const isExpanded = Boolean(window._categoriesExpanded) || (activeIdx >= collapseLimit);
+    let gridCategories = (hasMoreThanLimit && !isExpanded)
+        ? orderedCategories.slice(0, collapseLimit)
+        : orderedCategories;
+
+    // Ensure at least 1 active Kirana category stays visible in compact 'all' mobile view when available
+    const activeMode = (typeof state !== 'undefined' && state.storeMode) ? state.storeMode : 'all';
+    const lastVisible = gridCategories[collapseLimit - 1];
+    if (!isExpanded && isMobileViewport && activeMode === 'all' && gridCategories.length === collapseLimit && lastVisible && String(lastVisible.id).toLowerCase() !== activeCatLower) {
+        const hasKiranaInSlice = gridCategories.some(c => c._segment === 'kirana' && c._count > 0);
+        if (!hasKiranaInSlice) {
+            const topKirana = orderedCategories.find((c, idx) => idx >= collapseLimit && c._segment === 'kirana' && c._count > 0);
+            if (topKirana) {
+                gridCategories = [...gridCategories.slice(0, collapseLimit - 1), topKirana];
+            }
+        }
+    }
+
+    const expandBtn = document.getElementById('toggleCategoriesExpandBtn');
+    if (expandBtn) {
+        if (hasMoreThanLimit) {
+            expandBtn.classList.remove('hidden');
+            expandBtn.classList.toggle('expanded', isExpanded);
+            expandBtn.innerHTML = isExpanded
+                ? 'Show Less <i class="fa-solid fa-chevron-up"></i>'
+                : `View All (${orderedCategories.length}) <i class="fa-solid fa-chevron-down"></i>`;
+        } else {
+            expandBtn.classList.add('hidden');
+            expandBtn.classList.remove('expanded');
+        }
+    }
+
+    // 1. Render in main categoryGrid (compact & cleanly arranged)
     if (categoryGrid) {
-        categoryGrid.innerHTML = visibleCategories.map(cat => {
-            const count = (typeof window.getCategoryItemCount === 'function') ? window.getCategoryItemCount(cat.id) : (cat.count || 0);
+        categoryGrid.innerHTML = gridCategories.map(cat => {
+            const count = cat._count;
+            const countText = count > 0 ? (count === 1 ? '1 Item' : `${count} Items`) : 'Browse';
             return `
-                <div class="category-card ${String(state.activeCategory).toLowerCase() === String(cat.id).toLowerCase() ? 'active' : ''}" data-category="${cat.id}" onclick="selectCategoryFilter('${cat.id}')">
+                <div class="category-card ${activeCatLower === String(cat.id).toLowerCase() ? 'active' : ''} ${count === 0 ? 'is-browse-empty' : ''}" data-category="${cat.id}" onclick="selectCategoryFilter('${cat.id}')">
                     <div class="category-icon-box">
                         <i class="${cat.icon || 'fa-solid fa-layer-group'}"></i>
                     </div>
                     <div class="category-name">${cat.name}</div>
-                    <div class="category-count">${count > 0 ? `${count} Items` : 'Browse'}</div>
+                    <div class="category-count">${countText}</div>
                 </div>
             `;
         }).join('');
     }
 
-    // 2. Render in mobile horizontal categories quick strip
+    // 2. Render in mobile horizontal categories quick strip (same clean order)
     const mobileStrip = document.getElementById('mobileCategoriesStrip');
     if (mobileStrip) {
-        mobileStrip.innerHTML = visibleCategories.map(cat => `
-            <button type="button" class="mobile-cat-pill ${String(state.activeCategory).toLowerCase() === String(cat.id).toLowerCase() ? 'active' : ''}" onclick="selectCategoryFilter('${cat.id}')">
+        mobileStrip.innerHTML = orderedCategories.map(cat => `
+            <button type="button" class="mobile-cat-pill ${activeCatLower === String(cat.id).toLowerCase() ? 'active' : ''}" onclick="selectCategoryFilter('${cat.id}')">
                 <i class="${cat.icon || 'fa-solid fa-layer-group'}"></i>
                 <span>${cat.name}</span>
             </button>
         `).join('');
     }
+}
+
+if (!window.__catResizeListenerBound) {
+    window.__catResizeListenerBound = true;
+    let _lastWasMobile = window.innerWidth <= 768;
+    window.addEventListener('resize', () => {
+        const nowMobile = window.innerWidth <= 768;
+        if (nowMobile !== _lastWasMobile) {
+            _lastWasMobile = nowMobile;
+            if (typeof renderCategories === 'function') renderCategories();
+        }
+    });
 }
 
 window.selectCategoryFilter = function(catId) {
