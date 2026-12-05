@@ -4252,7 +4252,10 @@ window.saveUserSession = function(user) {
             city: resolvedCity,
             pincode: resolvedPincode,
             address: combinedAddr,
+            region: user.region || (state.currentUser ? state.currentUser.region : 'Jalgaon') || 'Jalgaon',
+            store_type: user.store_type || (state.currentUser ? state.currentUser.store_type : 'restaurant') || 'restaurant',
             supplier_company_name: user.supplier_company_name || '',
+            telegram_chat_id: user.telegram_chat_id || (state.currentUser ? state.currentUser.telegram_chat_id : '') || '',
             store_open: user.store_open !== false,
             token: tok || ''
         };
@@ -4293,81 +4296,29 @@ let isLoggingIn = false;
 async function loginUser(username, password) {
     if (!username || !password) return;
 
-    const cleanInput = username.trim().toLowerCase();
-    const cleanAlpha = cleanInput.replace(/[^a-z0-9]/g, '');
     const deviceId = getOrCreateDeviceId();
     const deviceName = getDeviceName();
     const statusNotice = document.getElementById('loginStatusNotice');
-
     const apiUsername = username.trim();
 
+    let response;
     try {
-        const response = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
+        response = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                username: apiUsername, 
-                password: password, 
-                device_id: deviceId, 
-                device_name: deviceName 
+            body: JSON.stringify({
+                username: apiUsername,
+                password: password,
+                device_id: deviceId,
+                device_name: deviceName
             })
-        }, 15000);
-
-        if (response) {
-            if (response.status === 403) {
-                const errData = await response.json().catch(() => ({}));
-                const msg = errData.detail || 'Device limit reached! You are already logged in on the maximum allowed devices. Please contact Dropzyy Admin or log out from another device.';
-                if (statusNotice) {
-                    statusNotice.style.display = 'block';
-                    statusNotice.style.background = '#FEF2F2';
-                    statusNotice.style.color = '#991B1B';
-                    statusNotice.style.border = '1px solid #FECACA';
-                    statusNotice.innerHTML = `<i class="fa-solid fa-mobile-screen-button" style="margin-right: 6px;"></i> ${msg}`;
-                }
-                showToast(msg, 'error');
-                return;
-            }
-            if (response.ok) {
-                const apiUser = await response.json();
-                state.currentUser = { ...(matchedUser || {}), ...apiUser };
-                if (apiUser.telegram_chat_id) {
-                    state.currentUser.telegram_chat_id = apiUser.telegram_chat_id;
-                    if (matchedUser) matchedUser.telegram_chat_id = apiUser.telegram_chat_id;
-                }
-                if (state.currentUser.role === 'supplier') {
-                    state.activeSupplierFilter = state.currentUser;
-                }
-                saveUserSession(state.currentUser);
-                if (typeof fetchProductsFromAPI === 'function') {
-                    await fetchProductsFromAPI();
-                }
-                if (typeof window.renderSupplierTelegramStatus === 'function') {
-                    setTimeout(() => window.renderSupplierTelegramStatus(), 200);
-                }
-                updateUserAuthUI();
-                renderRestaurants();
-                renderProducts();
-                closeModals();
-                const displayName = state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username;
-                showToast(`Welcome back, <strong>${displayName}</strong> (${state.currentUser.role})!`, 'success');
-                return;
-            }
-
-            const errData = await response.json().catch(() => ({}));
-            const msg = errData.detail || 'Invalid username or password. Please try again.';
-            if (statusNotice) {
-                statusNotice.style.display = 'block';
-                statusNotice.style.background = '#FEF2F2';
-                statusNotice.style.color = '#991B1B';
-                statusNotice.style.border = '1px solid #FECACA';
-                statusNotice.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="margin-right: 6px;"></i> ${msg}`;
-            }
-            showToast(msg, 'error');
-            return;
-        }
+        }, 35000);
     } catch (e) {
         console.warn('Backend login verification failed:', e);
-        const msg = 'Cannot reach authentication server. Please check your internet connection.';
+        const isTimeout = e && e.name === 'AbortError';
+        const msg = isTimeout
+            ? 'Authentication server is taking too long to respond (waking up). Please try again in a few seconds.'
+            : 'Cannot reach authentication server. Please check your internet connection.';
         if (statusNotice) {
             statusNotice.style.display = 'block';
             statusNotice.style.background = '#FEF2F2';
@@ -4378,6 +4329,59 @@ async function loginUser(username, password) {
         showToast(msg, 'error');
         return;
     }
+
+    if (!response) return;
+
+    if (response.status === 403) {
+        const errData = await response.json().catch(() => ({}));
+        const msg = errData.detail || 'Device limit reached! You are already logged in on the maximum allowed devices. Please contact Dropzyy Admin or log out from another device.';
+        if (statusNotice) {
+            statusNotice.style.display = 'block';
+            statusNotice.style.background = '#FEF2F2';
+            statusNotice.style.color = '#991B1B';
+            statusNotice.style.border = '1px solid #FECACA';
+            statusNotice.innerHTML = `<i class="fa-solid fa-mobile-screen-button" style="margin-right: 6px;"></i> ${msg}`;
+        }
+        showToast(msg, 'error');
+        return;
+    }
+
+    if (response.ok) {
+        const apiUser = await response.json();
+        saveUserSession(apiUser);
+        if (state.currentUser && state.currentUser.role === 'supplier') {
+            state.activeSupplierFilter = state.currentUser;
+        }
+        try {
+            if (typeof fetchProductsFromAPI === 'function') {
+                await fetchProductsFromAPI();
+            }
+        } catch (prodErr) {
+            console.warn('Post-login product refresh notice:', prodErr);
+        }
+        if (typeof window.renderSupplierTelegramStatus === 'function') {
+            setTimeout(() => window.renderSupplierTelegramStatus(), 200);
+        }
+        updateUserAuthUI();
+        renderRestaurants();
+        renderProducts();
+        closeModals();
+        const activeU = state.currentUser || apiUser;
+        const displayName = activeU.supplier_company_name || activeU.full_name || activeU.username;
+        showToast(`Welcome back, <strong>${displayName}</strong> (${activeU.role})!`, 'success');
+        return;
+    }
+
+    const errData = await response.json().catch(() => ({}));
+    const msg = errData.detail || 'Invalid username or password. Please try again.';
+    if (statusNotice) {
+        statusNotice.style.display = 'block';
+        statusNotice.style.background = '#FEF2F2';
+        statusNotice.style.color = '#991B1B';
+        statusNotice.style.border = '1px solid #FECACA';
+        statusNotice.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="margin-right: 6px;"></i> ${msg}`;
+    }
+    showToast(msg, 'error');
 }
 
 window.handleLoginSubmit = async function(e) {
