@@ -1838,12 +1838,121 @@ def _resolve_supplier_telegram_chat_ids(store_name: str, store_items: list = Non
     return _parse_telegram_chat_ids(sup_chat_id or "")
 
 
+def _normalize_parchi_image_ref(raw_ref: Optional[str]) -> str:
+    """Normalize uploaded Parchi image URL/path cleanly without stripping valid same-app image refs."""
+    val = str(raw_ref or "").strip()
+    if not val:
+        return ""
+    if "/api/images/" in val:
+        clean_id = os.path.basename(val.split("/api/images/", 1)[1].split("?")[0].strip())
+        if clean_id and not clean_id.lower().endswith(".svg"):
+            return f"/api/images/{clean_id}"
+    if val.startswith("/uploads/") or val.startswith("uploads/"):
+        clean_id = os.path.basename(val.split("?")[0].strip())
+        if clean_id and not clean_id.lower().endswith(".svg"):
+            return f"uploads/{clean_id}"
+    return ""
+
+def _extract_order_parchi_details(customer_info: dict, items: list) -> tuple:
+    """Collect unique handwritten Parchi notes and image refs from delivery payload and items."""
+    notes: List[str] = []
+    images: List[str] = []
+    if isinstance(customer_info, dict):
+        dn = str(customer_info.get("parchi_note") or "").strip()
+        if dn and dn not in notes:
+            notes.append(dn)
+        di = _normalize_parchi_image_ref(customer_info.get("parchi_image"))
+        if di and di not in images:
+            images.append(di)
+    for it in (items or []):
+        if not isinstance(it, dict):
+            continue
+        pn = str(it.get("parchi_note") or "").strip()
+        if pn and pn not in notes:
+            notes.append(pn)
+        pi = _normalize_parchi_image_ref(it.get("parchi_image"))
+        if not pi and str(it.get("id") or "").startswith("kirana_parchi"):
+            pi = _normalize_parchi_image_ref(it.get("image"))
+        if pi and pi not in images:
+            images.append(pi)
+    return ("\n".join(notes), images)
+
+def _load_telegram_photo_bytes(image_ref: str):
+    """Load uploaded image bytes cleanly from MongoDB Atlas or local UPLOAD_DIR cache."""
+    clean_id = os.path.basename(str(image_ref or "").split("?")[0].strip())
+    if not clean_id or clean_id.lower().endswith(".svg"):
+        return None
+    if mongo_db.is_mongo_active():
+        try:
+            doc = mongo_db.mongo_get_image(clean_id)
+            if doc and doc.get("data"):
+                raw_bytes = bytes(doc["data"])
+                c_type = str(doc.get("content_type") or "image/jpeg").lower()
+                if not c_type.startswith("image/") or "svg" in c_type:
+                    c_type = "image/jpeg"
+                return (clean_id, raw_bytes, c_type)
+        except Exception as err:
+            print(f"[TELEGRAM PHOTO MONGO NOTICE]: {err}")
+    upload_root = os.path.realpath(UPLOAD_DIR)
+    safe_path = os.path.realpath(os.path.join(upload_root, clean_id))
+    if safe_path.startswith(upload_root + os.sep) and os.path.exists(safe_path):
+        with open(safe_path, "rb") as f:
+            raw_bytes = f.read()
+        ext = os.path.splitext(clean_id)[1].lower()
+        c_type = {".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}.get(ext, "image/jpeg")
+        return (clean_id, raw_bytes, c_type)
+    return None
+
+def _dispatch_telegram_parchi_photos(
+    token: str,
+    chat_ids: list,
+    order_id: str,
+    parchi_images: list,
+    parchi_note: str,
+    header_label: str = "KIRANA PARCHI PHOTO",
+):
+    """Send actual handwritten Kirana Parchi photos inline to Telegram chats via sendPhoto."""
+    import html as html_lib
+    if not token or not chat_ids or not parchi_images:
+        return
+    note_snippet = html_lib.escape(parchi_note[:500]) if parchi_note else ""
+    caption = f"📋 <b>{html_lib.escape(header_label)} — Order #{html_lib.escape(str(order_id))}</b>"
+    if note_snippet:
+        caption += f"\n📝 <b>Items Note:</b> {note_snippet}"
+    for img_ref in parchi_images:
+        photo_tuple = _load_telegram_photo_bytes(img_ref)
+        for cid in chat_ids:
+            try:
+                if photo_tuple:
+                    fname, raw_bytes, c_type = photo_tuple
+                    requests.post(
+                        f"https://api.telegram.org/bot{token}/sendPhoto",
+                        data={"chat_id": str(cid), "caption": caption[:1000], "parse_mode": "HTML"},
+                        files={"photo": (fname, raw_bytes, c_type)},
+                        timeout=12,
+                    )
+                    print(f"[TELEGRAM PHOTO SUCCESS] Sent Parchi photo ({fname}) for #{order_id} to {cid}")
+                else:
+                    clean_path = img_ref if img_ref.startswith("/") else f"/{img_ref}"
+                    requests.post(
+                        f"https://api.telegram.org/bot{token}/sendMessage",
+                        json={
+                            "chat_id": str(cid),
+                            "text": f"{caption}\n🔗 <a href=\"https://dropzyy.onrender.com{clean_path}\">View Uploaded Parchi Photo</a>",
+                            "parse_mode": "HTML",
+                        },
+                        timeout=8,
+                    )
+            except Exception as p_err:
+                print(f"[TELEGRAM PARCHI PHOTO EXCEPTION {cid}]: {p_err}")
+
 def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, total_amount: float, db: Session = None) -> bool:
     """
     Multi-Store Telegram Dispatcher with Customer Privacy Protection:
-    1. Admin: Full master order containing all stores, grand total, and full customer details.
-    2. Each Supplier: ONLY their store's items, store subtotal, and customer details PROTECTED for privacy.
+    1. Admin: Full master order containing all stores, grand total, Parchi photos, and full customer details.
+    2. Each Supplier: ONLY their store's items, store Parchi photo/note, and customer details PROTECTED for privacy.
     """
+    import html as html_lib
     token, admin_chat_ids = _load_telegram_config()
     if not token:
         return False
@@ -1854,6 +1963,7 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
     c_pay = customer_info.get("payment") or "COD"
     c_city = customer_info.get("city") or customer_info.get("area") or "Faizpur"
     c_region = str(customer_info.get("region") or "").strip()
+    parchi_note, parchi_images = _extract_order_parchi_details(customer_info or {}, items or [])
     raw_lat = customer_info.get("latitude") if customer_info.get("latitude") is not None else customer_info.get("lat")
     raw_lng = customer_info.get("longitude") if customer_info.get("longitude") is not None else customer_info.get("lng")
     gps_url = None
@@ -1867,7 +1977,7 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
         gps_url = None
 
     # ========================================================
-    # 1. DISPATCH TO MASTER ADMIN (Full Order + Customer Info)
+    # 1. DISPATCH TO MASTER ADMIN (Full Order + Customer Info + Parchi Photo)
     # ========================================================
     if admin_chat_ids:
         admin_item_lines = []
@@ -1885,13 +1995,21 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
 
         region_line = f"🌐 <b>Region:</b> {c_region}\n" if c_region else ""
         gps_line = f'🗺️ <b>Live GPS Pin:</b> <a href="{gps_url}">Open in Google Maps</a>\n' if gps_url else ""
+        parchi_block = ""
+        if parchi_note or parchi_images:
+            parchi_block = "\n📋 <b>Kirana Parchi Details:</b>\n"
+            if parchi_note:
+                parchi_block += f"📝 <i>{html_lib.escape(parchi_note[:600])}</i>\n"
+            if parchi_images:
+                parchi_block += f"📸 <b>Handwritten Parchi Photo attached below ({len(parchi_images)}) 👇</b>\n"
 
         admin_message = (
             f"👑 <b>DROPZYY MASTER ORDER ALERT (ADMIN)</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━\n"
             f"🆔 <b>Order ID:</b> <code>#{order_id}</code>\n"
             f"💰 <b>Grand Total:</b> <b>₹{total_amount:.2f}</b> ({c_pay.upper()})\n\n"
-            f"📦 <b>All Items Ordered ({len(items or [])}):</b>\n{admin_items_str}\n\n"
+            f"📦 <b>All Items Ordered ({len(items or [])}):</b>\n{admin_items_str}\n"
+            f"{parchi_block}\n"
             f"👤 <b>Customer:</b> {c_name}\n"
             f"📞 <b>Phone:</b> <code>{c_phone}</code>\n"
             f"{region_line}"
@@ -1922,6 +2040,12 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
             except Exception as e:
                 print(f"[TELEGRAM ADMIN EXCEPTION] {e}")
 
+        if parchi_images:
+            _dispatch_telegram_parchi_photos(
+                token, admin_chat_ids, order_id, parchi_images, parchi_note,
+                header_label=f"ADMIN KIRANA PARCHI ({c_name})"
+            )
+
     # ========================================================
     # 2. GROUP ITEMS BY STORE & DISPATCH WITH PRIVACY
     # ========================================================
@@ -1933,6 +2057,7 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
             continue
 
         store_subtotal = sum(float(i.get("price", 0)) * int(i.get("quantity") or i.get("qty") or 1) for i in store_items)
+        s_parchi_note, s_parchi_images = _extract_order_parchi_details(customer_info or {}, store_items)
 
         sup_item_lines = []
         for i in store_items:
@@ -1945,6 +2070,14 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
         if len(sup_item_lines) > 8:
             sup_items_str += f"\n• ...and {len(sup_item_lines) - 8} more item(s)"
 
+        sup_parchi_block = ""
+        if s_parchi_note or s_parchi_images:
+            sup_parchi_block = "\n📋 <b>Store Kirana Parchi:</b>\n"
+            if s_parchi_note:
+                sup_parchi_block += f"📝 <i>{html_lib.escape(s_parchi_note[:600])}</i>\n"
+            if s_parchi_images:
+                sup_parchi_block += "📸 <b>Handwritten Parchi Photo attached below 👇</b>\n"
+
         # FULL PRIVACY PROTECTION: Customer exact phone and address are HIDDEN
         supplier_ticket_message = (
             f"🚨 <b>DROPZYY KITCHEN ORDER TICKET</b>\n"
@@ -1952,7 +2085,8 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
             f"🏪 <b>Store:</b> <b>{store_name}</b>\n"
             f"🆔 <b>Order ID:</b> <code>#{order_id}</code>\n"
             f"💰 <b>Store Subtotal:</b> <b>₹{store_subtotal:.2f}</b> (Kitchen Items Total)\n\n"
-            f"🍳 <b>Items to Prepare ({len(store_items)}):</b>\n{sup_items_str}\n\n"
+            f"🍳 <b>Items to Prepare ({len(store_items)}):</b>\n{sup_items_str}\n"
+            f"{sup_parchi_block}\n"
             f"🔒 <b>Customer Details (Protected View):</b>\n"
             f"👤 <b>Customer:</b> [Protected for Privacy - Supplier View]\n"
             f"📞 <b>Phone:</b> <i>*** Protected by Dropzyy ***</i>\n"
@@ -1979,6 +2113,12 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
                 print(f"[TELEGRAM SUPPLIER SUCCESS] Sent store order #{order_id} to {store_name} worker ({cid}) with privacy protection!")
             except Exception as e:
                 print(f"[TELEGRAM SUPPLIER EXCEPTION {cid}] {e}")
+
+        if s_parchi_images:
+            _dispatch_telegram_parchi_photos(
+                token, target_chat_ids, order_id, s_parchi_images, s_parchi_note,
+                header_label=f"{store_name} KIRANA PARCHI"
+            )
 
     return True
 
@@ -5417,8 +5557,8 @@ def create_order(
 
         if item_id == "kirana_parchi" or item_id.startswith("kirana_parchi__"):
             p_note = str(raw_it.get("parchi_note") or del_dict.get("parchi_note") or "").strip()[:1000]
-            p_img_raw = str(raw_it.get("parchi_image") or del_dict.get("parchi_image") or "").strip()
-            p_img = p_img_raw if (p_img_raw.startswith("/api/images/") or p_img_raw.startswith("uploads/")) else ""
+            p_img_raw = str(raw_it.get("parchi_image") or raw_it.get("image") or del_dict.get("parchi_image") or "").strip()
+            p_img = _normalize_parchi_image_ref(p_img_raw)
             if not p_note and not p_img:
                 raise HTTPException(status_code=400, detail="Kirana Parchi order requires either a handwritten list photo or item notes.")
             target_store = str(raw_it.get("supplier_company_name") or raw_it.get("supplier_name") or "Dropzyy Direct Mandi").strip()[:80]

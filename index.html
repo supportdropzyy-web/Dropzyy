@@ -3637,6 +3637,7 @@
                     <i class="fa-solid fa-image text-primary"></i> Photo of Handwritten List (Max 1 MB • Auto-Reduce Available)
                 </label>
                 <div style="border: 2px dashed #6EE7B7; border-radius: 12px; padding: 14px; background: #ECFDF5; text-align: center;">
+                    <input type="file" id="parchiCameraInput" accept="image/*" capture="environment" style="display: none;" onchange="handleParchiFileChange(event)">
                     <input type="file" id="parchiFileInput" accept="image/*" style="display: none;" onchange="handleParchiFileChange(event)">
                     <div id="parchiPreviewBox" class="hidden" style="margin-bottom: 10px;">
                         <img id="parchiPreviewImg" src="" alt="Kirana Parchi Preview" style="max-height: 150px; border-radius: 10px; border: 2px solid #10B981;">
@@ -3674,8 +3675,11 @@
                     </div>
 
                     <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+                        <button type="button" id="parchiOpenCameraBtn" class="btn btn-secondary btn-sm" onclick="document.getElementById('parchiCameraInput').click()" style="background: #059669; border: 1.5px solid #059669; color: #FFFFFF; font-weight: 700;">
+                            <i class="fa-solid fa-camera"></i> Open Camera
+                        </button>
                         <button type="button" id="parchiChoosePhotoBtn" class="btn btn-secondary btn-sm" onclick="document.getElementById('parchiFileInput').click()" style="background: #FFFFFF; border: 1.5px solid #10B981; color: #047857; font-weight: 700;">
-                            <i class="fa-solid fa-camera"></i> Snap / Choose Parchi Photo
+                            <i class="fa-solid fa-images"></i> Choose from Gallery
                         </button>
                         <button type="button" id="parchiToggleCompressBtn" class="btn btn-secondary btn-sm" onclick="toggleParchiCompressPanel()" style="background: #EFF6FF; border: 1.5px solid #BFDBFE; color: #1D4ED8; font-weight: 600;">
                             <i class="fa-solid fa-sliders"></i> Reduce Image Size

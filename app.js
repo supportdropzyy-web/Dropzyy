@@ -3969,9 +3969,12 @@ function updateCartUI() {
             </div>
         `;
     } else {
-        cartItemsContainer.innerHTML = state.cart.map(item => `
+        cartItemsContainer.innerHTML = state.cart.map(item => {
+            const rawImg = item.parchi_image || item.image || 'dropzyy-logo.png';
+            const imgSrc = (typeof window._resolveParchiImgUrl === 'function') ? window._resolveParchiImgUrl(rawImg) : rawImg;
+            return `
             <div class="cart-item">
-                <img src="${item.image}" alt="${item.title}" class="cart-item-img">
+                <img src="${imgSrc}" alt="${item.title}" class="cart-item-img" onerror="this.src='dropzyy-logo.png'">
                 <div class="cart-item-details">
                     <div class="cart-item-title">${item.title}</div>
                     ${item.variantName ? `<span class="badge" style="background: #FEF3C7; color: #92400E; font-size: 0.72rem; padding: 2px 7px; border-radius: 4px; font-weight: 700; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">${item.variantName}</span>` : ''}
@@ -3988,7 +3991,8 @@ function updateCartUI() {
                     <i class="fa-solid fa-trash-can"></i>
                 </button>
             </div>
-        `).join('');
+        `;
+        }).join('');
     }
 
     cartSubtotal.textContent = hasParchiInCart && subtotal === 0 ? 'Bill on Packing' : `₹${subtotal}`;
@@ -11871,6 +11875,61 @@ window.closeLiveNotificationModal = function() {
     stopOrderAlertRing();
 };
 
+window._resolveParchiImgUrl = function(rawUrl) {
+    const val = String(rawUrl || '').trim();
+    if (!val) return '';
+    if (val.startsWith('data:image/') || val.startsWith('http://') || val.startsWith('https://')) {
+        return val;
+    }
+    const baseOrigin = (typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api\/?$/, '') : '');
+    if (val.startsWith('/api/images/')) {
+        return `${baseOrigin}${val}`;
+    }
+    if (val.startsWith('/uploads/') || val.startsWith('uploads/')) {
+        const cleanPath = val.startsWith('/') ? val : `/${val}`;
+        return baseOrigin ? `${baseOrigin}${cleanPath}` : val;
+    }
+    return val;
+};
+
+window._buildOrderParchiCardHtml = function(order, scopedItems = null) {
+    if (!order) return '';
+    const items = Array.isArray(scopedItems)
+        ? scopedItems
+        : (Array.isArray(order.items) ? order.items : (typeof order.items === 'string' ? (() => { try { return JSON.parse(order.items || '[]'); } catch (e) { return []; } })() : []));
+    const deliv = (order.delivery && typeof order.delivery === 'object') ? order.delivery : {};
+    let parchiImg = String(deliv.parchi_image || '').trim();
+    let parchiNote = String(deliv.parchi_note || '').trim();
+    for (const it of items) {
+        if (!it || typeof it !== 'object') continue;
+        if (!parchiImg) {
+            parchiImg = String(it.parchi_image || (String(it.id || '').startsWith('kirana_parchi') && it.image && it.image !== '/dropzyy-logo.png' && it.image !== 'dropzyy-logo.png' ? it.image : '') || '').trim();
+        }
+        if (!parchiNote && it.parchi_note) {
+            parchiNote = String(it.parchi_note).trim();
+        }
+    }
+    if (!parchiImg && !parchiNote) return '';
+    const resolvedUrl = parchiImg ? window._resolveParchiImgUrl(parchiImg) : '';
+    const escNote = parchiNote.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+    return `
+        <div class="order-parchi-card" style="background: #ECFDF5; border: 1.5px solid #6EE7B7; border-radius: 12px; padding: 10px 12px; margin: 10px 0;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: ${resolvedUrl || escNote ? '8px' : '0'};">
+                <span style="font-size: 0.84rem; font-weight: 800; color: #065F46; display: inline-flex; align-items: center; gap: 6px;">
+                    <i class="fa-solid fa-camera text-success"></i> Uploaded Kirana Parchi
+                </span>
+                ${resolvedUrl ? `<a href="${resolvedUrl}" target="_blank" rel="noopener noreferrer" style="font-size: 0.76rem; font-weight: 700; color: #047857; text-decoration: underline;">View Full Photo ↗</a>` : ''}
+            </div>
+            ${resolvedUrl ? `
+                <div style="margin-bottom: ${escNote ? '8px' : '0'}; text-align: center;">
+                    <img src="${resolvedUrl}" alt="Uploaded Kirana Parchi" onclick="window.open('${resolvedUrl}', '_blank', 'noopener')" onerror="this.style.display='none'" style="max-width: 100%; max-height: 240px; border-radius: 10px; border: 2px solid #10B981; cursor: pointer; object-fit: contain; background: #FFFFFF;">
+                </div>
+            ` : ''}
+            ${escNote ? `<div style="font-size: 0.82rem; color: #064E3B; background: #FFFFFF; border: 1px solid #A7F3D0; border-radius: 8px; padding: 7px 10px;"><strong><i class="fa-solid fa-pen-to-square"></i> List Note:</strong> ${escNote}</div>` : ''}
+        </div>
+    `;
+};
+
 function renderLiveNotificationsList() {
     const container = document.getElementById('liveNotificationsList');
     if (!container) return;
@@ -11941,6 +12000,7 @@ function renderLiveNotificationsList() {
                             <div><i class="fa-solid fa-location-dot text-danger"></i> <strong>Address:</strong> ${cAddr}</div>
                             <div><i class="fa-solid fa-cart-flatbed text-success"></i> <strong>Your Items:</strong> ${itemsStr || 'Kirana items'}</div>
                         </div>
+                        ${window._buildOrderParchiCardHtml(o, relevantItems)}
 
                         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                             <button class="btn btn-primary btn-sm" onclick="closeLiveNotificationModal(); openBookingTrackingModal();">
@@ -12552,7 +12612,8 @@ function renderMyOrders() {
                             return '<p style="color: #64748B; font-size: 0.8rem; margin: 4px 0;">Item details unavailable</p>';
                         }
                         return rawItems.map(item => {
-                            const img = item.image || 'dropzyy-logo.png';
+                            const rawImg = item.parchi_image || item.image || 'dropzyy-logo.png';
+                            const img = window._resolveParchiImgUrl ? window._resolveParchiImgUrl(rawImg) : rawImg;
                             const title = item.title || item.baseTitle || 'Product';
                             const sup = item.supplierName || item.supplier_company_name || item.supplier_name || 'Dropzyy Partner';
                             const q = item.qty || item.quantity || 1;
@@ -12570,7 +12631,7 @@ function renderMyOrders() {
                                     <strong style="font-size: 0.88rem; color: #0F172A; white-space: nowrap;">₹${lineTotal}</strong>
                                 </div>
                             `;
-                        }).join('');
+                        }).join('') + window._buildOrderParchiCardHtml(order, rawItems);
                     })()}
                 </div>
                 <div class="order-footer">
@@ -13381,7 +13442,8 @@ function renderBookingTracking(searchQuery = '') {
                         return '<p style="color: #64748B; font-size: 0.8rem; margin: 4px 0;">No items from your store in this order.</p>';
                     }
                     return rawItems.map(item => {
-                        const img = item.image || 'dropzyy-logo.png';
+                        const rawImg = item.parchi_image || item.image || 'dropzyy-logo.png';
+                        const img = window._resolveParchiImgUrl ? window._resolveParchiImgUrl(rawImg) : rawImg;
                         const title = item.title || item.baseTitle || 'Product';
                         const sup = item.supplierName || item.supplier_company_name || item.supplier_name || 'Dropzyy Partner';
                         const q = item.qty || item.quantity || 1;
@@ -13401,7 +13463,7 @@ function renderBookingTracking(searchQuery = '') {
                                 </div>
                             </div>
                         `;
-                    }).join('');
+                    }).join('') + window._buildOrderParchiCardHtml(order, rawItems);
                 })()}
             </div>
 
@@ -18853,6 +18915,7 @@ function _setParchiStatusNotice(msg, tone = 'error') {
 function _syncParchiPhotoUI() {
     const img = document.getElementById('parchiPreviewImg');
     const box = document.getElementById('parchiPreviewBox');
+    const camBtn = document.getElementById('parchiOpenCameraBtn');
     const chooseBtn = document.getElementById('parchiChoosePhotoBtn');
     const szBadge = document.getElementById('parchiPhotoSizeBadge');
     const hasPhoto = Boolean(window._selectedParchiDataUrl);
@@ -18861,10 +18924,15 @@ function _syncParchiPhotoUI() {
     if (szBadge && hasPhoto && window._selectedParchiFile) {
         szBadge.innerHTML = `<i class="fa-solid fa-circle-check"></i> Ready (${_formatBytesShort(window._selectedParchiFile.size)})`;
     }
+    if (camBtn) {
+        camBtn.innerHTML = hasPhoto
+            ? '<i class="fa-solid fa-camera"></i> Retake Photo'
+            : '<i class="fa-solid fa-camera"></i> Open Camera';
+    }
     if (chooseBtn) {
         chooseBtn.innerHTML = hasPhoto
-            ? '<i class="fa-solid fa-rotate"></i> Change Parchi Photo'
-            : '<i class="fa-solid fa-camera"></i> Snap / Choose Parchi Photo';
+            ? '<i class="fa-solid fa-images"></i> Change from Gallery'
+            : '<i class="fa-solid fa-images"></i> Choose from Gallery';
     }
 }
 
@@ -18912,7 +18980,9 @@ window.handleParchiFileChange = async function(event) {
         return;
     }
 
+    const camBtn = document.getElementById('parchiOpenCameraBtn');
     const chooseBtn = document.getElementById('parchiChoosePhotoBtn');
+    if (camBtn) camBtn.disabled = true;
     if (chooseBtn) {
         chooseBtn.disabled = true;
         chooseBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading Photo...';
@@ -18965,6 +19035,7 @@ window.handleParchiFileChange = async function(event) {
         _setParchiStatusNotice('Could not read selected photo. Please try choosing from Gallery or taking another photo.', 'error');
         showToast('Could not load photo. Please try again.', 'error');
     } finally {
+        if (camBtn) camBtn.disabled = false;
         if (chooseBtn) chooseBtn.disabled = false;
         _syncParchiPhotoUI();
         if (event && event.target) event.target.value = '';
@@ -18976,6 +19047,8 @@ window.clearParchiPhoto = function() {
     window._selectedParchiFile = null;
     window._selectedParchiOriginalFile = null;
     window._selectedParchiFilename = null;
+    const camInp = document.getElementById('parchiCameraInput');
+    if (camInp) camInp.value = '';
     const inp = document.getElementById('parchiFileInput');
     if (inp) inp.value = '';
     const panel = document.getElementById('parchiCompressPanel');
