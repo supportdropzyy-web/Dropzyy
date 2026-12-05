@@ -7,8 +7,38 @@ from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dropzyy.db")
-SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "").strip() or f"sqlite:///{DB_PATH}"
+def _resolve_sqlite_db_path() -> str:
+    """Return writable SQLite path, falling back to temp dir on read-only containers (e.g. Vercel)."""
+    import tempfile
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    primary_path = os.path.join(base_dir, "dropzyy.db")
+    try:
+        if os.path.exists(primary_path):
+            with open(primary_path, "a+b"):
+                pass
+            return primary_path
+        probe_path = os.path.join(base_dir, ".dropzyy_write_probe")
+        with open(probe_path, "wb") as f:
+            f.write(b"1")
+        os.remove(probe_path)
+        return primary_path
+    except Exception:
+        return os.path.join(tempfile.gettempdir(), "dropzyy.db")
+
+def _resolve_database_url() -> str:
+    """Use SQLite (preserving Render/MongoDB architecture) and ignore unsupported postgres DATABASE_URL."""
+    test_url = os.getenv("DROPZYY_TEST_DATABASE_URL", "").strip()
+    if test_url:
+        return test_url
+    env_url = os.getenv("DATABASE_URL", "").strip()
+    if env_url:
+        if env_url.startswith("sqlite:///"):
+            return env_url
+        print("[DB NOTICE] Ignoring non-SQLite DATABASE_URL (no SQL driver / Dropzyy uses MongoDB Atlas + SQLite cache).")
+    return f"sqlite:///{_resolve_sqlite_db_path()}"
+
+DB_PATH = _resolve_sqlite_db_path()
+SQLALCHEMY_DATABASE_URL = _resolve_database_url()
 
 _engine_kwargs = {"check_same_thread": False} if SQLALCHEMY_DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(

@@ -388,38 +388,44 @@ app.add_middleware(
 def ping_keep_alive():
     return Response(content="OK", media_type="text/plain", status_code=200)
 
+_APP_ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+_NO_CACHE_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
+_PUBLIC_IMG_HEADERS = {"Cache-Control": "public, max-age=86400"}
+
+def _root_asset_path(filename: str) -> str:
+    return os.path.join(_APP_ROOT_DIR, filename)
+
 # ROOT & STATIC FILE SERVING FOR DEPLOYMENT (e.g. Render)
 @app.get("/")
-def read_index(response: Response):
-    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    response.headers["Pragma"] = "no-cache"
-    response.headers["Expires"] = "0"
-    if os.path.exists("index.html"):
-        return FileResponse("index.html", headers=response.headers)
+def read_index():
+    index_path = _root_asset_path("index.html")
+    if os.path.exists(index_path):
+        return FileResponse(index_path, media_type="text/html", headers=_NO_CACHE_HEADERS)
     return {"message": "Dropzyy Instant Delivery API Server Running"}
 
 @app.get("/style.css")
-def get_css(response: Response):
-    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    response.headers["Pragma"] = "no-cache"
-    response.headers["Expires"] = "0"
-    if os.path.exists("style.css"):
-        return FileResponse("style.css", media_type="text/css", headers=response.headers)
+def get_css():
+    css_path = _root_asset_path("style.css")
+    if os.path.exists(css_path):
+        return FileResponse(css_path, media_type="text/css", headers=_NO_CACHE_HEADERS)
     raise HTTPException(status_code=404, detail="style.css not found")
 
 @app.get("/app.js")
-def get_js(response: Response):
-    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    response.headers["Pragma"] = "no-cache"
-    response.headers["Expires"] = "0"
-    if os.path.exists("app.js"):
-        return FileResponse("app.js", media_type="application/javascript", headers=response.headers)
+def get_js():
+    js_path = _root_asset_path("app.js")
+    if os.path.exists(js_path):
+        return FileResponse(js_path, media_type="application/javascript", headers=_NO_CACHE_HEADERS)
     raise HTTPException(status_code=404, detail="app.js not found")
 
 @app.get("/sw.js")
 def get_service_worker():
-    if os.path.exists("sw.js"):
-        return FileResponse("sw.js", media_type="application/javascript", headers={
+    sw_path = _root_asset_path("sw.js")
+    if os.path.exists(sw_path):
+        return FileResponse(sw_path, media_type="application/javascript", headers={
             "Cache-Control": "no-cache, no-store, must-revalidate",
             "Service-Worker-Allowed": "/"
         })
@@ -427,40 +433,41 @@ def get_service_worker():
 
 @app.get("/menu_card_data.js")
 def get_menu_card_data():
-    if os.path.exists("menu_card_data.js"):
-        return FileResponse("menu_card_data.js", media_type="application/javascript")
+    mc_path = _root_asset_path("menu_card_data.js")
+    if os.path.exists(mc_path):
+        return FileResponse(mc_path, media_type="application/javascript")
     raise HTTPException(status_code=404, detail="menu_card_data.js not found")
 
 @app.get("/dropzyy-logo.png")
 def get_dropzyy_logo():
-    if os.path.exists("dropzyy-logo.png"):
-        return FileResponse("dropzyy-logo.png", media_type="image/png")
-    if os.path.exists("logo.png"):
-        return FileResponse("logo.png", media_type="image/png")
+    for fn in ("dropzyy-logo.png", "logo.png"):
+        p = _root_asset_path(fn)
+        if os.path.exists(p):
+            return FileResponse(p, media_type="image/png")
     raise HTTPException(status_code=404, detail="dropzyy-logo.png not found")
 
 @app.get("/logo.png")
 def get_logo():
-    if os.path.exists("logo.png"):
-        return FileResponse("logo.png", media_type="image/png")
-    if os.path.exists("dropzyy-logo.png"):
-        return FileResponse("dropzyy-logo.png", media_type="image/png")
+    for fn in ("logo.png", "dropzyy-logo.png"):
+        p = _root_asset_path(fn)
+        if os.path.exists(p):
+            return FileResponse(p, media_type="image/png")
     raise HTTPException(status_code=404, detail="logo.png not found")
 
 @app.get("/rangoli-banner.jpg")
 def get_rangoli_banner_jpg():
-    if os.path.exists("rangoli-banner.jpg"):
-        return FileResponse("rangoli-banner.jpg", media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
-    if os.path.exists("uploaded-rangoli.png"):
-        return FileResponse("uploaded-rangoli.png", media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+    for fn, mt in (("rangoli-banner.jpg", "image/jpeg"), ("uploaded-rangoli.png", "image/png")):
+        p = _root_asset_path(fn)
+        if os.path.exists(p):
+            return FileResponse(p, media_type=mt, headers=_PUBLIC_IMG_HEADERS)
     raise HTTPException(status_code=404, detail="rangoli-banner.jpg not found")
 
 @app.get("/uploaded-rangoli.png")
 def get_uploaded_rangoli_png():
-    if os.path.exists("uploaded-rangoli.png"):
-        return FileResponse("uploaded-rangoli.png", media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
-    if os.path.exists("rangoli-banner.jpg"):
-        return FileResponse("rangoli-banner.jpg", media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+    for fn, mt in (("uploaded-rangoli.png", "image/png"), ("rangoli-banner.jpg", "image/jpeg")):
+        p = _root_asset_path(fn)
+        if os.path.exists(p):
+            return FileResponse(p, media_type=mt, headers=_PUBLIC_IMG_HEADERS)
     raise HTTPException(status_code=404, detail="uploaded-rangoli.png not found")
 
 # General root static image server for cached static assets
@@ -475,19 +482,30 @@ def get_root_static_image(image_filename: str, ext: str):
         "ico": "image/x-icon"
     }
     ext_lower = ext.lower()
-    if ext_lower in allowed_exts:
-        target_file = f"{image_filename}.{ext}"
-        if os.path.exists(target_file):
-            return FileResponse(target_file, media_type=allowed_exts[ext_lower], headers={"Cache-Control": "public, max-age=86400"})
+    clean_name = os.path.basename(f"{image_filename}.{ext}")
+    if ext_lower in allowed_exts and clean_name == f"{image_filename}.{ext}":
+        target_path = _root_asset_path(clean_name)
+        if os.path.exists(target_path):
+            return FileResponse(target_path, media_type=allowed_exts[ext_lower], headers=_PUBLIC_IMG_HEADERS)
     raise HTTPException(status_code=404, detail=f"{image_filename}.{ext} not found")
 
+def _ensure_static_dir(folder_name: str) -> str:
+    """Resolve static directory under app root, falling back to temp dir if container FS is read-only."""
+    import tempfile
+    primary = _root_asset_path(folder_name)
+    try:
+        os.makedirs(primary, exist_ok=True)
+        return primary
+    except OSError:
+        fallback = os.path.join(tempfile.gettempdir(), f"dropzyy_{folder_name}")
+        os.makedirs(fallback, exist_ok=True)
+        return fallback
+
 # Static directory cache for user-uploaded store and menu images
-UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "uploads")
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+UPLOAD_DIR = _ensure_static_dir("uploads")
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
-AUDIO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio")
-os.makedirs(AUDIO_DIR, exist_ok=True)
+AUDIO_DIR = _ensure_static_dir("audio")
 app.mount("/audio", StaticFiles(directory=AUDIO_DIR), name="audio")
 
 @app.get("/api/images/{image_id}")
