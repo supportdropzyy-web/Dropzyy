@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=5.2">
+    <link rel="stylesheet" href="style.css?v=5.3">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -455,21 +455,38 @@
     <!-- Store Mode Switcher (All | Food & Hotels | Kirana & Groceries) + Quick Store Pills & Parchi Action -->
     <section class="store-mode-bar-wrapper" id="storeModeSection" aria-label="Shopping Mode Switcher">
         <div class="container store-mode-container">
-            <div class="store-mode-tabs" role="tablist" aria-label="Filter by Food or Kirana">
-                <button type="button" class="store-mode-pill active" id="modeBtnAll" data-mode="all" onclick="setStoreMode('all')" role="tab" aria-selected="true">
-                    <i class="fa-solid fa-border-all"></i> <span>All</span>
+            <div class="store-mode-tabs store-switcher-tiles" role="tablist" aria-label="Filter by Food or Kirana">
+                <button type="button" class="store-mode-pill store-tile-pill active" id="modeBtnAll" data-mode="all" onclick="setStoreMode('all')" role="tab" aria-selected="true">
+                    <span class="store-tile-icon tile-all"><i class="fa-solid fa-bolt"></i></span>
+                    <span class="store-tile-text"><span class="mode-label-full">Dropzyy All</span><span class="mode-label-short">All</span></span>
                 </button>
-                <button type="button" class="store-mode-pill" id="modeBtnFood" data-mode="food" onclick="setStoreMode('food')" role="tab" aria-selected="false">
-                    <i class="fa-solid fa-utensils"></i> <span class="mode-label-full">Food & Hotels</span><span class="mode-label-short">Food</span>
+                <button type="button" class="store-mode-pill store-tile-pill" id="modeBtnFood" data-mode="food" onclick="setStoreMode('food')" role="tab" aria-selected="false">
+                    <span class="store-tile-icon tile-food"><i class="fa-solid fa-utensils"></i></span>
+                    <span class="store-tile-text"><span class="mode-label-full">Food &amp; Hotels</span><span class="mode-label-short">Food</span></span>
                 </button>
-                <button type="button" class="store-mode-pill" id="modeBtnKirana" data-mode="kirana" onclick="setStoreMode('kirana')" role="tab" aria-selected="false">
-                    <i class="fa-solid fa-basket-shopping"></i> <span class="mode-label-full">Kirana & Groceries</span><span class="mode-label-short">Kirana</span>
+                <button type="button" class="store-mode-pill store-tile-pill" id="modeBtnKirana" data-mode="kirana" onclick="setStoreMode('kirana')" role="tab" aria-selected="false">
+                    <span class="store-tile-icon tile-grocery"><i class="fa-solid fa-basket-shopping"></i></span>
+                    <span class="store-tile-text"><span class="mode-label-full">Kirana &amp; Grocery</span><span class="mode-label-short">Grocery</span></span>
                 </button>
             </div>
             <div class="store-mode-actions">
                 <button type="button" class="parchi-quick-btn" id="openParchiQuickBtn" onclick="openParchiUploadModal()">
                     <i class="fa-solid fa-camera"></i> <span>Upload Kirana List (Parchi)</span>
                 </button>
+            </div>
+        </div>
+        <div class="container hidden" id="groceryModeAddressBar">
+            <div class="grocery-mode-address-bar">
+                <button type="button" class="grocery-addr-btn" onclick="openLocationPickerModal(true)">
+                    <i class="fa-solid fa-house"></i>
+                    <span class="grocery-addr-label">HOME</span>
+                    <span class="grocery-addr-city" id="groceryBannerCity">Savda (425502)</span>
+                    <i class="fa-solid fa-chevron-right"></i>
+                </button>
+                <div class="grocery-shelf-jumps">
+                    <button type="button" class="grocery-jump-chip" onclick="window.filterGroceryShelf('top_picks')"><i class="fa-solid fa-star"></i> Top Picks</button>
+                    <button type="button" class="grocery-jump-chip" onclick="window.filterGroceryShelf('grab_or_gone')"><i class="fa-solid fa-fire"></i> Grab or Gone</button>
+                </div>
             </div>
         </div>
         <div class="container">
@@ -685,6 +702,9 @@
 
             <!-- Instamart / BigBasket Style ₹1 Veggie Steal Deal Strip -->
             <div id="stealDealBannerSlot" class="steal-deal-banner-slot hidden"></div>
+
+            <!-- Flipkart Grocery Style Curated Shelves (Top Picks for You & Grab or Gone) -->
+            <div id="groceryShowcaseSection" class="grocery-showcase-section hidden"></div>
 
             <!-- Product Grid Container -->
             <div class="product-grid" id="productGrid">
@@ -2603,6 +2623,21 @@
                             <input type="text" id="prodServiceCities" placeholder="Blank = All cities (or Savda, Faizpur)">
                         </div>
                     </div>
+                    <div class="form-grid" style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-bottom: 10px;">
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodGroceryShelf" style="font-size: 0.78rem;">Grocery Storefront Shelf (Flipkart Style)</label>
+                            <select id="prodGroceryShelf" class="admin-select">
+                                <option value="">Standard Catalog Only</option>
+                                <option value="top_picks">🔥 Top Picks for You (Grocery Showcase)</option>
+                                <option value="grab_or_gone">⏳ Grab or Gone (High-Discount Shelf)</option>
+                                <option value="both">⭐ Both Shelves (Top Picks + Grab or Gone)</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodShelfPriority" style="font-size: 0.78rem;">Shelf Priority (1 = First)</label>
+                            <input type="number" id="prodShelfPriority" min="1" max="9999" value="100" placeholder="1">
+                        </div>
+                    </div>
                     <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 800; color: #065F46; cursor: pointer; background: #ECFDF5; border: 1px solid #A7F3D0; padding: 6px 10px; border-radius: 8px;">
                         <input type="checkbox" id="prodIsDealItem" onchange="toggleProductDealConfigUI()" style="accent-color: #10B981;">
                         <span>⚡ Mark as ₹1 / Steal Deal Offer (Instamart / BigBasket Style)</span>
@@ -4126,7 +4161,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=6.8"></script>
+    <script src="app.js?v=6.9"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

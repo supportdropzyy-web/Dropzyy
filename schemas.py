@@ -178,6 +178,8 @@ class ProductCreate(BaseModel):
     deal_min_order: Optional[float] = 200.0
     max_qty_per_order: Optional[int] = 1
     deal_frequency: Optional[str] = "daily"
+    grocery_shelf: Optional[str] = ""
+    shelf_priority: Optional[int] = 100
 
 class ProductResponse(BaseModel):
     id: str
@@ -209,6 +211,8 @@ class ProductResponse(BaseModel):
     deal_min_order: Optional[float] = 200.0
     max_qty_per_order: Optional[int] = 1
     deal_frequency: Optional[str] = "daily"
+    grocery_shelf: Optional[str] = ""
+    shelf_priority: Optional[int] = 100
 
     class Config:
         from_attributes = True

@@ -316,7 +316,9 @@ const DEFAULT_PRODUCTS = [
         badge: '100% Whole Wheat', discount: '12% OFF',
         description: 'Made from 100% pure whole wheat grains ground in traditional chakkis for soft, fluffy rotis.',
         nutrition: 'High Dietary Fiber, Natural Proteins, Zero Maida.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy Direct Mandi',
+        grocery_shelf: 'top_picks',
+        shelf_priority: 1
     },
     {
         id: 'k2', title: 'Fortune Sunlite Sunflower Oil', category: 'oil', price: 145, originalPrice: 165,
@@ -325,7 +327,9 @@ const DEFAULT_PRODUCTS = [
         badge: 'Light & Healthy', discount: '12% OFF',
         description: 'Light, healthy refined sunflower oil enriched with Vitamins A & D for daily Indian cooking.',
         nutrition: 'Enriched with Omega-6, Vitamin A & Vitamin D.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy Direct Mandi',
+        grocery_shelf: 'top_picks',
+        shelf_priority: 2
     },
     {
         id: 'k3', title: 'Fortune Premium Toor / Arhar Dal', category: 'staples', price: 160, originalPrice: 185,
@@ -388,7 +392,9 @@ const DEFAULT_PRODUCTS = [
         badge: 'Mandi Fresh', discount: '22% OFF',
         description: 'Hand-sorted crisp Nashik red onions essential for tadka, gravies, and salads.',
         nutrition: 'Quercetin Antioxidants, Vitamin C & Sulfur Compounds.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy Direct Mandi',
+        grocery_shelf: 'top_picks',
+        shelf_priority: 3
     },
     {
         id: 'k10', title: 'Fresh Farm Potatoes (Aloo)', category: 'vegetables', price: 28, originalPrice: 35,
@@ -397,7 +403,9 @@ const DEFAULT_PRODUCTS = [
         badge: 'Daily Need', discount: '20% OFF',
         description: 'Clean, firm potatoes perfect for aloo parathas, fries, and sabzi.',
         nutrition: 'Carbohydrates, Potassium & Vitamin B6.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy Direct Mandi',
+        grocery_shelf: 'grab_or_gone',
+        shelf_priority: 2
     },
     {
         id: 'k11', title: 'Brooke Bond Red Label Tea', category: 'tea', price: 260, originalPrice: 290,
@@ -575,11 +583,41 @@ window.getCanonicalStoreKey = function(productOrStore) {
     return sName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'dropzyy_direct';
 };
 
+window.syncGroceryModeBanner = function() {
+    if (typeof state === 'undefined') return;
+    const isGrocery = state.storeMode === 'kirana';
+    document.body.classList.toggle('grocery-mode-active', isGrocery);
+    const addrBar = document.getElementById('groceryModeAddressBar');
+    if (addrBar) addrBar.classList.toggle('hidden', !isGrocery);
+    const cityLabel = document.getElementById('groceryBannerCity');
+    if (cityLabel && typeof window.getSelectedCityLocation === 'function') {
+        const selLoc = window.getSelectedCityLocation();
+        if (selLoc) {
+            const cName = selLoc.area || selLoc.city || 'Savda';
+            const cPin = selLoc.pincode ? ` (${selLoc.pincode})` : '';
+            cityLabel.textContent = `${cName}${cPin}`;
+        }
+    }
+    const sInp = document.getElementById('searchInput');
+    const mInp = document.getElementById('mobileSearchInput');
+    if (sInp) {
+        sInp.placeholder = isGrocery
+            ? 'Search "atta, oil, soap, dal, biscuits..."'
+            : 'Search "comfort food", groceries, biryani, milk...';
+    }
+    if (mInp) {
+        mInp.placeholder = isGrocery
+            ? 'Search "atta, oil, soap, kaju..."'
+            : 'Search biryani, pizza, groceries...';
+    }
+};
+
 window.setStoreMode = function(mode) {
     const cleanMode = (mode === 'food' || mode === 'kirana') ? mode : 'all';
     if (typeof state === 'undefined') return;
     state.storeMode = cleanMode;
     state.activeCategory = 'all';
+    state.activeShelfFilter = null;
     window._categoriesExpanded = false;
 
     if (state.activeSupplierFilter) {
@@ -597,6 +635,7 @@ window.setStoreMode = function(mode) {
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
 
+    window.syncGroceryModeBanner();
     if (typeof renderCategories === 'function') renderCategories();
     if (typeof renderRestaurants === 'function') renderRestaurants();
     if (typeof renderCategoryPills === 'function') renderCategoryPills();
@@ -1463,7 +1502,9 @@ async function fetchProductsFromAPI() {
                         is_deal_item: Boolean(p.is_deal_item),
                         deal_min_order: (p.deal_min_order !== undefined && p.deal_min_order !== null) ? Number(p.deal_min_order) : 200,
                         max_qty_per_order: (p.max_qty_per_order !== undefined && p.max_qty_per_order !== null) ? Number(p.max_qty_per_order) : 1,
-                        deal_frequency: p.deal_frequency || 'daily'
+                        deal_frequency: p.deal_frequency || 'daily',
+                        grocery_shelf: p.grocery_shelf || '',
+                        shelf_priority: (p.shelf_priority !== undefined && p.shelf_priority !== null) ? Number(p.shelf_priority) : 100
                     }));
 
                 state.products = apiProducts;
@@ -1762,6 +1803,7 @@ if (!window.__catResizeListenerBound) {
 window.selectCategoryFilter = function(catId) {
     if (typeof state === 'undefined') return;
     state.activeCategory = catId;
+    state.activeShelfFilter = null;
     if (typeof renderCategories === 'function') renderCategories();
     if (typeof renderCategoryPills === 'function') renderCategoryPills();
     if (typeof renderProducts === 'function') renderProducts();
@@ -3333,10 +3375,181 @@ window.renderStealDealsShelf = function() {
     `;
 };
 
+window._getEligibleGroceryShelfPool = function() {
+    return (state.products || []).filter(p => {
+        if (!p || !isProductOnline(p)) return false;
+        const inStock = p.in_stock !== false && (p.stock_quantity === undefined || p.stock_quantity === null || Number(p.stock_quantity) > 0);
+        if (!inStock) return false;
+        if (window.getProductStoreSegment && window.getProductStoreSegment(p) !== 'kirana') return false;
+        if (typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(p)) return false;
+        const storeCheck = isSupplierStoreOpen(p);
+        if (!storeCheck.isOpen) return false;
+        return true;
+    });
+};
+
+window._getGroceryShelfProducts = function(shelfKey, poolOverride = null) {
+    const pool = poolOverride || window._getEligibleGroceryShelfPool();
+    const pinned = pool.filter(p => {
+        const gs = String(p.grocery_shelf || '').toLowerCase().trim();
+        if (gs === shelfKey || gs === 'both') return true;
+        if (shelfKey === 'grab_or_gone' && p.is_deal_item) return true;
+        return false;
+    }).sort((a, b) => (Number(a.shelf_priority) || 100) - (Number(b.shelf_priority) || 100));
+
+    if (pinned.length >= 6) return pinned.slice(0, 12);
+
+    const pinnedIds = new Set(pinned.map(p => String(p.id)));
+    const remaining = pool.filter(p => !pinnedIds.has(String(p.id)));
+    if (shelfKey === 'grab_or_gone') {
+        remaining.sort((a, b) => {
+            const discA = a.originalPrice > a.price ? ((a.originalPrice - a.price) / a.originalPrice) : 0;
+            const discB = b.originalPrice > b.price ? ((b.originalPrice - b.price) / b.originalPrice) : 0;
+            return discB - discA;
+        });
+    } else {
+        remaining.sort((a, b) => ((Number(b.rating) || 4.8) * 10 + (Number(b.reviewsCount) || 100) * 0.01) - ((Number(a.rating) || 4.8) * 10 + (Number(a.reviewsCount) || 100) * 0.01));
+    }
+    return [...pinned, ...remaining].slice(0, 10);
+};
+
+window._renderGroceryShelfCardHtml = function(p) {
+    const price = Number(p.price || 0);
+    const orig = Number(p.originalPrice || p.original_price || price);
+    const pct = orig > price && orig > 0 ? Math.round(((orig - price) / orig) * 100) : 0;
+    const badgeHtml = p.is_deal_item
+        ? `<span class="gs-disc-pill is-steal">⚡ ₹${price} DEAL</span>`
+        : (pct > 0 ? `<span class="gs-disc-pill">↓${pct}%</span>` : '');
+    const ratingVal = Number(p.rating || 4.8).toFixed(1);
+    const cartMatch = state.cart.find(ci => String(ci.id) === String(p.id) || String(ci.baseProductId) === String(p.id));
+    const inCartQty = cartMatch ? Number(cartMatch.qty || 0) : 0;
+    const addControl = inCartQty > 0
+        ? `<div class="gs-qty-stepper" onclick="event.stopPropagation()">
+               <button type="button" onclick="updateCartQuantity('${cartMatch.id}', -1)" aria-label="Decrease">−</button>
+               <span>${inCartQty}</span>
+               <button type="button" onclick="addToCart('${p.id}', 1)" aria-label="Increase">+</button>
+           </div>`
+        : `<button type="button" class="gs-add-btn" onclick="event.stopPropagation(); addToCart('${p.id}', 1)" aria-label="Add ${p.title}">+</button>`;
+    return `
+        <div class="grocery-shelf-card" data-gs-id="${p.id}" onclick="openQuickView('${p.id}')">
+            <div class="gs-img-box">
+                <img src="${p.image || 'dropzyy-logo.png'}" alt="${p.title}" loading="lazy" onerror="this.src='dropzyy-logo.png'">
+                ${badgeHtml}
+                <span class="gs-rating-pill">${ratingVal} <i class="fa-solid fa-star"></i></span>
+                ${addControl}
+            </div>
+            <span class="gs-weight-pill">${p.unit || 'Pack'}</span>
+            <div class="gs-title">${p.title}</div>
+            <div class="gs-price-row">
+                <span class="gs-price-yellow">₹${price}</span>
+                ${orig > price ? `<span class="gs-mrp-strike">₹${orig}</span>` : ''}
+            </div>
+        </div>
+    `;
+};
+
+window.filterGroceryShelf = function(shelfKey) {
+    if (typeof state === 'undefined') return;
+    if (state.storeMode !== 'kirana') {
+        window.setStoreMode('kirana');
+    }
+    state.activeShelfFilter = (shelfKey === 'top_picks' || shelfKey === 'grab_or_gone') ? shelfKey : null;
+    state.activeCategory = 'all';
+    renderProducts();
+    const grid = document.getElementById('productGrid');
+    if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+window.clearGroceryShelfFilter = function() {
+    if (typeof state === 'undefined') return;
+    state.activeShelfFilter = null;
+    renderProducts();
+};
+
+window.renderGroceryShowcases = function() {
+    const slot = document.getElementById('groceryShowcaseSection');
+    if (!slot || typeof state === 'undefined') return;
+    const isSupplierUser = state.currentUser && state.currentUser.role === 'supplier';
+    const shouldShow = (
+        state.storeMode === 'kirana' &&
+        !isSupplierUser &&
+        !state.activeSupplierFilter &&
+        !state.searchQuery.trim() &&
+        state.activeCategory === 'all' &&
+        !state.activeShelfFilter
+    );
+    if (!shouldShow) {
+        slot.classList.add('hidden');
+        slot.innerHTML = '';
+        return;
+    }
+
+    const pool = window._getEligibleGroceryShelfPool();
+    if (pool.length === 0) {
+        slot.classList.add('hidden');
+        slot.innerHTML = '';
+        return;
+    }
+
+    const shelves = [
+        {
+            key: 'top_picks',
+            title: 'Top Picks for You',
+            subtitle: 'Based on what is popular around you',
+            items: window._getGroceryShelfProducts('top_picks', pool)
+        },
+        {
+            key: 'grab_or_gone',
+            title: 'Grab or Gone',
+            subtitle: 'Biggest savings & Mandi price drops',
+            items: window._getGroceryShelfProducts('grab_or_gone', pool)
+        }
+    ].filter(s => s.items.length > 0);
+
+    if (shelves.length === 0) {
+        slot.classList.add('hidden');
+        slot.innerHTML = '';
+        return;
+    }
+
+    const prevTrackScroll = {};
+    slot.querySelectorAll('.grocery-shelf-block').forEach(blk => {
+        const key = blk.dataset.shelf;
+        const tr = blk.querySelector('.grocery-shelf-track');
+        if (key && tr) prevTrackScroll[key] = tr.scrollLeft;
+    });
+
+    slot.classList.remove('hidden');
+    slot.innerHTML = shelves.map(s => `
+        <div class="grocery-shelf-block" data-shelf="${s.key}">
+            <div class="grocery-shelf-head">
+                <div>
+                    <h3 class="grocery-shelf-title">${s.title}</h3>
+                    <p class="grocery-shelf-sub">${s.subtitle}</p>
+                </div>
+                <button type="button" class="grocery-shelf-arrow-btn" onclick="window.filterGroceryShelf('${s.key}')" title="See all ${s.title}">
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </div>
+            <div class="grocery-shelf-track">
+                ${s.items.map(window._renderGroceryShelfCardHtml).join('')}
+            </div>
+        </div>
+    `).join('');
+
+    slot.querySelectorAll('.grocery-shelf-block').forEach(blk => {
+        const key = blk.dataset.shelf;
+        const tr = blk.querySelector('.grocery-shelf-track');
+        if (key && tr && prevTrackScroll[key]) tr.scrollLeft = prevTrackScroll[key];
+    });
+};
+
 // 7. RENDER PRODUCTS
 function renderProducts() {
+    if (typeof window.syncGroceryModeBanner === 'function') window.syncGroceryModeBanner();
     if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
     if (typeof window.renderStealDealsShelf === 'function') window.renderStealDealsShelf();
+    if (typeof window.renderGroceryShowcases === 'function') window.renderGroceryShowcases();
     const isAdminOrSupplier = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || state.currentUser.role === 'supplier');
     const activeRegionsList = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(true) : ['Jalgaon'];
     const activeCustomerReg = !isAdminOrSupplier && typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
@@ -3384,6 +3597,12 @@ function renderProducts() {
         }
 
         const matchesCategory = state.activeCategory === 'all' || (String(p.category || '').trim().toLowerCase() === String(state.activeCategory || '').trim().toLowerCase());
+        const shelfFilter = state.activeShelfFilter || null;
+        let matchesShelf = true;
+        if (shelfFilter) {
+            const gs = String(p.grocery_shelf || '').trim().toLowerCase();
+            matchesShelf = (gs === shelfFilter || gs === 'both' || (shelfFilter === 'grab_or_gone' && Boolean(p.is_deal_item)));
+        }
         const search = state.searchQuery.toLowerCase();
         const matchesSearch = !search || 
             (p.title && p.title.toLowerCase().includes(search)) || 
@@ -3391,7 +3610,7 @@ function renderProducts() {
             (p.description && p.description.toLowerCase().includes(search)) ||
             (p.supplierName && p.supplierName.toLowerCase().includes(search));
         
-        if (!matchesCategory || !matchesSearch) return false;
+        if (!matchesCategory || !matchesShelf || !matchesSearch) return false;
 
         // Pure VEG Filter Check
         if (state.vegOnlyFilter) {
@@ -3429,6 +3648,8 @@ function renderProducts() {
         filtered.sort((a, b) => b.price - a.price);
     } else if (state.sortBy === 'rating') {
         filtered.sort((a, b) => b.rating - a.rating);
+    } else if (state.activeShelfFilter) {
+        filtered.sort((a, b) => (Number(a.shelf_priority) || 100) - (Number(b.shelf_priority) || 100));
     }
 
     // Active Restaurant Banner Handling
@@ -3477,11 +3698,14 @@ function renderProducts() {
     if (state.activeSupplierFilter) {
         const rName = state.activeSupplierFilter.supplier_company_name || state.activeSupplierFilter.full_name || state.activeSupplierFilter.username;
         productCountText.textContent = `Showing ${filtered.length} menu item${filtered.length === 1 ? '' : 's'} from ${rName}`;
+    } else if (state.activeShelfFilter) {
+        const sLbl = state.activeShelfFilter === 'top_picks' ? 'Top Picks for You' : 'Grab or Gone';
+        productCountText.textContent = `${sLbl}: Showing ${filtered.length} Grocery item${filtered.length === 1 ? '' : 's'}`;
     } else {
         productCountText.textContent = `Showing ${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
     }
 
-    if (state.activeCategory !== 'all' || state.searchQuery.trim() !== '' || state.activeSupplierFilter) {
+    if (state.activeCategory !== 'all' || state.searchQuery.trim() !== '' || state.activeSupplierFilter || state.activeShelfFilter) {
         resetFilterBtn.classList.remove('hidden');
     } else {
         resetFilterBtn.classList.add('hidden');
@@ -3900,6 +4124,7 @@ window.syncProductCardSteppers = function() {
             `;
         }
     });
+    if (typeof window.renderGroceryShowcases === 'function') window.renderGroceryShowcases();
 };
 
 async function updateCartQuantity(productId, delta) {
@@ -7917,6 +8142,14 @@ function renderSupplierDashboard() {
             const isOnline = isProductOnline(p);
             const isOOS = (p.in_stock === false || (p.stock_quantity !== undefined && p.stock_quantity !== null && Number(p.stock_quantity) <= 0));
             const isCustVisible = p.show_stock_to_customer !== false;
+            const gShelf = String(p.grocery_shelf || '').toLowerCase();
+            const gShelfBadge = gShelf === 'top_picks'
+                ? `<span class="badge" style="background:#FEF3C7; color:#92400E; border:1px solid #FCD34D; font-size:0.7rem; padding:3px 7px; border-radius:6px; font-weight:800;">🔥 Top Picks</span>`
+                : gShelf === 'grab_or_gone'
+                    ? `<span class="badge" style="background:#FEE2E2; color:#991B1B; border:1px solid #FECACA; font-size:0.7rem; padding:3px 7px; border-radius:6px; font-weight:800;">⏳ Grab or Gone</span>`
+                    : gShelf === 'both'
+                        ? `<span class="badge" style="background:#ECFDF5; color:#065F46; border:1px solid #6EE7B7; font-size:0.7rem; padding:3px 7px; border-radius:6px; font-weight:800;">⭐ Both Shelves</span>`
+                        : '';
 
             return `
                 <div class="supplier-item-row" style="${!isOnline ? 'background: #FFF8F8; border: 1.5px solid #FECACA;' : ''}">
@@ -7936,6 +8169,7 @@ function renderSupplierDashboard() {
                                     ? `<span class="badge" style="background:#EFF6FF; color:#1E40AF; border:1px solid #BFDBFE; font-size:0.72rem; padding:3px 8px; border-radius:6px; font-weight:700; display: inline-flex; align-items: center; gap: 4px;"><i class="fa-solid fa-eye"></i> Visible</span>`
                                     : `<span class="badge" style="background:#F8FAFC; color:#64748B; border:1px solid #CBD5E1; font-size:0.72rem; padding:3px 8px; border-radius:6px; font-weight:700; display: inline-flex; align-items: center; gap: 4px;"><i class="fa-solid fa-eye-slash"></i> Hidden</span>`
                                 }
+                                ${gShelfBadge}
                             </div>
                             <div class="supplier-item-meta" style="margin-top: 3px;">
                                 <span style="font-weight: 600; color: #475569;">${p.category || 'General'}</span>
@@ -7956,6 +8190,14 @@ function renderSupplierDashboard() {
                         <button type="button" class="btn btn-sm" onclick="toggleProductStockVisibility('${p.id}')" style="background: ${isCustVisible ? '#EFF6FF' : '#F8FAFC'}; color: ${isCustVisible ? '#1D4ED8' : '#64748B'}; border: 1px solid ${isCustVisible ? '#BFDBFE' : '#CBD5E1'};" title="Toggle customer stock visibility">
                             <i class="fa-solid ${isCustVisible ? 'fa-eye' : 'fa-eye-slash'}"></i> ${isCustVisible ? 'Cust: Visible' : 'Cust: Hidden'}
                         </button>
+                        ${isSystemAdmin ? `
+                            <select onchange="quickUpdateProductShelf('${p.id}', this.value)" style="font-size: 0.72rem; font-weight: 700; padding: 4px 6px; border-radius: 6px; border: 1px solid #FCD34D; background: #FFFBEB; color: #78350F; cursor: pointer;" title="Assign Grocery Shelf">
+                                <option value="" ${!gShelf ? 'selected' : ''}>Shelf: Standard</option>
+                                <option value="top_picks" ${gShelf === 'top_picks' ? 'selected' : ''}>🔥 Top Picks</option>
+                                <option value="grab_or_gone" ${gShelf === 'grab_or_gone' ? 'selected' : ''}>⏳ Grab or Gone</option>
+                                <option value="both" ${gShelf === 'both' ? 'selected' : ''}>⭐ Both Shelves</option>
+                            </select>
+                        ` : ''}
                         <button type="button" class="btn btn-sm" onclick="openEditProductModal('${p.id}')" style="background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1;" title="Edit product details">
                             <i class="fa-solid fa-pen"></i> Edit
                         </button>
@@ -9605,6 +9847,32 @@ window.handleAdminStoreImageUpload = async function(event, type) {
 };
 
 // 11. ADMIN / SUPPLIER PRODUCT CREATE & EDIT
+window.quickUpdateProductShelf = function(productId, shelfVal) {
+    const product = state.products.find(p => String(p.id) === String(productId));
+    if (!product) return;
+    if (!state.currentUser || (state.currentUser.role !== 'admin' && state.currentUser.role !== 'sub_admin')) {
+        showToast('Only Admin can pin items to Grocery Storefront shelves.', 'error');
+        return;
+    }
+    const cleanShelf = ['top_picks', 'grab_or_gone', 'both'].includes(String(shelfVal || '').toLowerCase()) ? String(shelfVal).toLowerCase() : '';
+    product.grocery_shelf = cleanShelf;
+    persistCustomProducts();
+    renderProducts();
+    if (document.getElementById('supplierDashboardModal') && document.getElementById('supplierDashboardModal').classList.contains('active')) {
+        if (typeof window.renderFilteredSupplierProductsList === 'function') window.renderFilteredSupplierProductsList();
+    }
+    const lbl = cleanShelf === 'top_picks' ? 'Top Picks for You' : (cleanShelf === 'grab_or_gone' ? 'Grab or Gone' : (cleanShelf === 'both' ? 'Both Shelves' : 'Standard Catalog'));
+    showToast(`Moved <strong>${product.title}</strong> to <strong>${lbl}</strong>`, 'success');
+    const token = localStorage.getItem('dropzyy_auth_token') || sessionStorage.getItem('dropzyy_auth_token');
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    fetchWithTimeout(`${API_BASE_URL}/products/${product.id}/stock`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ grocery_shelf: cleanShelf })
+    }, 12000).catch(() => {});
+};
+
 window.toggleProductOnlineStatus = function(productId) {
     const product = state.products.find(p => String(p.id) === String(productId));
     if (!product) return;
@@ -9789,6 +10057,8 @@ window.openAddProductModal = function() {
 
     if (document.getElementById('prodServiceRegion')) document.getElementById('prodServiceRegion').value = 'All';
     if (document.getElementById('prodServiceCities')) document.getElementById('prodServiceCities').value = '';
+    if (document.getElementById('prodGroceryShelf')) document.getElementById('prodGroceryShelf').value = '';
+    if (document.getElementById('prodShelfPriority')) document.getElementById('prodShelfPriority').value = '100';
     if (document.getElementById('prodIsDealItem')) document.getElementById('prodIsDealItem').checked = false;
     if (document.getElementById('prodDealMinOrder')) document.getElementById('prodDealMinOrder').value = '200';
     if (document.getElementById('prodMaxQtyPerOrder')) document.getElementById('prodMaxQtyPerOrder').value = '1';
@@ -9905,6 +10175,8 @@ window.openEditProductModal = function(productId) {
 
     if (document.getElementById('prodServiceRegion')) document.getElementById('prodServiceRegion').value = 'All';
     if (document.getElementById('prodServiceCities')) document.getElementById('prodServiceCities').value = '';
+    if (document.getElementById('prodGroceryShelf')) document.getElementById('prodGroceryShelf').value = '';
+    if (document.getElementById('prodShelfPriority')) document.getElementById('prodShelfPriority').value = '100';
     if (document.getElementById('prodIsDealItem')) document.getElementById('prodIsDealItem').checked = false;
     if (document.getElementById('prodDealMinOrder')) document.getElementById('prodDealMinOrder').value = '200';
     if (document.getElementById('prodMaxQtyPerOrder')) document.getElementById('prodMaxQtyPerOrder').value = '1';
@@ -9949,6 +10221,8 @@ window.openEditProductModal = function(productId) {
     if (document.getElementById('prodDesc')) document.getElementById('prodDesc').value = product.description || '';
     if (document.getElementById('prodServiceRegion')) document.getElementById('prodServiceRegion').value = product.service_region || 'All';
     if (document.getElementById('prodServiceCities')) document.getElementById('prodServiceCities').value = product.service_cities || '';
+    if (document.getElementById('prodGroceryShelf')) document.getElementById('prodGroceryShelf').value = product.grocery_shelf || '';
+    if (document.getElementById('prodShelfPriority')) document.getElementById('prodShelfPriority').value = (product.shelf_priority !== undefined && product.shelf_priority !== null) ? product.shelf_priority : 100;
     if (document.getElementById('prodIsDealItem')) document.getElementById('prodIsDealItem').checked = Boolean(product.is_deal_item);
     if (document.getElementById('prodDealMinOrder')) document.getElementById('prodDealMinOrder').value = (product.deal_min_order !== undefined && product.deal_min_order !== null) ? product.deal_min_order : 200;
     if (document.getElementById('prodMaxQtyPerOrder')) document.getElementById('prodMaxQtyPerOrder').value = (product.max_qty_per_order !== undefined && product.max_qty_per_order !== null) ? product.max_qty_per_order : 1;
@@ -10130,6 +10404,8 @@ function saveProduct(productData, isEdit = false) {
                 deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
                 max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
                 deal_frequency: productData.deal_frequency || 'daily',
+                grocery_shelf: productData.grocery_shelf || '',
+                shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100,
                 customAdded: true
             };
         }
@@ -10177,7 +10453,9 @@ function saveProduct(productData, isEdit = false) {
                     is_deal_item: Boolean(productData.is_deal_item),
                     deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
                     max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
-                    deal_frequency: productData.deal_frequency || 'daily'
+                    deal_frequency: productData.deal_frequency || 'daily',
+                    grocery_shelf: productData.grocery_shelf || '',
+                    shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100
                 })
             }, 15000).then(() => {
                 persistCustomProducts();
@@ -10215,6 +10493,8 @@ function saveProduct(productData, isEdit = false) {
             deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
             max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
             deal_frequency: productData.deal_frequency || 'daily',
+            grocery_shelf: productData.grocery_shelf || '',
+            shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100,
             customAdded: true
         };
 
@@ -10263,7 +10543,9 @@ function saveProduct(productData, isEdit = false) {
                     is_deal_item: Boolean(productData.is_deal_item),
                     deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
                     max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
-                    deal_frequency: productData.deal_frequency || 'daily'
+                    deal_frequency: productData.deal_frequency || 'daily',
+                    grocery_shelf: productData.grocery_shelf || '',
+                    shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100
                 })
             }, 15000).then(res => res && res.ok && res.json()).then(saved => {
                 if (saved && saved.id) {
@@ -10556,6 +10838,7 @@ function setupEventListeners() {
                 document.querySelectorAll('.pill-btn').forEach(btn => btn.classList.remove('active'));
                 e.target.classList.add('active');
                 state.activeCategory = e.target.dataset.category;
+                state.activeShelfFilter = null;
                 renderCategories();
                 renderProducts();
             }
@@ -10567,6 +10850,7 @@ function setupEventListeners() {
             const card = e.target.closest('.category-card');
             if (card) {
                 state.activeCategory = card.dataset.category;
+                state.activeShelfFilter = null;
                 document.querySelectorAll('.pill-btn').forEach(btn => {
                     btn.classList.toggle('active', btn.dataset.category === state.activeCategory);
                 });
@@ -10590,6 +10874,7 @@ function setupEventListeners() {
 
     function resetFilters() {
         state.activeCategory = 'all';
+        state.activeShelfFilter = null;
         state.searchQuery = '';
         state.sortBy = 'popular';
         if (searchInput) searchInput.value = '';
@@ -10808,6 +11093,8 @@ function setupEventListeners() {
             const deal_min_order = Math.max(0, parseFloat(document.getElementById('prodDealMinOrder')?.value || 200) || 200);
             const max_qty_per_order = Math.max(1, parseInt(document.getElementById('prodMaxQtyPerOrder')?.value || 1, 10) || 1);
             const deal_frequency = document.getElementById('prodDealFrequency')?.value || 'daily';
+            const grocery_shelf = (document.getElementById('prodGroceryShelf')?.value || '').trim().toLowerCase();
+            const shelf_priority = Math.max(1, parseInt(document.getElementById('prodShelfPriority')?.value || 100, 10) || 100);
 
             if (title && category && price && image) {
                 const supplier_user_id = state.currentUser ? String(state.currentUser.id || state.currentUser.username) : null;
@@ -10828,7 +11115,9 @@ function setupEventListeners() {
                     is_deal_item,
                     deal_min_order,
                     max_qty_per_order,
-                    deal_frequency
+                    deal_frequency,
+                    grocery_shelf,
+                    shelf_priority
                 };
                 saveProduct(productData, Boolean(id));
             }
@@ -14830,6 +15119,7 @@ function renderCategoryPills() {
             pillsContainer.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             state.activeCategory = btn.dataset.category;
+            state.activeShelfFilter = null;
             renderProducts();
         });
     });

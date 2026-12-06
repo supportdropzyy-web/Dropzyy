@@ -89,6 +89,8 @@ class Product(Base):
     deal_min_order = Column(Float, default=200.0)
     max_qty_per_order = Column(Integer, default=1)
     deal_frequency = Column(String, default="daily")
+    grocery_shelf = Column(String, default="")                  # '', 'top_picks', 'grab_or_gone', 'both'
+    shelf_priority = Column(Integer, default=100)               # Lower shows first in Grocery shelves
     
     supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True)
     supplier_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)

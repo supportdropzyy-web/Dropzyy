@@ -273,12 +273,19 @@ def auto_migrate_db():
             ("deal_min_order", "FLOAT DEFAULT 200.0"),
             ("max_qty_per_order", "INTEGER DEFAULT 1"),
             ("deal_frequency", "VARCHAR DEFAULT 'daily'"),
+            ("grocery_shelf", "VARCHAR DEFAULT ''"),
+            ("shelf_priority", "INTEGER DEFAULT 100"),
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE products ADD COLUMN {col} {col_type}"))
                 conn.commit()
             except Exception:
                 pass
+        try:
+            conn.execute(text("CREATE TABLE IF NOT EXISTS system_flags (flag_key VARCHAR PRIMARY KEY, flag_value VARCHAR)"))
+            conn.commit()
+        except Exception:
+            pass
         for col, col_type in [
             ("cancelled_by", "VARCHAR"),
             ("cancel_reason", "TEXT"),
@@ -880,6 +887,13 @@ def seed_initial_data(db: Session):
         ]
         db.add_all(initial_products)
         db.commit()
+
+    # Import all 107 notebook Kirana catalog items once cleanly (SQLite + MongoDB)
+    try:
+        from kirana_catalog_seed import seed_kirana_107_catalog
+        seed_kirana_107_catalog(db, mongo_db)
+    except Exception as k107_err:
+        print(f"[KIRANA 107 SEED WARNING]: {k107_err}")
 
     # Seed Coupons
     if db.query(models.Coupon).count() == 0:
@@ -4325,6 +4339,12 @@ def _product_extra_fields(product_data: schemas.ProductCreate, _caller: dict, ex
     d_freq = raw_freq if raw_freq in ("per_order", "daily", "once") else "daily"
     if not _is_caller_admin(_caller) and is_deal and d_min < 1.0:
         d_min = 200.0
+    raw_shelf = str(getattr(product_data, "grocery_shelf", None) or "").strip().lower()
+    g_shelf = raw_shelf if raw_shelf in ("top_picks", "grab_or_gone", "both") else ""
+    try:
+        s_prio = max(1, min(9999, int(getattr(product_data, "shelf_priority", 100) if getattr(product_data, "shelf_priority", None) is not None else 100)))
+    except Exception:
+        s_prio = 100
     return {
         "service_region": s_reg,
         "service_cities": s_cities,
@@ -4332,6 +4352,8 @@ def _product_extra_fields(product_data: schemas.ProductCreate, _caller: dict, ex
         "deal_min_order": d_min,
         "max_qty_per_order": d_max_qty,
         "deal_frequency": d_freq,
+        "grocery_shelf": g_shelf,
+        "shelf_priority": s_prio,
     }
 
 def _product_matches_location(prod: Dict[str, Any], dest_city: Optional[str], dest_region: Optional[str]) -> bool:
@@ -4405,7 +4427,9 @@ def get_products(
                     is_deal_item=_parse_bool_flag(p.get("is_deal_item"), False),
                     deal_min_order=float(p.get("deal_min_order") if p.get("deal_min_order") is not None else 200.0),
                     max_qty_per_order=int(p.get("max_qty_per_order") if p.get("max_qty_per_order") is not None else 1),
-                    deal_frequency=str(p.get("deal_frequency") or "daily")
+                    deal_frequency=str(p.get("deal_frequency") or "daily"),
+                    grocery_shelf=str(p.get("grocery_shelf") or ""),
+                    shelf_priority=int(p.get("shelf_priority") if p.get("shelf_priority") is not None else 100)
                 ))
             return res
         except Exception as m_err:
@@ -4490,7 +4514,9 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
         is_deal_item=extra["is_deal_item"],
         deal_min_order=extra["deal_min_order"],
         max_qty_per_order=extra["max_qty_per_order"],
-        deal_frequency=extra["deal_frequency"]
+        deal_frequency=extra["deal_frequency"],
+        grocery_shelf=extra["grocery_shelf"],
+        shelf_priority=extra["shelf_priority"]
     )
     db.add(new_product)
     db.commit()
@@ -4620,6 +4646,8 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         product.deal_min_order = extra["deal_min_order"]
         product.max_qty_per_order = extra["max_qty_per_order"]
         product.deal_frequency = extra["deal_frequency"]
+        product.grocery_shelf = extra["grocery_shelf"]
+        product.shelf_priority = extra["shelf_priority"]
         db.commit()
         db.refresh(product)
         setattr(product, 'supplier_company_name', eff_sup_comp)
@@ -4681,6 +4709,14 @@ def update_product_stock_quick(
         updates["show_stock_to_customer"] = bool(payload["show_stock_to_customer"])
     if "is_online" in payload:
         updates["is_online"] = bool(payload["is_online"])
+    if "grocery_shelf" in payload and _is_caller_admin(_supplier):
+        rs = str(payload.get("grocery_shelf") or "").strip().lower()
+        updates["grocery_shelf"] = rs if rs in ("top_picks", "grab_or_gone", "both") else ""
+    if "shelf_priority" in payload and _is_caller_admin(_supplier):
+        try:
+            updates["shelf_priority"] = max(1, min(9999, int(payload["shelf_priority"])))
+        except (ValueError, TypeError):
+            pass
 
     # 1. Authoritative: Save directly to MongoDB Atlas
     mongo_saved = False

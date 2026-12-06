@@ -375,6 +375,14 @@ def mongo_update_product_stock(product_id: str, stock_data: dict) -> bool:
         updates["show_stock_to_customer"] = bool(stock_data["show_stock_to_customer"])
     if "is_online" in stock_data:
         updates["is_online"] = bool(stock_data["is_online"])
+    if "grocery_shelf" in stock_data:
+        rs = str(stock_data.get("grocery_shelf") or "").strip().lower()
+        updates["grocery_shelf"] = rs if rs in ("top_picks", "grab_or_gone", "both") else ""
+    if "shelf_priority" in stock_data:
+        try:
+            updates["shelf_priority"] = max(1, min(9999, int(stock_data["shelf_priority"])))
+        except (ValueError, TypeError):
+            pass
 
     if not updates:
         return False

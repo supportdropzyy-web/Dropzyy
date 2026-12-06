@@ -7189,4 +7189,379 @@ body:has(.modal-overlay.active, .cart-overlay.active, .cart-drawer.active, .ai-d
     flex-shrink: 0;
 }
 
+/* ==========================================================================
+   🛒 FLIPKART-STYLE GROCERY SWITCHER & CURATED SHELVES (Top Picks / Grab or Gone)
+   ========================================================================== */
+.store-switcher-tiles {
+    border-radius: 16px;
+    padding: 5px;
+    gap: 6px;
+}
+.store-tile-pill {
+    border-radius: 12px;
+    padding: 7px 14px;
+    gap: 8px;
+}
+.store-tile-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    background: rgba(15, 23, 42, 0.08);
+    flex-shrink: 0;
+}
+.store-mode-pill.active .store-tile-icon {
+    background: rgba(255, 255, 255, 0.22);
+    color: #FFFFFF;
+}
+body.grocery-mode-active .store-mode-bar-wrapper {
+    background: linear-gradient(180deg, #FEF3C7 0%, #FFFBEB 72%, #FFFFFF 100%);
+    border-bottom-color: #FDE68A;
+}
+body.grocery-mode-active #modeBtnKirana.active {
+    background: #6D3B1A;
+    color: #FFFFFF;
+    box-shadow: 0 3px 10px rgba(109, 59, 26, 0.3);
+}
+.grocery-mode-address-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 2px 2px;
+}
+.grocery-addr-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: none;
+    background: transparent;
+    color: #451A03;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 2px 0;
+    max-width: 100%;
+}
+.grocery-addr-label {
+    background: #78350F;
+    color: #FEF3C7;
+    font-size: 0.64rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 5px;
+    letter-spacing: 0.3px;
+}
+.grocery-addr-city {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 170px;
+}
+.grocery-shelf-jumps {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.grocery-jump-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #FFFFFF;
+    border: 1px solid #FCD34D;
+    color: #78350F;
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+.grocery-jump-chip:hover {
+    background: #FEF3C7;
+}
+
+.grocery-showcase-section {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin-bottom: 22px;
+}
+.grocery-shelf-block {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 16px;
+    padding: 14px 14px 16px;
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+}
+.grocery-shelf-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+.grocery-shelf-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: #0F172A;
+    line-height: 1.2;
+}
+.grocery-shelf-sub {
+    margin: 2px 0 0;
+    font-size: 0.76rem;
+    color: #64748B;
+    font-weight: 600;
+}
+.grocery-shelf-arrow-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    border: none;
+    background: #0F172A;
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.16s ease, background 0.16s ease;
+}
+.grocery-shelf-arrow-btn:hover {
+    background: #059669;
+    transform: translateX(2px);
+}
+.grocery-shelf-track {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+}
+.grocery-shelf-track::-webkit-scrollbar {
+    height: 5px;
+}
+.grocery-shelf-track::-webkit-scrollbar-thumb {
+    background: #CBD5E1;
+    border-radius: 999px;
+}
+.grocery-shelf-card {
+    width: 158px;
+    min-width: 158px;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 14px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    scroll-snap-align: start;
+    cursor: pointer;
+    transition: box-shadow 0.18s ease, transform 0.18s ease;
+}
+.grocery-shelf-card:hover {
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+    transform: translateY(-1px);
+}
+.gs-img-box {
+    position: relative;
+    width: 100%;
+    height: 122px;
+    border-radius: 10px;
+    background: #F8FAFC;
+    overflow: hidden;
+    margin-bottom: 7px;
+}
+.gs-img-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.gs-disc-pill {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    background: #15803D;
+    color: #FFFFFF;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 6px;
+    letter-spacing: 0.2px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
+}
+.gs-disc-pill.is-steal {
+    background: #D97706;
+}
+.gs-rating-pill {
+    position: absolute;
+    bottom: 6px;
+    left: 6px;
+    background: rgba(255, 255, 255, 0.94);
+    color: #0F172A;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 6px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+.gs-rating-pill i {
+    color: #16A34A;
+    font-size: 0.62rem;
+}
+.gs-add-btn {
+    position: absolute;
+    bottom: 6px;
+    right: 6px;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #0F172A;
+    font-size: 1rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+}
+.gs-add-btn:hover {
+    background: #059669;
+    border-color: #059669;
+    color: #FFFFFF;
+}
+.gs-qty-stepper {
+    position: absolute;
+    bottom: 6px;
+    right: 6px;
+    display: inline-flex;
+    align-items: center;
+    background: #059669;
+    color: #FFFFFF;
+    border-radius: 9px;
+    overflow: hidden;
+    box-shadow: 0 2px 6px rgba(5, 150, 105, 0.35);
+}
+.gs-qty-stepper button {
+    border: none;
+    background: transparent;
+    color: #FFFFFF;
+    font-weight: 800;
+    font-size: 0.85rem;
+    padding: 4px 8px;
+    cursor: pointer;
+}
+.gs-qty-stepper span {
+    font-size: 0.78rem;
+    font-weight: 800;
+    min-width: 14px;
+    text-align: center;
+}
+.gs-weight-pill {
+    display: inline-block;
+    align-self: flex-start;
+    background: #F1F5F9;
+    color: #475569;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    margin-bottom: 4px;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.gs-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #0F172A;
+    line-height: 1.28;
+    min-height: 2.55em;
+    max-height: 2.55em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 6px;
+}
+.gs-price-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: nowrap;
+}
+.gs-price-yellow {
+    background: #FDE047;
+    color: #0F172A;
+    font-size: 0.86rem;
+    font-weight: 900;
+    padding: 2px 7px;
+    border-radius: 6px;
+    line-height: 1.25;
+}
+.gs-mrp-strike {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    color: #94A3B8;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 5px;
+    border-radius: 6px;
+    text-decoration: line-through;
+    line-height: 1.25;
+}
+@media (max-width: 768px) {
+    .store-tile-pill {
+        padding: 6px 8px;
+        gap: 5px;
+    }
+    .store-tile-icon {
+        width: 21px;
+        height: 21px;
+        font-size: 0.7rem;
+    }
+    .grocery-shelf-card {
+        width: 138px;
+        min-width: 138px;
+        padding: 7px;
+    }
+    .gs-img-box {
+        height: 108px;
+    }
+    .gs-rating-pill {
+        font-size: 0.62rem;
+        padding: 2px 5px;
+        bottom: 5px;
+        left: 5px;
+    }
+    .gs-qty-stepper {
+        bottom: 5px;
+        right: 5px;
+    }
+    .gs-qty-stepper button {
+        font-size: 0.76rem;
+        padding: 3px 6px;
+    }
+    .gs-qty-stepper span {
+        font-size: 0.72rem;
+        min-width: 12px;
+    }
+    .grocery-shelf-block {
+        padding: 12px 10px 14px;
+    }
+}
+
 
