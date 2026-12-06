@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=5.3">
+    <link rel="stylesheet" href="style.css?v=5.4">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -522,6 +522,8 @@
         </div>
     </div>
 
+    <!-- Storefront Main Flow Wrapper (Reordered automatically in Grocery Mode) -->
+    <div id="storefrontFlowWrap" class="storefront-flow-wrap">
     <!-- Promotional Hero Banner Carousel (Auto-Scrolling, Clickable & Admin Managed) -->
     <div class="promo-banner-wrapper container" id="promoBannerWrapper">
         <div class="promo-banner-card" id="promoBannerCard" onclick="handleBannerCardClick()" title="Click to view & order this special offer">
@@ -669,6 +671,12 @@
             <!-- Active Restaurant Menu Filter Banner -->
             <div id="activeRestaurantBanner" class="hidden" style="margin-bottom: 20px;"></div>
 
+            <!-- Instamart / BigBasket Style ₹1 Veggie Steal Deal Strip -->
+            <div id="stealDealBannerSlot" class="steal-deal-banner-slot hidden"></div>
+
+            <!-- Flipkart Grocery Style Curated Shelves (Top Picks for You & Grab or Gone) -->
+            <div id="groceryShowcaseSection" class="grocery-showcase-section hidden"></div>
+
             <!-- Filter and Sort Header -->
             <div class="filter-bar">
                 <div class="filter-group">
@@ -700,12 +708,6 @@
                 <button class="reset-filter-btn hidden" id="resetFilterBtn"><i class="fa-solid fa-rotate-left"></i> Reset Filters</button>
             </div>
 
-            <!-- Instamart / BigBasket Style ₹1 Veggie Steal Deal Strip -->
-            <div id="stealDealBannerSlot" class="steal-deal-banner-slot hidden"></div>
-
-            <!-- Flipkart Grocery Style Curated Shelves (Top Picks for You & Grab or Gone) -->
-            <div id="groceryShowcaseSection" class="grocery-showcase-section hidden"></div>
-
             <!-- Product Grid Container -->
             <div class="product-grid" id="productGrid">
                 <!-- Rendered by JS -->
@@ -720,6 +722,7 @@
             </div>
         </div>
     </section>
+    </div><!-- /#storefrontFlowWrap -->
 
     <!-- Slide-Out Shopping Cart Drawer -->
     <div class="cart-overlay" id="cartOverlay"></div>
@@ -4161,7 +4164,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=6.9"></script>
+    <script src="app.js?v=7.0"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

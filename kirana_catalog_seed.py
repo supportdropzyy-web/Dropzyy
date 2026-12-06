@@ -202,18 +202,77 @@ KIRANA_NOTEBOOK_PRODUCTS_107 = [
 ]
 
 _SEED_FLAG_KEY = "kirana_107_catalog_v1"
+_OWNER_FLAG_KEY = "mandi_account_owner_v1"
 
-def seed_kirana_107_catalog(db: Session, mongo_db_mod=None) -> int:
-    """
-    One-time idempotent import of the 107 notebook Kirana items into SQLite and MongoDB.
-    Uses `system_flags` so items deleted later by Admin stay deleted across restarts.
-    """
+def _ensure_system_flags(db: Session):
     from sqlalchemy import text
     try:
         db.execute(text("CREATE TABLE IF NOT EXISTS system_flags (flag_key VARCHAR PRIMARY KEY, flag_value VARCHAR)"))
         db.commit()
     except Exception:
         pass
+
+def bind_direct_mandi_owner(db: Session, mongo_db_mod=None, mandi_user_id: int = None) -> int:
+    """One-time bind of Dropzyy Direct Mandi products (k1..k12, km_*) to the dedicated dropzyymandi account."""
+    if not mandi_user_id:
+        return 0
+    from sqlalchemy import text
+    _ensure_system_flags(db)
+    already_bound = False
+    try:
+        row = db.execute(text("SELECT flag_value FROM system_flags WHERE flag_key = :k"), {"k": _OWNER_FLAG_KEY}).fetchone()
+        if row and row[0] == str(mandi_user_id):
+            already_bound = True
+    except Exception:
+        pass
+    if mongo_db_mod and getattr(mongo_db_mod, "is_mongo_active", None) and mongo_db_mod.is_mongo_active():
+        try:
+            m_db = mongo_db_mod.get_mongo_db()
+            if m_db is not None and m_db.system_flags.find_one({"flag_key": _OWNER_FLAG_KEY, "flag_value": str(mandi_user_id)}):
+                already_bound = True
+        except Exception:
+            pass
+    if already_bound:
+        return 0
+
+    updated = 0
+    for p in db.query(models.Product).all():
+        sname = str(p.supplier_name or "").strip().lower()
+        if p.id.startswith("km_") or "dropzyy direct" in sname or "dropzyy mandi" in sname or sname in ("freshkart mandi", "direct mandi", "itc agro", "fresh farm", "ramesh kirana", "amul anand dairy", "amul dairy", "maharashtra farmers", "desi kirana"):
+            if p.supplier_user_id is None:
+                p.supplier_user_id = int(mandi_user_id)
+                updated += 1
+    try:
+        db.execute(text("INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES (:k, :v)"), {"k": _OWNER_FLAG_KEY, "v": str(mandi_user_id)})
+    except Exception:
+        pass
+    db.commit()
+
+    if mongo_db_mod and getattr(mongo_db_mod, "is_mongo_active", None) and mongo_db_mod.is_mongo_active():
+        try:
+            m_db = mongo_db_mod.get_mongo_db()
+            if m_db is not None:
+                direct_regex = {"$regex": "^(dropzyy direct|dropzyy mandi|freshkart mandi|direct mandi|itc agro|fresh farm|ramesh kirana|amul|maharashtra farmers|desi kirana)", "$options": "i"}
+                m_db.products.update_many(
+                    {"$or": [{"id": {"$regex": "^km_"}}, {"supplier_name": direct_regex}], "supplier_user_id": {"$in": [None, ""]}},
+                    {"$set": {"supplier_user_id": str(mandi_user_id), "supplier_company_name": "Dropzyy Direct Mandi"}}
+                )
+                m_db.system_flags.update_one(
+                    {"flag_key": _OWNER_FLAG_KEY},
+                    {"$set": {"flag_key": _OWNER_FLAG_KEY, "flag_value": str(mandi_user_id), "updated_at": datetime.datetime.utcnow()}},
+                    upsert=True
+                )
+        except Exception:
+            pass
+    return updated
+
+def seed_kirana_107_catalog(db: Session, mongo_db_mod=None, mandi_user_id: int = None) -> int:
+    """
+    One-time idempotent import of the 107 notebook Kirana items into SQLite and MongoDB.
+    Uses `system_flags` so items deleted later by Admin stay deleted across restarts.
+    """
+    from sqlalchemy import text
+    _ensure_system_flags(db)
     already_seeded = False
     try:
         row = db.execute(
@@ -234,6 +293,7 @@ def seed_kirana_107_catalog(db: Session, mongo_db_mod=None) -> int:
             pass
 
     if already_seeded:
+        bind_direct_mandi_owner(db, mongo_db_mod, mandi_user_id)
         return 0
 
     inserted = 0
@@ -255,6 +315,7 @@ def seed_kirana_107_catalog(db: Session, mongo_db_mod=None) -> int:
                 description=item["description"],
                 nutrition=item["nutrition"],
                 supplier_name=item["supplier_name"],
+                supplier_user_id=int(mandi_user_id) if mandi_user_id else None,
                 is_online=True,
                 in_stock=True,
                 stock_quantity=50,
@@ -288,7 +349,7 @@ def seed_kirana_107_catalog(db: Session, mongo_db_mod=None) -> int:
                         doc = {
                             **item,
                             "supplier_company_name": "Dropzyy Direct Mandi",
-                            "supplier_user_id": None,
+                            "supplier_user_id": str(mandi_user_id) if mandi_user_id else None,
                             "variants": None,
                             "food_type": None,
                         }
@@ -301,6 +362,7 @@ def seed_kirana_107_catalog(db: Session, mongo_db_mod=None) -> int:
         except Exception as m_err:
             print(f"[KIRANA 107 MONGO SEED NOTICE]: {m_err}")
 
+    bind_direct_mandi_owner(db, mongo_db_mod, mandi_user_id)
     if inserted:
         print(f"[KIRANA 107 SEED] Imported {inserted} Kirana catalog items.")
     return inserted

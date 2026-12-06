@@ -450,7 +450,7 @@ const DEFAULT_CATEGORIES = [
 
 const KIRANA_CAT_SET = new Set(['staples', 'oil', 'dairy', 'vegetables', 'cleaning', 'personal_care', 'pooja', 'grocery', 'kirana', 'beverages', 'household', 'spices', 'masala']);
 const FOOD_CAT_SET = new Set(['food', 'pizza', 'banjos', 'burgers', 'rolls', 'momos_desserts', 'biryani', 'thali', 'fastfood', 'chinese', 'cafe']);
-const PLATFORM_DIRECT_KEYWORDS = ['dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 'freshkart mandi', 'direct mandi', 'itc agro', 'fresh farm', 'ramesh kirana', 'amul anand dairy', 'amul dairy', 'maharashtra farmers', 'desi kirana'];
+const PLATFORM_DIRECT_KEYWORDS = ['dropzyymandi', 'dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 'freshkart mandi', 'direct mandi', 'itc agro', 'fresh farm', 'ramesh kirana', 'amul anand dairy', 'amul dairy', 'maharashtra farmers', 'desi kirana'];
 
 window.isPlatformDirectName = function(name) {
     const clean = String(name || '').trim().toLowerCase();
@@ -2008,10 +2008,16 @@ window.evaluateUserStoreHours = function(user) {
 window.doesProductBelongToSupplier = function(product, supplierUser) {
     if (!product || !supplierUser) return false;
 
-    // Virtual platform Dropzyy Direct store matches all platform Kirana/Direct catalog products
-    if (String(supplierUser.id || '').toLowerCase() === 'dropzyy_direct' || String(supplierUser.username || '').toLowerCase() === 'dropzyy_direct') {
-        const pSup = String(product.supplier_name || product.supplierName || '').trim();
-        return window.isPlatformDirectName(pSup);
+    // Dedicated Dropzyy Direct Mandi account & virtual platform owner match all Direct Mandi catalog products
+    const sUnameLower = String(supplierUser.username || '').trim().toLowerCase();
+    const sCompLower = String(supplierUser.supplier_company_name || supplierUser.full_name || '').trim().toLowerCase();
+    if (String(supplierUser.id || '').toLowerCase() === 'dropzyy_direct' || sUnameLower === 'dropzyy_direct' || sUnameLower === 'dropzyymandi' || sCompLower === 'dropzyy direct mandi') {
+        const pSup = String(product.supplier_company_name || product.supplier_name || product.supplierName || '').trim();
+        if (window.isPlatformDirectName(pSup)) return true;
+        if (supplierUser.id && (product.supplier_user_id || product.supplierUserId) && String(supplierUser.id) === String(product.supplier_user_id || product.supplierUserId)) {
+            return true;
+        }
+        return false;
     }
 
     // Direct check: Customer accounts NEVER own supplier products
@@ -2206,7 +2212,7 @@ window.renderRestaurants = function() {
         const exactDummy = ['y', 'd', 'ya', 'test'];
         if (exactDummy.includes(clean)) return true;
         const systemKeywords = [
-            'dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 
+            'dropzyymandi', 'mandi@dropzyy.com', 'dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi',
             'freshkart mandi', 'direct mandi', 'itc agro',
             'fresh farm', 'test devices', 'mongo store', 'fresh_sup', 'sup_dev', 'mongo_sup',
             'ramesh kirana', 'amul anand dairy', 'amul dairy', 'maharashtra farmers', 'desi kirana', 'supplier',
@@ -2419,56 +2425,51 @@ window.renderRestaurants = function() {
         });
     }
 
-    // Include Featured Dropzyy Direct Mandi Store Card in All & Kirana modes when online (or visible to Admin)
-    const directMandiOpen = window.isDirectMandiOnline();
-    if (!isSupplierUser && curMode !== 'food' && (directMandiOpen || isAdminUser)) {
-        if (!displaySuppliers.some(s => String(s.id || '').toLowerCase() === 'dropzyy_direct')) {
-            displaySuppliers.unshift({
-                id: 'dropzyy_direct',
-                username: 'dropzyy_direct',
-                supplier_company_name: 'Dropzyy Direct Mandi',
-                full_name: 'Dropzyy Direct Mandi',
-                role: 'supplier',
-                store_type: 'kirana',
-                is_direct_platform: true,
-                city: 'Instant Kirana Hub',
-                region: 'All',
-                open_time: '07:00 AM',
-                close_time: '10:00 PM',
-                store_open: directMandiOpen,
-                banner_image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1200&q=80'
-            });
-        }
-    }
+    // NOTE: Dropzyy Direct Mandi items render directly in Grocery Top Picks / Grab or Gone / Grid
+    // without cluttering Partner Shops; managed via the dedicated `dropzyymandi` supplier account.
 
     // Update Quick Store Filter Strip directly below Mode Switcher
     const quickStrip = document.getElementById('quickStoresStrip');
     if (quickStrip) {
-        const activeFKey = state.activeSupplierFilter ? window.getCanonicalStoreKey(state.activeSupplierFilter) : '';
-        const allChipActive = !state.activeSupplierFilter;
-        const storeChips = displaySuppliers.map(sup => {
-            const cName = sup.supplier_company_name || sup.full_name || sup.username;
-            const st = window.getStoreType(sup);
-            const icon = st === 'direct' ? '⚡' : (st === 'kirana' ? '🛒' : (st === 'both' ? '🏪' : '🍽️'));
-            const chipKey = window.getCanonicalStoreKey(sup);
-            const isSel = !allChipActive && activeFKey === chipKey;
-            const safeArg = String(sup.id || sup.username || cName).replace(/'/g, "\\'");
-            return `<button type="button" class="quick-store-chip ${isSel ? 'active' : ''}" onclick="filterByRestaurant('${safeArg}')">${icon} ${cName}</button>`;
-        }).join('');
-        quickStrip.innerHTML = `<button type="button" class="quick-store-chip ${allChipActive ? 'active' : ''}" onclick="clearRestaurantFilter()">✨ All Stores</button>${storeChips}`;
+        if (displaySuppliers.length === 0 && !isSupplierUser && !isAdminUser && curMode === 'kirana') {
+            quickStrip.innerHTML = '';
+            quickStrip.classList.add('hidden');
+        } else {
+            quickStrip.classList.remove('hidden');
+            const activeFKey = state.activeSupplierFilter ? window.getCanonicalStoreKey(state.activeSupplierFilter) : '';
+            const allChipActive = !state.activeSupplierFilter;
+            const storeChips = displaySuppliers.map(sup => {
+                const cName = sup.supplier_company_name || sup.full_name || sup.username;
+                const st = window.getStoreType(sup);
+                const icon = st === 'direct' ? '⚡' : (st === 'kirana' ? '🛒' : (st === 'both' ? '🏪' : '🍽️'));
+                const chipKey = window.getCanonicalStoreKey(sup);
+                const isSel = !allChipActive && activeFKey === chipKey;
+                const safeArg = String(sup.id || sup.username || cName).replace(/'/g, "\\'");
+                return `<button type="button" class="quick-store-chip ${isSel ? 'active' : ''}" onclick="filterByRestaurant('${safeArg}')">${icon} ${cName}</button>`;
+            }).join('');
+            quickStrip.innerHTML = `<button type="button" class="quick-store-chip ${allChipActive ? 'active' : ''}" onclick="clearRestaurantFilter()">✨ All Stores</button>${storeChips}`;
+        }
     }
 
     // Dynamic Header Title & Subtitle based on whether logged in as supplier
+    const restSecEl = document.getElementById('restaurantsSection');
+    if (restSecEl) {
+        if (displaySuppliers.length === 0 && !isSupplierUser && !isAdminUser && curMode === 'kirana') {
+            restSecEl.style.display = 'none';
+        } else {
+            restSecEl.style.display = '';
+        }
+    }
     const titleEl = document.querySelector('.restaurants-section .section-title');
     const subtitleEl = document.querySelector('.restaurants-section .section-subtitle');
     if (titleEl) {
         titleEl.innerHTML = isSupplierUser
             ? `<i class="fa-solid fa-store text-primary"></i> My Partner Store & Live Status`
             : (curMode === 'kirana'
-                ? `<i class="fa-solid fa-basket-shopping text-primary"></i> Dropzyy Direct & Partner Kirana Shops`
+                ? `<i class="fa-solid fa-basket-shopping text-primary"></i> Partner Kirana Shops`
                 : (curMode === 'food'
                     ? `<i class="fa-solid fa-utensils text-primary"></i> Partner Hotels & Restaurants`
-                    : `<i class="fa-solid fa-store text-primary"></i> Dropzyy Direct, Kirana & Partner Restaurants`));
+                    : `<i class="fa-solid fa-store text-primary"></i> Partner Restaurants & Kirana Stores`));
     }
     if (subtitleEl) {
         subtitleEl.textContent = isSupplierUser
@@ -8136,6 +8137,8 @@ function renderSupplierDashboard() {
         }
 
         const isSystemAdmin = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin');
+        const isMandiManager = state.currentUser && (String(state.currentUser.username || '').trim().toLowerCase() === 'dropzyymandi' || String(state.currentUser.supplier_company_name || '').trim().toLowerCase() === 'dropzyy direct mandi');
+        const canPinShelf = isSystemAdmin || isMandiManager;
         const companyName = (state.currentUser && (state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username)) || 'Store';
 
         container.innerHTML = list.map(p => {
@@ -8190,7 +8193,7 @@ function renderSupplierDashboard() {
                         <button type="button" class="btn btn-sm" onclick="toggleProductStockVisibility('${p.id}')" style="background: ${isCustVisible ? '#EFF6FF' : '#F8FAFC'}; color: ${isCustVisible ? '#1D4ED8' : '#64748B'}; border: 1px solid ${isCustVisible ? '#BFDBFE' : '#CBD5E1'};" title="Toggle customer stock visibility">
                             <i class="fa-solid ${isCustVisible ? 'fa-eye' : 'fa-eye-slash'}"></i> ${isCustVisible ? 'Cust: Visible' : 'Cust: Hidden'}
                         </button>
-                        ${isSystemAdmin ? `
+                        ${canPinShelf ? `
                             <select onchange="quickUpdateProductShelf('${p.id}', this.value)" style="font-size: 0.72rem; font-weight: 700; padding: 4px 6px; border-radius: 6px; border: 1px solid #FCD34D; background: #FFFBEB; color: #78350F; cursor: pointer;" title="Assign Grocery Shelf">
                                 <option value="" ${!gShelf ? 'selected' : ''}>Shelf: Standard</option>
                                 <option value="top_picks" ${gShelf === 'top_picks' ? 'selected' : ''}>🔥 Top Picks</option>
@@ -9850,8 +9853,13 @@ window.handleAdminStoreImageUpload = async function(event, type) {
 window.quickUpdateProductShelf = function(productId, shelfVal) {
     const product = state.products.find(p => String(p.id) === String(productId));
     if (!product) return;
-    if (!state.currentUser || (state.currentUser.role !== 'admin' && state.currentUser.role !== 'sub_admin')) {
-        showToast('Only Admin can pin items to Grocery Storefront shelves.', 'error');
+    const isAdmOrMandi = state.currentUser && (
+        state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' ||
+        String(state.currentUser.username || '').trim().toLowerCase() === 'dropzyymandi' ||
+        String(state.currentUser.supplier_company_name || '').trim().toLowerCase() === 'dropzyy direct mandi'
+    );
+    if (!isAdmOrMandi) {
+        showToast('Only Admin or Dropzyy Mandi Manager can pin items to Grocery shelves.', 'error');
         return;
     }
     const cleanShelf = ['top_picks', 'grab_or_gone', 'both'].includes(String(shelfVal || '').toLowerCase()) ? String(shelfVal).toLowerCase() : '';

@@ -141,6 +141,16 @@ def _is_caller_admin(caller: Optional[Dict[str, Any]]) -> bool:
         return False
     return str(caller.get("role", "")).strip().lower() in ("admin", "sub_admin")
 
+def _is_mandi_manager(caller: Optional[Dict[str, Any]]) -> bool:
+    """Return True if caller is Admin or the dedicated Dropzyy Direct Mandi manager account."""
+    if not caller:
+        return False
+    if _is_caller_admin(caller):
+        return True
+    uname = str(caller.get("username") or "").strip().lower()
+    comp = str(caller.get("supplier_company_name") or "").strip().lower()
+    return uname == "dropzyymandi" or comp == "dropzyy direct mandi"
+
 def _caller_matches_user(caller: Optional[Dict[str, Any]], target_identifier: str, db: Optional[Session] = None) -> bool:
     """Check whether caller owns target user/store (by id, username, email, or store name)."""
     if not caller or not target_identifier:
@@ -732,7 +742,38 @@ def seed_initial_data(db: Session):
             yash_admin.password_hash = auth.hash_password(yash_pw)
         db.commit()
 
-    # ── Sync initial admin accounts to MongoDB Atlas (without overwriting changed passwords) ──
+    # Seed Dropzyy Direct Mandi Dedicated Manager Account (24/7 Direct Grocery Owner)
+    mandi_pw = os.getenv("MANDI_SUPPLIER_PASSWORD", "").strip() or "Mandi@Dropzyy2026"
+    mandi_sup = db.query(models.User).filter(models.User.username == "dropzyymandi").first()
+    if not mandi_sup:
+        mandi_sup = models.User(
+            username="dropzyymandi",
+            email="mandi@dropzyy.com",
+            password_hash=auth.hash_password(mandi_pw),
+            full_name="Dropzyy Direct Mandi",
+            role="supplier",
+            store_type="kirana",
+            supplier_company_name="Dropzyy Direct Mandi",
+            city="Savda",
+            region="All",
+            open_time="12:00 AM",
+            close_time="11:59 PM",
+            store_open=True,
+            is_verified=True
+        )
+        db.add(mandi_sup)
+        db.commit()
+        db.refresh(mandi_sup)
+    else:
+        if not mandi_sup.email:
+            mandi_sup.email = "mandi@dropzyy.com"
+        if not mandi_sup.password_hash:
+            mandi_sup.password_hash = auth.hash_password(mandi_pw)
+        if not mandi_sup.store_type:
+            mandi_sup.store_type = "kirana"
+        db.commit()
+
+    # ── Sync initial admin & mandi accounts to MongoDB Atlas (without overwriting changed passwords) ──
     if mongo_db.is_mongo_active():
         try:
             mongo_db_conn = mongo_db.get_mongo_db()
@@ -763,6 +804,23 @@ def seed_initial_data(db: Session):
                         "open_time": "08:00 AM",
                         "close_time": "10:00 PM",
                         "seeded": True
+                    },
+                    {
+                        "id": mandi_sup.id,
+                        "username": "dropzyymandi",
+                        "email": "mandi@dropzyy.com",
+                        "password_hash": mandi_sup.password_hash,
+                        "full_name": "Dropzyy Direct Mandi",
+                        "supplier_company_name": "Dropzyy Direct Mandi",
+                        "role": "supplier",
+                        "store_type": "kirana",
+                        "city": mandi_sup.city or "Savda",
+                        "region": mandi_sup.region or "All",
+                        "is_verified": True,
+                        "store_open": mandi_sup.store_open if mandi_sup.store_open is not None else True,
+                        "open_time": mandi_sup.open_time or "12:00 AM",
+                        "close_time": mandi_sup.close_time or "11:59 PM",
+                        "seeded": True
                     }
                 ]
                 for acc in seeded_accounts:
@@ -775,7 +833,7 @@ def seed_initial_data(db: Session):
                         {"$set": acc},
                         upsert=True
                     )
-                print("[MONGODB SEED SYNC] admin and yashpatil accounts verified in MongoDB Atlas [SUCCESS]")
+                print("[MONGODB SEED SYNC] admin, yashpatil and dropzyymandi accounts verified in MongoDB Atlas [SUCCESS]")
         except Exception as mongo_seed_err:
             print(f"[MONGODB SEED SYNC WARNING] Could not sync seeded accounts: {mongo_seed_err}")
     # ── End MongoDB seed sync ──────────────────────────────────────────────
@@ -891,7 +949,7 @@ def seed_initial_data(db: Session):
     # Import all 107 notebook Kirana catalog items once cleanly (SQLite + MongoDB)
     try:
         from kirana_catalog_seed import seed_kirana_107_catalog
-        seed_kirana_107_catalog(db, mongo_db)
+        seed_kirana_107_catalog(db, mongo_db, mandi_user_id=mandi_sup.id if mandi_sup else None)
     except Exception as k107_err:
         print(f"[KIRANA 107 SEED WARNING]: {k107_err}")
 
@@ -3806,7 +3864,7 @@ def get_restaurants(response: Response, db: Session = Depends(get_db)):
         res = []
         for u in users:
             comp = u.supplier_company_name or u.full_name or u.username
-            if any(d in comp.lower() or d in u.username.lower() for d in ['sup_dev', 'fresh_sup', 'mongo_sup', 'test devices', 'fresh farm', 'mongo store', 'ramesh', 'supplier', 'amul', 'maharashtra farmers']):
+            if any(d in comp.lower() or d in u.username.lower() for d in ['sup_dev', 'fresh_sup', 'mongo_sup', 'test devices', 'fresh farm', 'mongo store', 'ramesh', 'supplier', 'amul', 'maharashtra farmers', 'dropzyymandi', 'dropzyy direct', 'dropzyy mandi']):
                 continue
             raw_u_reg = str(getattr(u, "region", None) or "").strip()
             clean_u_reg = "Jalgaon" if raw_u_reg.lower() == "savda" else raw_u_reg
@@ -4337,7 +4395,7 @@ def _product_extra_fields(product_data: schemas.ProductCreate, _caller: dict, ex
         d_max_qty = 1
     raw_freq = str(getattr(product_data, "deal_frequency", None) or "daily").strip().lower()
     d_freq = raw_freq if raw_freq in ("per_order", "daily", "once") else "daily"
-    if not _is_caller_admin(_caller) and is_deal and d_min < 1.0:
+    if not _is_mandi_manager(_caller) and is_deal and d_min < 1.0:
         d_min = 200.0
     raw_shelf = str(getattr(product_data, "grocery_shelf", None) or "").strip().lower()
     g_shelf = raw_shelf if raw_shelf in ("top_picks", "grab_or_gone", "both") else ""
@@ -4449,6 +4507,7 @@ def get_products(
 def _assert_supplier_owns_product(_supplier: dict, product_id: str, db: Session):
     if _is_caller_admin(_supplier):
         return
+    is_mandi_mgr = _is_mandi_manager(_supplier)
     caller_name = str(_supplier.get("supplier_company_name") or _supplier.get("username") or "").strip().lower()
     caller_uname = str(_supplier.get("username") or "").strip().lower()
     caller_id = str(_supplier.get("sub") or "").strip()
@@ -4456,17 +4515,20 @@ def _assert_supplier_owns_product(_supplier: dict, product_id: str, db: Session)
 
     m_prod = mongo_db.mongo_get_product_by_id(product_id) if mongo_db.is_mongo_active() else None
     if m_prod:
-        mp_names = {str(m_prod.get("supplier_company_name") or "").strip().lower(), str(m_prod.get("supplier_name") or "").strip().lower()}
+        mp_comp = str(m_prod.get("supplier_company_name") or "").strip()
+        mp_sup = str(m_prod.get("supplier_name") or "").strip()
+        mp_names = {mp_comp.lower(), mp_sup.lower()}
         mp_uid = str(m_prod.get("supplier_user_id") or "").strip()
-        if (mp_names & allowed_names) or (caller_id and mp_uid == caller_id):
+        if (mp_names & allowed_names) or (caller_id and mp_uid == caller_id) or (is_mandi_mgr and (_is_platform_direct_name(mp_comp) or _is_platform_direct_name(mp_sup))):
             return
         raise HTTPException(status_code=403, detail="Forbidden: You can only manage your own store products.")
 
     existing = db.query(models.Product).filter(models.Product.id == product_id).first()
     if existing:
-        prod_sup_name = str(existing.supplier_name or "").strip().lower()
+        prod_sup_raw = str(existing.supplier_name or "").strip()
+        prod_sup_name = prod_sup_raw.lower()
         prod_sup_uid = str(existing.supplier_user_id or "").strip()
-        if (prod_sup_name and prod_sup_name in allowed_names) or (caller_id and prod_sup_uid == caller_id):
+        if (prod_sup_name and prod_sup_name in allowed_names) or (caller_id and prod_sup_uid == caller_id) or (is_mandi_mgr and _is_platform_direct_name(prod_sup_raw)):
             return
         raise HTTPException(status_code=403, detail="Forbidden: You can only manage your own store products.")
 
@@ -4709,10 +4771,10 @@ def update_product_stock_quick(
         updates["show_stock_to_customer"] = bool(payload["show_stock_to_customer"])
     if "is_online" in payload:
         updates["is_online"] = bool(payload["is_online"])
-    if "grocery_shelf" in payload and _is_caller_admin(_supplier):
+    if "grocery_shelf" in payload and _is_mandi_manager(_supplier):
         rs = str(payload.get("grocery_shelf") or "").strip().lower()
         updates["grocery_shelf"] = rs if rs in ("top_picks", "grab_or_gone", "both") else ""
-    if "shelf_priority" in payload and _is_caller_admin(_supplier):
+    if "shelf_priority" in payload and _is_mandi_manager(_supplier):
         try:
             updates["shelf_priority"] = max(1, min(9999, int(payload["shelf_priority"])))
         except (ValueError, TypeError):
@@ -4781,6 +4843,7 @@ import json
 def _order_belongs_to_supplier(items: list, caller: dict) -> bool:
     if _is_caller_admin(caller):
         return True
+    is_mandi_mgr = _is_mandi_manager(caller)
     allowed = {
         str(caller.get("supplier_company_name") or "").strip().lower(),
         str(caller.get("username") or "").strip().lower(),
@@ -4793,7 +4856,7 @@ def _order_belongs_to_supplier(items: list, caller: dict) -> bool:
             str(it.get("supplierName") or "").strip().lower(),
         } - {""}
         s_uid = str(it.get("supplier_user_id") or "").strip()
-        if (s_names & allowed) or (caller_sub and s_uid == caller_sub):
+        if (s_names & allowed) or (caller_sub and s_uid == caller_sub) or (is_mandi_mgr and any(_is_platform_direct_name(n) for n in s_names)):
             return True
     return False
 
