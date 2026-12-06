@@ -7572,7 +7572,8 @@ body.grocery-mode-active #modeBtnKirana.active {
 }
 body.grocery-mode-active #promoBannerWrapper,
 body.grocery-mode-active .hero-section,
-body.grocery-mode-active .mobile-categories-strip-wrapper {
+body.grocery-mode-active .mobile-categories-strip-wrapper,
+body.grocery-mode-active .veg-toggle-chip {
     display: none !important;
 }
 body.grocery-mode-active .storefront-flow-wrap #productsSection {

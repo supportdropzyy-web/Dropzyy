@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=5.5">
+    <link rel="stylesheet" href="style.css?v=5.6">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -169,7 +169,7 @@
     </script>
 
 </head>
-<body>
+<body class="grocery-mode-active">
 
     <!-- Dropzyy Instant Launch Preloader -->
     <div id="appLaunchLoaderOverlay" aria-label="Dropzyy Loading">
@@ -452,21 +452,21 @@
         </div>
     </div>
 
-    <!-- Store Mode Switcher (All | Food & Hotels | Kirana & Groceries) + Quick Store Pills & Parchi Action -->
+    <!-- Store Mode Switcher (Kirana & Groceries FIRST | Food & Hotels | All) + Quick Store Pills & Parchi Action -->
     <section class="store-mode-bar-wrapper" id="storeModeSection" aria-label="Shopping Mode Switcher">
         <div class="container store-mode-container">
-            <div class="store-mode-tabs store-switcher-tiles" role="tablist" aria-label="Filter by Food or Kirana">
-                <button type="button" class="store-mode-pill store-tile-pill active" id="modeBtnAll" data-mode="all" onclick="setStoreMode('all')" role="tab" aria-selected="true">
-                    <span class="store-tile-icon tile-all"><i class="fa-solid fa-bolt"></i></span>
-                    <span class="store-tile-text"><span class="mode-label-full">Dropzyy All</span><span class="mode-label-short">All</span></span>
+            <div class="store-mode-tabs store-switcher-tiles" role="tablist" aria-label="Filter by Kirana or Food">
+                <button type="button" class="store-mode-pill store-tile-pill active" id="modeBtnKirana" data-mode="kirana" onclick="setStoreMode('kirana')" role="tab" aria-selected="true">
+                    <span class="store-tile-icon tile-grocery"><i class="fa-solid fa-basket-shopping"></i></span>
+                    <span class="store-tile-text"><span class="mode-label-full">Kirana &amp; Grocery</span><span class="mode-label-short">Grocery</span></span>
                 </button>
                 <button type="button" class="store-mode-pill store-tile-pill" id="modeBtnFood" data-mode="food" onclick="setStoreMode('food')" role="tab" aria-selected="false">
                     <span class="store-tile-icon tile-food"><i class="fa-solid fa-utensils"></i></span>
                     <span class="store-tile-text"><span class="mode-label-full">Food &amp; Hotels</span><span class="mode-label-short">Food</span></span>
                 </button>
-                <button type="button" class="store-mode-pill store-tile-pill" id="modeBtnKirana" data-mode="kirana" onclick="setStoreMode('kirana')" role="tab" aria-selected="false">
-                    <span class="store-tile-icon tile-grocery"><i class="fa-solid fa-basket-shopping"></i></span>
-                    <span class="store-tile-text"><span class="mode-label-full">Kirana &amp; Grocery</span><span class="mode-label-short">Grocery</span></span>
+                <button type="button" class="store-mode-pill store-tile-pill" id="modeBtnAll" data-mode="all" onclick="setStoreMode('all')" role="tab" aria-selected="false">
+                    <span class="store-tile-icon tile-all"><i class="fa-solid fa-bolt"></i></span>
+                    <span class="store-tile-text"><span class="mode-label-full">Dropzyy All</span><span class="mode-label-short">All</span></span>
                 </button>
             </div>
             <div class="store-mode-actions">
@@ -1000,7 +1000,7 @@
         <!-- Restaurant / Store Operating Hours & Live Status Settings Card -->
         <div class="supplier-hours-card" id="supplierHoursCard" style="background: linear-gradient(135deg, #F8FAFC, #F0FDF4); border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 18px 20px; margin-bottom: 22px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
-                <h4 style="margin: 0; font-size: 0.98rem; font-weight: 700; color: #0F172A; display: flex; align-items: center; gap: 8px;">
+                <h4 id="supplierHoursCardTitle" style="margin: 0; font-size: 0.98rem; font-weight: 700; color: #0F172A; display: flex; align-items: center; gap: 8px;">
                     <i class="fa-solid fa-clock" style="color: #10B981; font-size: 1.15rem;"></i> Restaurant Operating Hours & Live Status Settings
                 </h4>
                 <span id="supplierStoreLiveBadge" style="font-size: 0.8rem; font-weight: 700; padding: 4px 12px; border-radius: 20px; background: #D1FAE5; color: #065F46; border: 1px solid #A7F3D0; display: inline-flex; align-items: center; gap: 5px;">
@@ -1292,7 +1292,7 @@
         </div>
 
         <!-- Supplier Danger Zone: Delete Restaurant Card -->
-        <div style="margin-top: 24px; padding: 18px 20px; border: 1.5px dashed #EF4444; border-radius: 14px; background: #FEF2F2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
+        <div id="supplierDangerZoneCard" style="margin-top: 24px; padding: 18px 20px; border: 1.5px dashed #EF4444; border-radius: 14px; background: #FEF2F2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
             <div>
                 <h4 style="margin: 0; color: #991B1B; font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
                     <i class="fa-solid fa-triangle-exclamation" style="color: #DC2626;"></i> Delete Restaurant & Store
@@ -1548,8 +1548,8 @@
                 <div class="form-group">
                     <label for="adminRegRole">Account Privileges / Role</label>
                     <select id="adminRegRole" class="sort-dropdown" style="width: 100%; padding: 8px;" required>
-                        <option value="supplier">🚜 Supplier Account (Supply & Upload Kirana Items)</option>
-                        <option value="sub_admin">🛡️ Sub-Admin Account (Add & Manage Kirana Products)</option>
+                        <option value="supplier">🏪 Partner Supplier Account (Grocery / Kirana or Food / Hotel)</option>
+                        <option value="sub_admin">🛡️ Sub-Admin Account (Platform Operations)</option>
                         <option value="admin">👑 Administrator Account (Full System Control)</option>
                     </select>
                 </div>
@@ -1565,6 +1565,28 @@
                     </select>
                 </div>
 
+                <div class="form-group span-2" id="adminSupplierStoreTypeGroup" style="background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 10px 12px;">
+                    <label for="adminRegStoreType" style="display: block; margin-bottom: 8px; font-weight: 800; color: #0F172A;">
+                        <i class="fa-solid fa-tags text-primary"></i> Partner Business Type (Choose Grocery or Food) <span style="color: #DC2626;">*</span>
+                    </label>
+                    <div class="admin-store-type-choices" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px;">
+                        <button type="button" class="store-type-choice-btn active" data-store-type="kirana" onclick="window.selectAdminCreateStoreType('kirana')" style="padding: 9px 10px; border-radius: 10px; border: 2px solid #059669; background: #ECFDF5; color: #065F46; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                            🛒 Grocery / Kirana
+                        </button>
+                        <button type="button" class="store-type-choice-btn" data-store-type="restaurant" onclick="window.selectAdminCreateStoreType('restaurant')" style="padding: 9px 10px; border-radius: 10px; border: 1.5px solid #CBD5E1; background: #FFFFFF; color: #334155; font-weight: 700; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                            🍽️ Food / Hotel
+                        </button>
+                        <button type="button" class="store-type-choice-btn" data-store-type="both" onclick="window.selectAdminCreateStoreType('both')" style="padding: 9px 10px; border-radius: 10px; border: 1.5px solid #CBD5E1; background: #FFFFFF; color: #334155; font-weight: 700; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                            🏪 Both Stores
+                        </button>
+                    </div>
+                    <select id="adminRegStoreType" class="sort-dropdown" onchange="window.syncAdminCreateStoreTypeUI(this.value)" style="width: 100%; padding: 6px 8px; font-size: 0.8rem; background: #FFFFFF;">
+                        <option value="kirana" selected>🛒 Kirana &amp; Grocery Store</option>
+                        <option value="restaurant">🍽️ Food / Restaurant / Hotel / Cafe</option>
+                        <option value="both">🏪 Both (Kirana + Food / Cafe)</option>
+                    </select>
+                </div>
+
                 <div class="form-group">
                     <label for="adminRegFullName">Full Name / Contact Person</label>
                     <input type="text" id="adminRegFullName" required placeholder="e.g. Ramesh Patil">
@@ -1575,18 +1597,9 @@
                     <input type="text" id="adminRegUsername" required placeholder="e.g. ramesh_wholesaler">
                 </div>
 
-                <div class="form-group" id="adminSupplierCompanyGroup">
+                <div class="form-group span-2" id="adminSupplierCompanyGroup">
                     <label for="adminRegSupplierCompany"><i class="fa-solid fa-store text-primary"></i> Store / Business Name</label>
-                    <input type="text" id="adminRegSupplierCompany" placeholder="e.g. Ramesh Kirana Wholesale Co.">
-                </div>
-
-                <div class="form-group" id="adminSupplierStoreTypeGroup">
-                    <label for="adminRegStoreType"><i class="fa-solid fa-tags text-primary"></i> Partner Store Type</label>
-                    <select id="adminRegStoreType" class="sort-dropdown" style="width: 100%; padding: 8px;">
-                        <option value="restaurant">🍽️ Restaurant / Hotel / Cafe</option>
-                        <option value="kirana">🛒 Kirana & Grocery Store</option>
-                        <option value="both">🏪 Both (Kirana + Food / Cafe)</option>
-                    </select>
+                    <input type="text" id="adminRegSupplierCompany" placeholder="e.g. Ramesh Kirana & Grocery Store">
                 </div>
 
                 <div class="form-group" id="adminSupplierRegionGroup" style="position: relative;">
@@ -2538,7 +2551,7 @@
                     <label for="prodBadge"><i class="fa-solid fa-award text-primary"></i> Quality Badge</label>
                     <input type="text" id="prodBadge" placeholder="e.g. 100% Pure or Mandi Fresh" class="admin-input">
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="prodFoodTypeGroup">
                     <label for="prodFoodType"><i class="fa-solid fa-leaf text-success"></i> Dietary / Food Type</label>
                     <select id="prodFoodType" class="admin-select">
                         <option value="">Standard (No Badge)</option>
@@ -4164,7 +4177,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=7.1"></script>
+    <script src="app.js?v=7.2"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

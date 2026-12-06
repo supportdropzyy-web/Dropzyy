@@ -743,10 +743,29 @@ def seed_initial_data(db: Session):
         db.commit()
 
     # Seed Dropzyy Direct Mandi Dedicated Manager Account (24/7 Direct Grocery Owner)
+    # Assign a dedicated high ID (90107) so fresh ephemeral SQLite starts never collide with existing MongoDB partner IDs (1..1000).
+    _DEFAULT_MANDI_ID = 90107
     mandi_pw = os.getenv("MANDI_SUPPLIER_PASSWORD", "").strip() or "Mandi@Dropzyy2026"
+    target_mandi_id = _DEFAULT_MANDI_ID
+    if mongo_db.is_mongo_active():
+        try:
+            mdb_conn = mongo_db.get_mongo_db()
+            if mdb_conn is not None:
+                m_mandi_existing = mdb_conn.users.find_one({"username": "dropzyymandi"})
+                if m_mandi_existing and str(m_mandi_existing.get("id") or "").isdigit() and int(m_mandi_existing["id"]) >= 90000:
+                    target_mandi_id = int(m_mandi_existing["id"])
+                else:
+                    conflict = mdb_conn.users.find_one({"$or": [{"id": _DEFAULT_MANDI_ID}, {"id": str(_DEFAULT_MANDI_ID)}], "username": {"$ne": "dropzyymandi"}})
+                    if conflict:
+                        max_m_id = max([int(str(u.get("id"))) for u in mdb_conn.users.find({}, {"id": 1}) if str(u.get("id") or "").isdigit()] + [90107])
+                        target_mandi_id = max_m_id + 1
+        except Exception:
+            pass
+
     mandi_sup = db.query(models.User).filter(models.User.username == "dropzyymandi").first()
     if not mandi_sup:
-        mandi_sup = models.User(
+        free_id = None if db.query(models.User).filter(models.User.id == target_mandi_id).first() else target_mandi_id
+        mandi_kwargs = dict(
             username="dropzyymandi",
             email="mandi@dropzyy.com",
             password_hash=auth.hash_password(mandi_pw),
@@ -761,10 +780,24 @@ def seed_initial_data(db: Session):
             store_open=True,
             is_verified=True
         )
+        if free_id is not None:
+            mandi_kwargs["id"] = free_id
+        mandi_sup = models.User(**mandi_kwargs)
         db.add(mandi_sup)
         db.commit()
         db.refresh(mandi_sup)
     else:
+        if mandi_sup.id < 90000 and not db.query(models.User).filter(models.User.id == target_mandi_id).first():
+            try:
+                old_mid = mandi_sup.id
+                from sqlalchemy import text
+                db.execute(text("UPDATE users SET id = :nid WHERE id = :oid"), {"nid": target_mandi_id, "oid": old_mid})
+                db.execute(text("UPDATE user_device_sessions SET user_id = :nid WHERE user_id = :oid"), {"nid": target_mandi_id, "oid": old_mid})
+                db.commit()
+                db.expire_all()
+                mandi_sup = db.query(models.User).filter(models.User.username == "dropzyymandi").first()
+            except Exception:
+                db.rollback()
         if not mandi_sup.email:
             mandi_sup.email = "mandi@dropzyy.com"
         if not mandi_sup.password_hash:
@@ -4504,6 +4537,15 @@ def get_products(
         )
     return query.all()
 
+def _is_direct_mandi_product_record(product_id: str, comp_name: str, sup_name: str) -> bool:
+    clean_comp = str(comp_name or "").strip()
+    clean_sup = str(sup_name or "").strip()
+    if _is_platform_direct_name(clean_comp) or _is_platform_direct_name(clean_sup):
+        return True
+    if (not clean_comp and not clean_sup) and (str(product_id or "").startswith("km_") or bool(re.match(r"^k([1-9]|1[0-2])$", str(product_id or "")))):
+        return True
+    return False
+
 def _assert_supplier_owns_product(_supplier: dict, product_id: str, db: Session):
     if _is_caller_admin(_supplier):
         return
@@ -4513,22 +4555,37 @@ def _assert_supplier_owns_product(_supplier: dict, product_id: str, db: Session)
     caller_id = str(_supplier.get("sub") or "").strip()
     allowed_names = {x for x in (caller_name, caller_uname) if x}
 
+    def _check_ownership(comp_raw: str, sup_raw: str, p_uid_raw: str) -> bool:
+        comp_s = str(comp_raw or "").strip()
+        sup_s = str(sup_raw or "").strip()
+        uid_s = str(p_uid_raw or "").strip()
+        names = {comp_s.lower(), sup_s.lower()} - {""}
+        is_direct_item = _is_direct_mandi_product_record(product_id, comp_s, sup_s)
+        if is_mandi_mgr:
+            if is_direct_item:
+                return True
+            # Never allow Direct Mandi manager to own a named non-Mandi partner store (e.g. Bhupesh)
+            if names:
+                return False
+            return bool(caller_id and uid_s == caller_id)
+        # Non-Mandi suppliers cannot own Direct Mandi products
+        if is_direct_item:
+            return False
+        if names & allowed_names:
+            return True
+        if names:
+            return False
+        return bool(caller_id and uid_s == caller_id)
+
     m_prod = mongo_db.mongo_get_product_by_id(product_id) if mongo_db.is_mongo_active() else None
     if m_prod:
-        mp_comp = str(m_prod.get("supplier_company_name") or "").strip()
-        mp_sup = str(m_prod.get("supplier_name") or "").strip()
-        mp_names = {mp_comp.lower(), mp_sup.lower()}
-        mp_uid = str(m_prod.get("supplier_user_id") or "").strip()
-        if (mp_names & allowed_names) or (caller_id and mp_uid == caller_id) or (is_mandi_mgr and (_is_platform_direct_name(mp_comp) or _is_platform_direct_name(mp_sup))):
+        if _check_ownership(m_prod.get("supplier_company_name"), m_prod.get("supplier_name"), m_prod.get("supplier_user_id")):
             return
         raise HTTPException(status_code=403, detail="Forbidden: You can only manage your own store products.")
 
     existing = db.query(models.Product).filter(models.Product.id == product_id).first()
     if existing:
-        prod_sup_raw = str(existing.supplier_name or "").strip()
-        prod_sup_name = prod_sup_raw.lower()
-        prod_sup_uid = str(existing.supplier_user_id or "").strip()
-        if (prod_sup_name and prod_sup_name in allowed_names) or (caller_id and prod_sup_uid == caller_id) or (is_mandi_mgr and _is_platform_direct_name(prod_sup_raw)):
+        if _check_ownership(None, existing.supplier_name, existing.supplier_user_id):
             return
         raise HTTPException(status_code=403, detail="Forbidden: You can only manage your own store products.")
 
@@ -4850,13 +4907,19 @@ def _order_belongs_to_supplier(items: list, caller: dict) -> bool:
     } - {""}
     caller_sub = str(caller.get("sub") or "").strip()
     for it in (items or []):
-        s_names = {
-            str(it.get("supplier_company_name") or "").strip().lower(),
-            str(it.get("supplier_name") or "").strip().lower(),
-            str(it.get("supplierName") or "").strip().lower(),
-        } - {""}
+        s_comp = str(it.get("supplier_company_name") or "").strip()
+        s_name = str(it.get("supplier_name") or it.get("supplierName") or "").strip()
+        s_names = {s_comp.lower(), s_name.lower()} - {""}
         s_uid = str(it.get("supplier_user_id") or "").strip()
-        if (s_names & allowed) or (caller_sub and s_uid == caller_sub) or (is_mandi_mgr and any(_is_platform_direct_name(n) for n in s_names)):
+        it_id = str(it.get("id") or "")
+        is_direct_item = _is_direct_mandi_product_record(it_id, s_comp, s_name)
+        if is_mandi_mgr:
+            if is_direct_item or (not s_names and caller_sub and s_uid == caller_sub):
+                return True
+            continue
+        if is_direct_item:
+            continue
+        if (s_names & allowed) or (not s_names and caller_sub and s_uid == caller_sub):
             return True
     return False
 
@@ -5919,8 +5982,8 @@ def create_order(
         if not db_prod:
             raise HTTPException(status_code=400, detail=f"Unknown or unavailable product: {raw_it.get('title', item_id)}")
 
-        prod_sup_name = str(db_prod.get("supplier_company_name") or db_prod.get("supplier_name") or "")
-        if _is_platform_direct_name(prod_sup_name) and (not platform_flags["direct_mandi_open"] or not loc_kirana_enabled):
+        prod_sup_name = str(db_prod.get("supplier_company_name") or db_prod.get("supplier_name") or "").strip()
+        if _is_direct_mandi_product_record(item_id, db_prod.get("supplier_company_name") or "", db_prod.get("supplier_name") or "") and (not platform_flags["direct_mandi_open"] or not loc_kirana_enabled):
             raise HTTPException(
                 status_code=400,
                 detail=f"Dropzyy Direct Mandi is currently OFFLINE for {matched_loc.get('city')} ({dest_region}), so '{db_prod.get('title')}' cannot be ordered right now."
@@ -7818,7 +7881,7 @@ _PLATFORM_DIRECT_KW = (
 def _is_platform_direct_name(name: Optional[str]) -> bool:
     clean = str(name or "").strip().lower()
     if not clean:
-        return True
+        return False
     return any(clean == k or k in clean for k in _PLATFORM_DIRECT_KW)
 
 def get_or_create_delivery_settings(db: Session) -> models.DeliverySetting:

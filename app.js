@@ -454,8 +454,17 @@ const PLATFORM_DIRECT_KEYWORDS = ['dropzyymandi', 'dropzyy direct mandi', 'dropz
 
 window.isPlatformDirectName = function(name) {
     const clean = String(name || '').trim().toLowerCase();
-    if (!clean) return true;
+    if (!clean) return false;
     return PLATFORM_DIRECT_KEYWORDS.some(k => clean === k || clean.includes(k));
+};
+
+window.isMandiAccountUser = function(user) {
+    if (!user || typeof user !== 'object') return false;
+    const rawId = String(user.id || '').trim().toLowerCase();
+    const uname = String(user.username || '').trim().toLowerCase();
+    const comp = String(user.supplier_company_name || '').trim().toLowerCase();
+    if (rawId === 'dropzyy_direct' || uname === 'dropzyymandi' || uname === 'dropzyy_direct') return true;
+    return Boolean(comp && (comp === 'dropzyy direct mandi' || comp === 'dropzyy direct'));
 };
 
 window.getSelectedCityLocation = function() {
@@ -556,17 +565,23 @@ window.getStoreType = function(sup) {
 
 window.getProductStoreSegment = function(product) {
     if (!product) return 'kirana';
+    const sName = String(product.supplier_company_name || product.supplier_name || product.supplierName || '').trim();
+    const pid = String(product.id || '');
+    if (window.isPlatformDirectName(sName)) return 'kirana';
+    if (!sName && (pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid))) return 'kirana';
     const sup = typeof getSupplierForProduct === 'function' ? getSupplierForProduct(product) : null;
     if (sup) {
         const st = window.getStoreType(sup);
         if (st === 'kirana' || st === 'direct') return 'kirana';
         if (st === 'restaurant') return 'food';
     }
-    const sName = String(product.supplier_name || product.supplierName || '').trim();
-    if (window.isPlatformDirectName(sName)) return 'kirana';
     const cat = String(product.category || '').trim().toLowerCase();
     if (KIRANA_CAT_SET.has(cat)) return 'kirana';
     if (FOOD_CAT_SET.has(cat)) return 'food';
+    const supLook = sName.toLowerCase();
+    if (/(kirana|grocery|mart|provision|dairy|mandi|fresh farm)/.test(supLook)) return 'kirana';
+    const unitLook = String(product.unit || '').toLowerCase();
+    if (/\b(kg|gm|gms|g|ml|l|litre|litres|ltr|pack|pouch|sachet|bottle)\b/.test(unitLook) && !sup) return 'kirana';
     return 'food';
 };
 
@@ -586,7 +601,13 @@ window.getCanonicalStoreKey = function(productOrStore) {
 window.syncGroceryModeBanner = function() {
     if (typeof state === 'undefined') return;
     const isGrocery = state.storeMode === 'kirana';
+    const isFood = state.storeMode === 'food';
     document.body.classList.toggle('grocery-mode-active', isGrocery);
+    if (isGrocery && state.vegOnlyFilter) {
+        state.vegOnlyFilter = false;
+        const vegChk = document.getElementById('vegOnlyToggle');
+        if (vegChk) vegChk.checked = false;
+    }
     const addrBar = document.getElementById('groceryModeAddressBar');
     if (addrBar) addrBar.classList.toggle('hidden', !isGrocery);
     const cityLabel = document.getElementById('groceryBannerCity');
@@ -598,17 +619,39 @@ window.syncGroceryModeBanner = function() {
             cityLabel.textContent = `${cName}${cPin}`;
         }
     }
+    const catTitle = document.querySelector('#categoriesSection .section-title');
+    const catSub = document.querySelector('#categoriesSection .section-subtitle');
+    if (catTitle) {
+        catTitle.textContent = isGrocery
+            ? 'Grocery & Household Categories'
+            : (isFood ? 'Hotels, Restaurants & Dishes' : 'Hotels, Groceries & Daily Essentials');
+    }
+    if (catSub) {
+        catSub.textContent = isGrocery
+            ? 'Atta, rice, oil, dal, dairy, soaps, biscuits & daily needs'
+            : (isFood ? 'Fresh pizzas, biryanis, burgers, rolls, thalis & snacks' : 'Fresh hotel food, dairy, groceries & daily essentials');
+    }
+    const chipUnder250 = document.getElementById('chipMealsUnder250');
+    if (chipUnder250) {
+        chipUnder250.innerHTML = isGrocery
+            ? '<i class="fa-solid fa-tag text-danger"></i> Items Under ₹250'
+            : '<i class="fa-solid fa-tag text-danger"></i> Meals Under ₹250';
+    }
+    const cartTitleEl = document.querySelector('#cartDrawer .cart-title-group h2');
+    if (cartTitleEl) {
+        cartTitleEl.textContent = isGrocery ? 'Grocery Basket' : (isFood ? 'Food Cart' : 'Your Cart');
+    }
     const sInp = document.getElementById('searchInput');
     const mInp = document.getElementById('mobileSearchInput');
     if (sInp) {
         sInp.placeholder = isGrocery
             ? 'Search "atta, oil, soap, dal, biscuits..."'
-            : 'Search "comfort food", groceries, biryani, milk...';
+            : (isFood ? 'Search "biryani, pizza, burger, hotels..."' : 'Search "comfort food", groceries, biryani, milk...');
     }
     if (mInp) {
         mInp.placeholder = isGrocery
             ? 'Search "atta, oil, soap, kaju..."'
-            : 'Search biryani, pizza, groceries...';
+            : (isFood ? 'Search biryani, pizza, burgers...' : 'Search biryani, pizza, groceries...');
     }
 };
 
@@ -640,6 +683,9 @@ window.setStoreMode = function(mode) {
     if (typeof renderRestaurants === 'function') renderRestaurants();
     if (typeof renderCategoryPills === 'function') renderCategoryPills();
     if (typeof renderProducts === 'function') renderProducts();
+    if (typeof renderSearchSuggestions === 'function' && state.searchQuery && state.searchQuery.trim()) {
+        renderSearchSuggestions(state.searchQuery, window.innerWidth <= 768);
+    }
 };
 
 const PURGED_UNUSED_CATS = new Set(['rangoli', 'hotel_dishes', 'hotelndish', 'foofsd', 'foofsdsdsd', 'bakery_items']);
@@ -1085,7 +1131,7 @@ let state = {
     coupons: storeCoupons,
     serviceableLocations: serviceableLocations,
     blockedContacts: [],
-    storeMode: 'all',
+    storeMode: 'kirana',
     activeCategory: 'all',
     activeSupplierFilter: null,
     searchQuery: '',
@@ -1267,6 +1313,8 @@ const wishlistContainer = document.getElementById('wishlistContainer');
 // 4. INITIALIZATION
 document.addEventListener('DOMContentLoaded', async () => {
     updateUserAuthUI();
+    if (typeof window.syncGroceryModeBanner === 'function') window.syncGroceryModeBanner();
+    if (typeof renderCategoryPills === 'function') renderCategoryPills();
     const isAdminSession = Boolean(state.currentUser && ['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase()));
     const startupTasks = [
         fetchProductsFromAPI(),
@@ -1649,6 +1697,7 @@ window.getCategorySegment = function(cat) {
         return 'food';
     }
     if (cat.created_by_supplier) {
+        if (window.isPlatformDirectName(cat.created_by_supplier)) return 'kirana';
         const sup = (Array.isArray(registeredUsers) ? registeredUsers : []).find(u =>
             String(u.supplier_company_name || u.username || '').toLowerCase() === String(cat.created_by_supplier).toLowerCase()
         );
@@ -2008,17 +2057,21 @@ window.evaluateUserStoreHours = function(user) {
 window.doesProductBelongToSupplier = function(product, supplierUser) {
     if (!product || !supplierUser) return false;
 
-    // Dedicated Dropzyy Direct Mandi account & virtual platform owner match all Direct Mandi catalog products
-    const sUnameLower = String(supplierUser.username || '').trim().toLowerCase();
-    const sCompLower = String(supplierUser.supplier_company_name || supplierUser.full_name || '').trim().toLowerCase();
-    if (String(supplierUser.id || '').toLowerCase() === 'dropzyy_direct' || sUnameLower === 'dropzyy_direct' || sUnameLower === 'dropzyymandi' || sCompLower === 'dropzyy direct mandi') {
-        const pSup = String(product.supplier_company_name || product.supplier_name || product.supplierName || '').trim();
-        if (window.isPlatformDirectName(pSup)) return true;
-        if (supplierUser.id && (product.supplier_user_id || product.supplierUserId) && String(supplierUser.id) === String(product.supplier_user_id || product.supplierUserId)) {
-            return true;
-        }
-        return false;
+    const pSup = String(product.supplier_company_name || product.supplier_name || product.supplierName || '').trim();
+    const pid = String(product.id || '');
+    const pIsDirect = window.isPlatformDirectName(pSup) || (!pSup && (pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid)));
+    const sIsMandi = window.isMandiAccountUser(supplierUser);
+
+    // Dedicated Dropzyy Direct Mandi account NEVER cross-matches named partner restaurants (e.g. Bhupesh)
+    if (sIsMandi) {
+        if (pIsDirect) return true;
+        if (pSup) return false;
+        const pUid = product.supplier_user_id || product.supplierUserId;
+        return Boolean(supplierUser.id && pUid && String(supplierUser.id) === String(pUid));
     }
+
+    // Non-Mandi partner suppliers (restaurants / local kirana shops) NEVER match Direct Mandi items
+    if (pIsDirect) return false;
 
     // Direct check: Customer accounts NEVER own supplier products
     if (supplierUser.role && supplierUser.role !== 'supplier' && supplierUser.role !== 'admin' && supplierUser.role !== 'sub_admin') {
@@ -2111,6 +2164,10 @@ window.isSameSupplierEntity = function(supA, supB) {
     const nA = (supA.full_name || '').trim().toLowerCase();
     const nB = (supB.full_name || '').trim().toLowerCase();
 
+    const isMandiA = window.isMandiAccountUser(supA);
+    const isMandiB = window.isMandiAccountUser(supB);
+    if (isMandiA !== isMandiB) return false;
+
     // Strict cross-store guard
     const tagA = `${uA} ${cA} ${nA}`;
     const tagB = `${uB} ${cB} ${nB}`;
@@ -2120,6 +2177,10 @@ window.isSameSupplierEntity = function(supA, supB) {
     if (tagB.includes('banjo') && (tagA.includes('urban') || tagA.includes('katta'))) return false;
     if (tagA.includes('amrai') && (tagB.includes('urban') || tagB.includes('katta') || tagB.includes('banjo'))) return false;
     if (tagB.includes('amrai') && (tagA.includes('urban') || tagA.includes('katta') || tagA.includes('banjo'))) return false;
+
+    const hasDistinctUsername = Boolean(uA && uB && uA !== uB);
+    const hasDistinctCompany = Boolean(cA && cB && cA !== cB && !cA.includes(cB) && !cB.includes(cA));
+    if (hasDistinctUsername || hasDistinctCompany) return false;
 
     if (supA.id && supB.id && String(supA.id) === String(supB.id)) return true;
 
@@ -3591,7 +3652,7 @@ function renderProducts() {
             if (!doesProductBelongToSupplier(p, state.activeSupplierFilter)) {
                 return false;
             }
-        } else if (!isAdminOrSupplier && state.storeMode && state.storeMode !== 'all') {
+        } else if (!(state.currentUser && state.currentUser.role === 'supplier') && state.storeMode && state.storeMode !== 'all') {
             if (window.getProductStoreSegment(p) !== state.storeMode) {
                 return false;
             }
@@ -4732,7 +4793,18 @@ function updateUserAuthUI() {
         }
 
         if (isSupplierRole) {
-            if (supplierDashboardBtn) supplierDashboardBtn.classList.remove('hidden');
+            const isMandiMgr = window.isMandiAccountUser(state.currentUser);
+            if (supplierDashboardBtn) {
+                supplierDashboardBtn.classList.remove('hidden');
+                supplierDashboardBtn.innerHTML = isMandiMgr
+                    ? `<i class="fa-solid fa-basket-shopping"></i> Direct Mandi Kirana Panel`
+                    : `<i class="fa-solid fa-boxes-packing"></i> Supplier Dashboard`;
+            }
+            if (adminPortalBtn) {
+                adminPortalBtn.innerHTML = isMandiMgr
+                    ? `<i class="fa-solid fa-circle-plus"></i> Add Kirana Product`
+                    : `<i class="fa-solid fa-circle-plus"></i> Add Product`;
+            }
             const topEmergBtn = document.getElementById('supplierEmergencyTopBtn');
             const topEmergText = document.getElementById('supplierEmergencyTopBtnText');
             if (topEmergBtn) {
@@ -4971,7 +5043,15 @@ async function loginUser(username, password) {
         const apiUser = await response.json();
         saveUserSession(apiUser);
         if (state.currentUser && state.currentUser.role === 'supplier') {
-            state.activeSupplierFilter = state.currentUser;
+            if (window.isMandiAccountUser(state.currentUser) || window.getStoreType(state.currentUser) === 'kirana') {
+                state.activeSupplierFilter = window.isMandiAccountUser(state.currentUser) ? null : state.currentUser;
+                if (typeof window.setStoreMode === 'function') window.setStoreMode('kirana');
+            } else {
+                state.activeSupplierFilter = state.currentUser;
+                if (window.getStoreType(state.currentUser) === 'restaurant' && typeof window.setStoreMode === 'function') {
+                    window.setStoreMode('food');
+                }
+            }
         }
         try {
             if (typeof fetchProductsFromAPI === 'function') {
@@ -7988,10 +8068,43 @@ function renderSupplierDashboard() {
 
     const companyName = state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username;
     const isSystemAdmin = state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin';
+    const isMandiMgr = !isSystemAdmin && window.isMandiAccountUser(state.currentUser);
+    const isKiranaSup = isMandiMgr || (!isSystemAdmin && window.getStoreType(state.currentUser) === 'kirana');
+
+    const supDashTitle = document.querySelector('#supplierDashboardModal .modal-header h2');
+    if (supDashTitle) {
+        supDashTitle.innerHTML = isMandiMgr
+            ? `<i class="fa-solid fa-basket-shopping text-primary"></i> Dropzyy Direct Mandi — Kirana Control`
+            : `<i class="fa-solid fa-boxes-packing text-primary"></i> Supplier Dashboard`;
+    }
+    const listHeading = document.querySelector('#supplierDashboardModal .supplier-products-list-header h3');
+    if (listHeading) {
+        listHeading.textContent = isMandiMgr
+            ? 'Dropzyy Direct Mandi — Kirana Catalog & Shelf Control'
+            : (isKiranaSup ? 'Uploaded Kirana & Grocery Products' : 'Uploaded Store & Menu Products');
+    }
+    const hoursHeading = document.getElementById('supplierHoursCardTitle');
+    if (hoursHeading) {
+        hoursHeading.innerHTML = isMandiMgr
+            ? `<i class="fa-solid fa-clock" style="color: #10B981; font-size: 1.15rem;"></i> Direct Mandi Operating Hours &amp; Live Store Settings`
+            : `<i class="fa-solid fa-clock" style="color: #10B981; font-size: 1.15rem;"></i> Restaurant Operating Hours &amp; Live Status Settings`;
+    }
+    const addNewBtnEl = document.getElementById('supplierAddNewBtn');
+    if (addNewBtnEl) {
+        addNewBtnEl.innerHTML = isKiranaSup
+            ? `<i class="fa-solid fa-plus"></i> Add Kirana Product`
+            : `<i class="fa-solid fa-plus"></i> Add New Product`;
+    }
+    const dangerCard = document.getElementById('supplierDangerZoneCard');
+    if (dangerCard) dangerCard.style.display = isMandiMgr ? 'none' : '';
+    const storeImgCard = document.getElementById('supplierStoreImagesCard');
+    if (storeImgCard) storeImgCard.style.display = isMandiMgr ? 'none' : '';
 
     supplierCompanyTitle.textContent = isSystemAdmin 
         ? `Logged in as System Admin: Viewing All Supplier Products` 
-        : `Logged in as Supplier: ${companyName}`;
+        : (isMandiMgr
+            ? `Logged in as Mandi Owner: ${companyName} (Full Kirana Product, Shelf & Order Control)`
+            : `Logged in as Supplier: ${companyName}`);
 
     // Filter catalog: Suppliers ONLY see their own products, Admin sees all
     const supplierProducts = isSystemAdmin 
@@ -10031,13 +10144,28 @@ window.collectProductVariants = function() {
 
 window.openAddProductModal = function() {
     closeModals();
-    populateCategoryDropdowns();
+    const isKiranaSup = state.currentUser && state.currentUser.role === 'supplier' && (window.isMandiAccountUser(state.currentUser) || window.getStoreType(state.currentUser) === 'kirana');
+    populateCategoryDropdowns(isKiranaSup ? 'kirana' : null);
     if (editProductId) editProductId.value = '';
     const delBtn = document.getElementById('deleteProdModalBtn');
     if (delBtn) delBtn.classList.add('hidden');
-    if (adminModalTitle) adminModalTitle.innerHTML = `<i class="fa-solid fa-plus-circle text-primary"></i> Add Product`;
-    if (adminModalSub) adminModalSub.textContent = `Add a new product or dish to catalog`;
+    if (adminModalTitle) {
+        adminModalTitle.innerHTML = isKiranaSup
+            ? `<i class="fa-solid fa-basket-shopping text-primary"></i> Add Kirana / Grocery Product`
+            : `<i class="fa-solid fa-plus-circle text-primary"></i> Add Product`;
+    }
+    if (adminModalSub) {
+        adminModalSub.textContent = isKiranaSup
+            ? `Add fresh Kirana / Grocery product & configure shelf or ₹1 Steal Deal`
+            : `Add a new product or dish to catalog`;
+    }
     if (addProductForm) addProductForm.reset();
+    if (isKiranaSup && document.getElementById('prodCategory')) {
+        const catSel = document.getElementById('prodCategory');
+        if (Array.from(catSel.options).some(o => o.value === 'staples')) catSel.value = 'staples';
+    }
+    const foodTypeGrp = document.getElementById('prodFoodTypeGroup');
+    if (foodTypeGrp) foodTypeGrp.classList.toggle('hidden', Boolean(isKiranaSup));
 
     if (document.getElementById('prodStatus')) {
         document.getElementById('prodStatus').value = 'online';
@@ -10110,7 +10238,11 @@ window.openEditProductModal = function(productId) {
     }
 
     closeModals();
-    populateCategoryDropdowns();
+    const isKiranaProd = (window.getProductStoreSegment && window.getProductStoreSegment(product) === 'kirana');
+    const isKiranaSup = state.currentUser && state.currentUser.role === 'supplier' && (window.isMandiAccountUser(state.currentUser) || window.getStoreType(state.currentUser) === 'kirana');
+    populateCategoryDropdowns(isKiranaSup ? 'kirana' : (isKiranaProd ? 'kirana' : null));
+    const foodTypeGrp = document.getElementById('prodFoodTypeGroup');
+    if (foodTypeGrp) foodTypeGrp.classList.toggle('hidden', Boolean(isKiranaSup || isKiranaProd));
 
     if (editProductId) editProductId.value = product.id;
     const delBtn = document.getElementById('deleteProdModalBtn');
@@ -10962,12 +11094,37 @@ function setupEventListeners() {
     if (closeAdminControlBtn) closeAdminControlBtn.addEventListener('click', closeModals);
     if (adminControlOverlay) adminControlOverlay.addEventListener('click', closeModals);
     
+window.syncAdminCreateStoreTypeUI = function(val) {
+    const cleanVal = (val === 'kirana' || val === 'restaurant' || val === 'both') ? val : 'kirana';
+    const sel = document.getElementById('adminRegStoreType');
+    if (sel && sel.value !== cleanVal) sel.value = cleanVal;
+    document.querySelectorAll('.store-type-choice-btn').forEach(btn => {
+        const active = btn.dataset.storeType === cleanVal;
+        btn.classList.toggle('active', active);
+        btn.style.border = active ? '2px solid #059669' : '1.5px solid #CBD5E1';
+        btn.style.background = active ? '#ECFDF5' : '#FFFFFF';
+        btn.style.color = active ? '#065F46' : '#334155';
+        btn.style.fontWeight = active ? '800' : '700';
+    });
+    const compInput = document.getElementById('adminRegSupplierCompany');
+    if (compInput) {
+        compInput.placeholder = cleanVal === 'kirana'
+            ? 'e.g. Ramesh Kirana & Grocery Store'
+            : (cleanVal === 'restaurant' ? 'e.g. Hotel Sai Palace / Cafe' : 'e.g. Anand Supermart & Cafe');
+    }
+};
+
+window.selectAdminCreateStoreType = function(val) {
+    window.syncAdminCreateStoreTypeUI(val);
+};
+
     // Admin Create User Modal
     if (adminCreateAccountBtn) {
         adminCreateAccountBtn.addEventListener('click', () => {
             closeModals();
             document.body.classList.add('modal-open');
             if (adminCreateUserForm) adminCreateUserForm.reset();
+            if (typeof window.syncAdminCreateStoreTypeUI === 'function') window.syncAdminCreateStoreTypeUI('kirana');
             if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
             if (adminRegRole) adminRegRole.dispatchEvent(new Event('change'));
             if (adminCreateUserOverlay) adminCreateUserOverlay.classList.add('active');
@@ -11374,7 +11531,9 @@ function setupEventListeners() {
                 const hasDirectMandiItem = state.cart.some(i => {
                     if (!i) return false;
                     const sName = String(i.supplier_company_name || i.supplier_name || i.supplierName || '').trim();
-                    return typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(sName);
+                    const iid = String(i.id || '');
+                    return (typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(sName)) ||
+                        (!sName && (iid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(iid)));
                 });
                 if (hasDirectMandiItem) {
                     showToast(`🔴 <strong>Dropzyy Direct Mandi is currently OFFLINE</strong> for ${destLabel}. Please remove Direct Mandi items or choose another online store.`, 'error');
@@ -14822,23 +14981,36 @@ function renderSearchSuggestions(query, isMobile) {
     }
 
     const search = query.toLowerCase();
+    const curMode = (typeof state !== 'undefined' && state.storeMode) ? state.storeMode : 'kirana';
+    const isAdminOrSup = Boolean(state.currentUser && ['admin', 'sub_admin', 'supplier'].includes(String(state.currentUser.role || '').toLowerCase()));
     const suggestions = state.products.filter(p => {
-        return isProductOnline(p) && (
-            (p.title && p.title.toLowerCase().includes(search)) || 
-            (p.category && p.category.toLowerCase().includes(search))
+        if (!isProductOnline(p)) return false;
+        if (!isAdminOrSup && typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(p)) return false;
+        if (curMode && curMode !== 'all' && typeof window.getProductStoreSegment === 'function') {
+            if (window.getProductStoreSegment(p) !== curMode) return false;
+        }
+        return (
+            (p.title && p.title.toLowerCase().includes(search)) ||
+            (p.category && p.category.toLowerCase().includes(search)) ||
+            (p.description && p.description.toLowerCase().includes(search)) ||
+            (p.unit && p.unit.toLowerCase().includes(search)) ||
+            (p.badge && p.badge.toLowerCase().includes(search))
         );
-    }).slice(0, 5); // Max 5 suggestions
+    }).slice(0, 6); // Max 6 mode-scoped suggestions
 
     if (suggestions.length === 0) {
-        container.innerHTML = '<div style="padding: 14px 16px; color: #64748B; font-weight: 600; background: #FFFFFF; text-align: center;">No matching Kirana items found...</div>';
+        const emptySearchText = curMode === 'kirana'
+            ? 'No matching Kirana or Grocery items found...'
+            : (curMode === 'food' ? 'No matching Food dishes or Hotels found...' : 'No matching items found...');
+        container.innerHTML = `<div style="padding: 14px 16px; color: #64748B; font-weight: 600; background: #FFFFFF; text-align: center;">${emptySearchText}</div>`;
     } else {
         container.innerHTML = suggestions.map(product => `
             <div class="search-suggestion-item" onclick="selectSuggestion('${product.id}')" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #FFFFFF; border-bottom: 1px solid #F1F5F9; cursor: pointer;">
                 <div style="display: flex; align-items: center; gap: 12px;">
-                    <img src="${product.image}" class="search-suggestion-img" style="width: 44px; height: 44px; border-radius: 8px; object-fit: cover; border: 1px solid #E2E8F0;" alt="">
+                    <img src="${product.image}" class="search-suggestion-img" style="width: 44px; height: 44px; border-radius: 8px; object-fit: contain; background: #FFFFFF; border: 1px solid #E2E8F0;" alt="">
                     <div class="search-suggestion-info">
                         <span class="search-suggestion-title" style="font-weight: 700; font-size: 0.95rem; color: #0F172A;">${product.title}</span>
-                        <span class="search-suggestion-category" style="font-size: 0.78rem; color: #059669; font-weight: 600;">${product.category.toUpperCase()} • ${product.unit || ''}</span>
+                        <span class="search-suggestion-category" style="font-size: 0.78rem; color: #059669; font-weight: 600;">${String(product.category || '').toUpperCase()} • ${product.unit || ''}</span>
                     </div>
                 </div>
                 <div style="font-weight: 800; font-size: 1rem; color: #059669; background: #ECFDF5; padding: 4px 10px; border-radius: 20px;">
@@ -14851,34 +15023,56 @@ function renderSearchSuggestions(query, isMobile) {
 }
 
 window.selectSuggestion = function(productId) {
-    const product = state.products.find(p => p.id === productId);
+    const product = state.products.find(p => String(p.id) === String(productId));
     if (!product) return;
-    
+
     state.searchQuery = product.title;
+    state.activeCategory = 'all';
+    state.activeShelfFilter = null;
     if (searchInput) searchInput.value = product.title;
     if (mobileSearchInput) mobileSearchInput.value = product.title;
     if (clearSearchBtn) clearSearchBtn.classList.remove('hidden');
-    
+
     if (searchSuggestions) searchSuggestions.classList.add('hidden');
     if (mobileSearchSuggestions) mobileSearchSuggestions.classList.add('hidden');
-    
+
+    if (typeof renderCategories === 'function') renderCategories();
+    if (typeof renderCategoryPills === 'function') renderCategoryPills();
     renderProducts();
-    
+
     const section = document.getElementById('productsSection');
-    if(section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
 
 /* ==========================================
    Category Management (Supplier & Admin Feature)
    ========================================== */
-window.populateCategoryDropdowns = function() {
+window.populateCategoryDropdowns = function(modeHint = null) {
     const select = document.getElementById('prodCategory');
     if (!select) return;
     const currentVal = select.value;
-    const activeCats = CATEGORIES.filter(c => c.id !== 'all');
+    let activeCats = CATEGORIES.filter(c => c.id !== 'all');
     const isSupplier = state.currentUser && state.currentUser.role === 'supplier';
+    const isMandiMgr = state.currentUser && window.isMandiAccountUser(state.currentUser);
+    const supStoreType = isSupplier ? window.getStoreType(state.currentUser) : null;
+    const isKiranaScope = modeHint === 'kirana' || isMandiMgr || supStoreType === 'kirana';
+    const isFoodScope = modeHint === 'food' || (!isMandiMgr && supStoreType === 'restaurant');
     const currentSupplierName = isSupplier ? (state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username) : null;
+
+    if (isKiranaScope) {
+        const filtered = activeCats.filter(c => {
+            const seg = window.getCategorySegment(c);
+            return seg === 'kirana' || seg === 'both' || seg === 'all';
+        });
+        if (filtered.length > 0) activeCats = filtered;
+    } else if (isFoodScope) {
+        const filtered = activeCats.filter(c => {
+            const seg = window.getCategorySegment(c);
+            return seg === 'food' || seg === 'both' || seg === 'all';
+        });
+        if (filtered.length > 0) activeCats = filtered;
+    }
 
     if (isSupplier && currentSupplierName) {
         const myCats = activeCats.filter(c => c.created_by_supplier && c.created_by_supplier.toLowerCase() === currentSupplierName.toLowerCase());
@@ -14890,7 +15084,7 @@ window.populateCategoryDropdowns = function() {
             html += myCats.map(c => `<option value="${c.id}">⭐ ${c.name}</option>`).join('');
             html += `</optgroup>`;
         }
-        html += `<optgroup label="🌐 Global & Other Categories">`;
+        html += `<optgroup label="${isKiranaScope ? '🛒 Kirana & Grocery Categories' : '🌐 Global & Other Categories'}">`;
         html += otherCats.map(c => `<option value="${c.id}">${c.name}${c.created_by_supplier ? ` (${c.created_by_supplier})` : ''}</option>`).join('');
         html += `</optgroup>`;
         select.innerHTML = html;
@@ -14932,8 +15126,11 @@ window.openAdminCategoriesModal = async function() {
     }
 
     const subtitle = document.getElementById('adminCategoriesSubtitle');
+    const isKiranaSup = isSupplier && (window.isMandiAccountUser(state.currentUser) || window.getStoreType(state.currentUser) === 'kirana');
     if (subtitle) {
-        if (isSupplier) {
+        if (isKiranaSup) {
+            subtitle.innerHTML = `Add &amp; manage Kirana &amp; Grocery categories for <strong style="color: #047857;">${companyName}</strong>`;
+        } else if (isSupplier) {
             subtitle.innerHTML = `Add & manage menu categories for your restaurant: <strong style="color: #047857;">${companyName}</strong>`;
         } else {
             subtitle.textContent = 'Add new store categories (e.g. Hotel Dishes, Cold Drinks, Bakery) for products';
@@ -14946,11 +15143,11 @@ window.openAdminCategoriesModal = async function() {
             scopeContainer.innerHTML = `
                 <div style="background: #ECFDF5; border: 1.5px solid #10B981; border-radius: 10px; padding: 12px 16px; display: flex; align-items: center; gap: 12px;">
                     <div style="width: 38px; height: 38px; border-radius: 50%; background: #10B981; color: white; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0;">
-                        <i class="fa-solid fa-store"></i>
+                        <i class="fa-solid ${isKiranaSup ? 'fa-basket-shopping' : 'fa-store'}"></i>
                     </div>
                     <div>
-                        <div style="font-weight: 800; color: #065F46; font-size: 0.95rem;">Restaurant Category Creator</div>
-                        <div style="font-size: 0.82rem; color: #047857;">Categories created here are automatically linked to <strong>${companyName}</strong>! When customers select your restaurant, they can view your menu grouped by these categories.</div>
+                        <div style="font-weight: 800; color: #065F46; font-size: 0.95rem;">${isKiranaSup ? 'Kirana Category Creator' : 'Restaurant Category Creator'}</div>
+                        <div style="font-size: 0.82rem; color: #047857;">Categories created here are automatically linked to <strong>${companyName}</strong>!</div>
                     </div>
                 </div>
             `;

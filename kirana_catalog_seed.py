@@ -230,7 +230,7 @@ ALL_MATCHED_IMAGES = {
 }
 
 _SEED_FLAG_KEY = "kirana_107_catalog_v1"
-_OWNER_FLAG_KEY = "mandi_account_owner_v1"
+_OWNER_FLAG_KEY = "mandi_account_owner_v2"
 _IMAGE_SYNC_FLAG_KEY = "kirana_matched_images_v2"
 
 def _ensure_system_flags(db: Session):
@@ -245,45 +245,61 @@ def bind_direct_mandi_owner(db: Session, mongo_db_mod=None, mandi_user_id: int =
     """One-time bind of Dropzyy Direct Mandi products (k1..k12, km_*) to the dedicated dropzyymandi account."""
     if not mandi_user_id:
         return 0
+    import re
     from sqlalchemy import text
     _ensure_system_flags(db)
-    already_bound = False
+    sql_bound = False
     try:
         row = db.execute(text("SELECT flag_value FROM system_flags WHERE flag_key = :k"), {"k": _OWNER_FLAG_KEY}).fetchone()
         if row and row[0] == str(mandi_user_id):
-            already_bound = True
+            sql_bound = True
     except Exception:
         pass
-    if mongo_db_mod and getattr(mongo_db_mod, "is_mongo_active", None) and mongo_db_mod.is_mongo_active():
+
+    direct_names = (
+        "freshkart mandi", "direct mandi", "itc agro", "fresh farm",
+        "ramesh kirana", "amul anand dairy", "amul dairy", "maharashtra farmers", "desi kirana"
+    )
+    updated = 0
+    if not sql_bound:
+        for p in db.query(models.Product).all():
+            sname = str(p.supplier_name or "").strip().lower()
+            is_mandi_prod = (
+                p.id.startswith("km_")
+                or bool(re.match(r"^k([1-9]|1[0-2])$", str(p.id or "")))
+                or "dropzyy direct" in sname
+                or "dropzyy mandi" in sname
+                or sname in direct_names
+            )
+            if is_mandi_prod and (not sname or "dropzyy direct" in sname or "dropzyy mandi" in sname or sname in direct_names):
+                if p.supplier_user_id != int(mandi_user_id):
+                    p.supplier_user_id = int(mandi_user_id)
+                    updated += 1
         try:
-            m_db = mongo_db_mod.get_mongo_db()
-            if m_db is not None and m_db.system_flags.find_one({"flag_key": _OWNER_FLAG_KEY, "flag_value": str(mandi_user_id)}):
-                already_bound = True
+            db.execute(text("INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES (:k, :v)"), {"k": _OWNER_FLAG_KEY, "v": str(mandi_user_id)})
         except Exception:
             pass
-    if already_bound:
-        return 0
-
-    updated = 0
-    for p in db.query(models.Product).all():
-        sname = str(p.supplier_name or "").strip().lower()
-        if p.id.startswith("km_") or "dropzyy direct" in sname or "dropzyy mandi" in sname or sname in ("freshkart mandi", "direct mandi", "itc agro", "fresh farm", "ramesh kirana", "amul anand dairy", "amul dairy", "maharashtra farmers", "desi kirana"):
-            if p.supplier_user_id is None:
-                p.supplier_user_id = int(mandi_user_id)
-                updated += 1
-    try:
-        db.execute(text("INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES (:k, :v)"), {"k": _OWNER_FLAG_KEY, "v": str(mandi_user_id)})
-    except Exception:
-        pass
-    db.commit()
+        db.commit()
 
     if mongo_db_mod and getattr(mongo_db_mod, "is_mongo_active", None) and mongo_db_mod.is_mongo_active():
         try:
             m_db = mongo_db_mod.get_mongo_db()
-            if m_db is not None:
+            if m_db is not None and not m_db.system_flags.find_one({"flag_key": _OWNER_FLAG_KEY, "flag_value": str(mandi_user_id)}):
                 direct_regex = {"$regex": "^(dropzyy direct|dropzyy mandi|freshkart mandi|direct mandi|itc agro|fresh farm|ramesh kirana|amul|maharashtra farmers|desi kirana)", "$options": "i"}
                 m_db.products.update_many(
-                    {"$or": [{"id": {"$regex": "^km_"}}, {"supplier_name": direct_regex}], "supplier_user_id": {"$in": [None, ""]}},
+                    {
+                        "$or": [
+                            {"id": {"$regex": "^km_"}},
+                            {"id": {"$regex": "^k([1-9]|1[0-2])$"}},
+                            {"supplier_name": direct_regex},
+                        ],
+                        "$and": [
+                            {"$or": [
+                                {"supplier_company_name": {"$in": [None, ""]}},
+                                {"supplier_company_name": direct_regex},
+                            ]}
+                        ],
+                    },
                     {"$set": {"supplier_user_id": str(mandi_user_id), "supplier_company_name": "Dropzyy Direct Mandi"}}
                 )
                 m_db.system_flags.update_one(
