@@ -844,7 +844,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k1", title="Aashirvaad Shuddh Chakki Atta", category="staples", price=245.0, original_price=280.0,
                 unit="5 kg Pack", rating=4.9, reviews_count=1420,
-                image="https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/k_atta.jpg",
                 badge="100% Whole Wheat", discount="12% OFF",
                 description="Made from 100% pure whole wheat grains ground in traditional chakkis for soft, fluffy rotis.",
                 nutrition="High Dietary Fiber, Natural Proteins, Zero Maida.",
@@ -853,7 +853,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k2", title="Fortune Sunlite Sunflower Oil", category="oil", price=145.0, original_price=165.0,
                 unit="1 Litre Pouch", rating=4.8, reviews_count=890,
-                image="https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/k_oil.jpg",
                 badge="Light & Healthy", discount="12% OFF",
                 description="Light, healthy refined sunflower oil enriched with Vitamins A & D for daily Indian cooking.",
                 nutrition="Enriched with Omega-6, Vitamin A & Vitamin D.",
@@ -862,7 +862,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k3", title="Fortune Premium Toor / Arhar Dal", category="staples", price=160.0, original_price=185.0,
                 unit="1 kg Pack", rating=4.8, reviews_count=650,
-                image="https://images.unsplash.com/photo-1585994191611-724212502ef0?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/k_toor_dal.jpg",
                 badge="Unpolished", discount="13% OFF",
                 description="Unpolished premium yellow split pigeon peas (Toor Dal) with natural flavor and rich protein.",
                 nutrition="High Protein, Iron, Potassium & Folic Acid.",
@@ -871,7 +871,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k4", title="Daawat Rozana Super Basmati Rice", category="staples", price=380.0, original_price=450.0,
                 unit="5 kg Pack", rating=4.9, reviews_count=1100,
-                image="https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/k_basmati.jpg",
                 badge="Long Grain", discount="15% OFF",
                 description="Aged long-grain Basmati rice perfect for daily dal-rice, pulao, and biryani.",
                 nutrition="Gluten-Free, Low Fat, Rich Aroma & Fluffy Texture.",
@@ -880,7 +880,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k5", title="Amul Pasteurised Butter", category="dairy", price=275.0, original_price=290.0,
                 unit="500 g Pack", rating=5.0, reviews_count=2300,
-                image="https://images.unsplash.com/photo-1589985270826-4b7bb135bc9d?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/k_butter.jpg",
                 badge="Taste of India", discount="5% OFF",
                 description="Iconic salted Amul butter made from pure cow and buffalo milk cream. Perfect for parathas & toast.",
                 nutrition="Rich Milk Fat, Vitamin A & Natural Flavor.",
@@ -889,7 +889,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k6", title="Tata Salt Vacuum Evaporated", category="staples", price=28.0, original_price=30.0,
                 unit="1 kg Pack", rating=4.9, reviews_count=1800,
-                image="https://images.unsplash.com/photo-1518110168401-f2877ee2c085?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/k_salt.jpg",
                 badge="Desh Ka Namak", discount="7% OFF",
                 description="India's favorite iodized salt ensuring mental development and daily health purity.",
                 supplier_name="Dropzyy Direct"
@@ -897,7 +897,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k7", title="Maggi 2-Minute Masala Noodles", category="snacks", price=168.0, original_price=180.0,
                 unit="12 Packs Mega Saver", rating=4.9, reviews_count=3100,
-                image="https://images.unsplash.com/photo-1612927601601-6638404737ce?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/maggi_noodles.jpg",
                 badge="All Time Favorite", discount="7% OFF",
                 description="The classic 2-minute instant noodles with signature roasted spices tastemaker.",
                 supplier_name="Dropzyy Direct Mandi"
@@ -905,7 +905,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k8", title="Fresh Ratnagiri Alphonso Mangoes", category="vegetables", price=650.0, original_price=800.0,
                 unit="1 Dozen Box (12 Pcs)", rating=4.9, reviews_count=780,
-                image="https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/k_mango.jpg",
                 badge="Devgad Special", discount="18% OFF",
                 description="Authentic GI-tagged Ratnagiri Hapus mangoes naturally ripened in grass.",
                 supplier_name="Dropzyy Direct Mandi"
@@ -913,7 +913,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k9", title="Fresh Nashik Red Onions (Kanda)", category="vegetables", price=35.0, original_price=45.0,
                 unit="1 kg Mesh Bag", rating=4.7, reviews_count=450,
-                image="https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/k_onion.jpg",
                 badge="Mandi Fresh", discount="22% OFF",
                 description="Hand-sorted crisp Nashik red onions essential for tadka, gravies, and salads.",
                 supplier_name="Dropzyy Direct Mandi"
@@ -921,7 +921,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k10", title="Fresh Farm Potatoes (Aloo)", category="vegetables", price=28.0, original_price=35.0,
                 unit="1 kg Pack", rating=4.8, reviews_count=520,
-                image="https://images.unsplash.com/photo-1518977676601-b53f82aba655?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/k_potato.jpg",
                 badge="Daily Need", discount="20% OFF",
                 description="Clean, firm potatoes perfect for aloo parathas, fries, and sabzi.",
                 supplier_name="Dropzyy Direct Mandi"
@@ -929,7 +929,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k11", title="Brooke Bond Red Label Tea", category="tea", price=260.0, original_price=290.0,
                 unit="500 g Carton Pack", rating=4.9, reviews_count=1600,
-                image="https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/k_tea.jpg",
                 badge="Swad Apne Pan Ka", discount="10% OFF",
                 description="Rich, strong CTC black tea leaves blend crafted for perfect Indian Masala Chai.",
                 supplier_name="Dropzyy Direct Mandi"
@@ -937,7 +937,7 @@ def seed_initial_data(db: Session):
             models.Product(
                 id="k12", title="Amul Taaza Toned Fresh Milk", category="dairy", price=54.0, original_price=56.0,
                 unit="1 Litre Pouch", rating=5.0, reviews_count=4200,
-                image="https://images.unsplash.com/photo-1563636619-e9143da7973b?auto=format&fit=crop&w=500&q=80",
+                image="uploads/kirana/k_milk.jpg",
                 badge="Daily Fresh", discount="4% OFF",
                 description="Homogenised toned milk packed under strict hygienic conditions. Ideal for chai and coffee.",
                 supplier_name="Dropzyy Direct Mandi"

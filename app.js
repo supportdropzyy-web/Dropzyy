@@ -312,7 +312,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k1', title: 'Aashirvaad Shuddh Chakki Atta', category: 'staples', price: 245, originalPrice: 280,
         unit: '5 kg Pack', rating: 4.9, reviewsCount: 1420,
-        image: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/k_atta.jpg',
         badge: '100% Whole Wheat', discount: '12% OFF',
         description: 'Made from 100% pure whole wheat grains ground in traditional chakkis for soft, fluffy rotis.',
         nutrition: 'High Dietary Fiber, Natural Proteins, Zero Maida.',
@@ -323,7 +323,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k2', title: 'Fortune Sunlite Sunflower Oil', category: 'oil', price: 145, originalPrice: 165,
         unit: '1 Litre Pouch', rating: 4.8, reviewsCount: 890,
-        image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/k_oil.jpg',
         badge: 'Light & Healthy', discount: '12% OFF',
         description: 'Light, healthy refined sunflower oil enriched with Vitamins A & D for daily Indian cooking.',
         nutrition: 'Enriched with Omega-6, Vitamin A & Vitamin D.',
@@ -334,7 +334,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k3', title: 'Fortune Premium Toor / Arhar Dal', category: 'staples', price: 160, originalPrice: 185,
         unit: '1 kg Pack', rating: 4.8, reviewsCount: 650,
-        image: 'https://images.unsplash.com/photo-1585994191611-724212502ef0?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/k_toor_dal.jpg',
         badge: 'Unpolished', discount: '13% OFF',
         description: 'Unpolished premium yellow split pigeon peas (Toor Dal) with natural flavor and rich protein.',
         nutrition: 'High Protein, Iron, Potassium & Folic Acid.',
@@ -343,7 +343,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k4', title: 'Daawat Rozana Super Basmati Rice', category: 'staples', price: 380, originalPrice: 450,
         unit: '5 kg Pack', rating: 4.9, reviewsCount: 1100,
-        image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/k_basmati.jpg',
         badge: 'Long Grain', discount: '15% OFF',
         description: 'Aged long-grain Basmati rice perfect for daily dal-rice, pulao, and biryani.',
         nutrition: 'Gluten-Free, Low Fat, Rich Aroma & Fluffy Texture.',
@@ -352,7 +352,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k5', title: 'Amul Pasteurised Butter', category: 'dairy', price: 275, originalPrice: 290,
         unit: '500 g Pack', rating: 5.0, reviewsCount: 2300,
-        image: 'https://images.unsplash.com/photo-1589985270826-4b7bb135bc9d?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/k_butter.jpg',
         badge: 'Taste of India', discount: '5% OFF',
         description: 'Iconic salted Amul butter made from pure cow and buffalo milk cream. Perfect for parathas & toast.',
         nutrition: 'Rich Milk Fat, Vitamin A & Natural Flavor.',
@@ -361,7 +361,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k6', title: 'Tata Salt Vacuum Evaporated', category: 'staples', price: 28, originalPrice: 30,
         unit: '1 kg Pack', rating: 4.9, reviewsCount: 1800,
-        image: 'https://images.unsplash.com/photo-1518110168401-f2877ee2c085?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/k_salt.jpg',
         badge: 'Desh Ka Namak', discount: '7% OFF',
         description: 'India\'s favorite iodized salt ensuring mental development and daily health purity.',
         nutrition: 'Iodine Fortified, Hygienic Vacuum Evaporated.',
@@ -370,7 +370,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k7', title: 'Maggi 2-Minute Masala Noodles', category: 'snacks', price: 168, originalPrice: 180,
         unit: '12 Packs Mega Saver', rating: 4.9, reviewsCount: 3100,
-        image: 'https://images.unsplash.com/photo-1612927601601-6638404737ce?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/maggi_noodles.jpg',
         badge: 'All Time Favorite', discount: '7% OFF',
         description: 'The classic 2-minute instant noodles with signature roasted spices tastemaker.',
         nutrition: 'Fortified with Iron & Wheat Goodness.',
@@ -379,7 +379,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k8', title: 'Fresh Ratnagiri Alphonso Mangoes', category: 'vegetables', price: 650, originalPrice: 800,
         unit: '1 Dozen Box (12 Pcs)', rating: 4.9, reviewsCount: 780,
-        image: 'https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/k_mango.jpg',
         badge: 'Devgad Special', discount: '18% OFF',
         description: 'Authentic GI-tagged Ratnagiri Hapus mangoes naturally ripened in grass.',
         nutrition: 'Rich in Vitamin C, Carotenoids & Fiber.',
@@ -388,7 +388,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k9', title: 'Fresh Nashik Red Onions (Kanda)', category: 'vegetables', price: 35, originalPrice: 45,
         unit: '1 kg Mesh Bag', rating: 4.7, reviewsCount: 450,
-        image: 'https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/k_onion.jpg',
         badge: 'Mandi Fresh', discount: '22% OFF',
         description: 'Hand-sorted crisp Nashik red onions essential for tadka, gravies, and salads.',
         nutrition: 'Quercetin Antioxidants, Vitamin C & Sulfur Compounds.',
@@ -399,7 +399,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k10', title: 'Fresh Farm Potatoes (Aloo)', category: 'vegetables', price: 28, originalPrice: 35,
         unit: '1 kg Pack', rating: 4.8, reviewsCount: 520,
-        image: 'https://images.unsplash.com/photo-1518977676601-b53f82aba655?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/k_potato.jpg',
         badge: 'Daily Need', discount: '20% OFF',
         description: 'Clean, firm potatoes perfect for aloo parathas, fries, and sabzi.',
         nutrition: 'Carbohydrates, Potassium & Vitamin B6.',
@@ -410,7 +410,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k11', title: 'Brooke Bond Red Label Tea', category: 'tea', price: 260, originalPrice: 290,
         unit: '500 g Carton Pack', rating: 4.9, reviewsCount: 1600,
-        image: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/k_tea.jpg',
         badge: 'Swad Apne Pan Ka', discount: '10% OFF',
         description: 'Rich, strong CTC black tea leaves blend crafted for perfect Indian Masala Chai.',
         nutrition: 'Natural Flavonoids, Immunity Booster.',
@@ -419,7 +419,7 @@ const DEFAULT_PRODUCTS = [
     {
         id: 'k12', title: 'Amul Taaza Toned Fresh Milk', category: 'dairy', price: 54, originalPrice: 56,
         unit: '1 Litre Pouch', rating: 5.0, reviewsCount: 4200,
-        image: 'https://images.unsplash.com/photo-1563636619-e9143da7973b?auto=format&fit=crop&w=500&q=80',
+        image: 'uploads/kirana/k_milk.jpg',
         badge: 'Daily Fresh', discount: '4% OFF',
         description: 'Homogenised toned milk packed under strict hygienic conditions. Ideal for chai and coffee.',
         nutrition: '3.0% Fat, 8.5% SNF, High Calcium & Protein.',
@@ -9718,7 +9718,7 @@ window.syncProductImageUrl = function(url) {
     const previewImg = document.getElementById('prodImagePreview');
     const clean = (url || '').trim();
     if (previewImg && previewWrap) {
-        if (clean && (clean.startsWith('http') || clean.startsWith('/api/images/') || clean.startsWith('/uploads/') || clean.startsWith('data:image/'))) {
+        if (clean && (clean.startsWith('http') || clean.startsWith('/api/images/') || clean.startsWith('/uploads/') || clean.startsWith('uploads/') || clean.startsWith('data:image/'))) {
             previewImg.src = clean;
             previewWrap.classList.remove('hidden');
         } else if (!clean) {

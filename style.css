@@ -7591,5 +7591,16 @@ body.grocery-mode-active .storefront-flow-wrap .quick-filters-strip {
 body.grocery-mode-active .storefront-flow-wrap #restaurantsSection {
     order: 4;
 }
+body.grocery-mode-active .gs-img-box,
+body.grocery-mode-active .product-img-wrapper {
+    background: #FFFFFF !important;
+    border: 1px solid #F1F5F9;
+}
+body.grocery-mode-active .gs-img-box img,
+body.grocery-mode-active .product-img {
+    object-fit: contain !important;
+    padding: 5px;
+    background: #FFFFFF;
+}
 
 
