@@ -69,7 +69,7 @@ def _disc_pct(price: float, mrp: float) -> str:
 # Tuple: (num, title, category, unit, mrp, price, img_slug, shelf, priority, badge)
 _RAW_ITEMS = [
     # Page 1: Detergents & Household Cleaning (#1-#19)
-    (1, "Rin Detergent Powder (5 kg)", "cleaning", "5 kg", 565, 499, "rin_detergent", "top_picks", 2, "Mandi Saver"),
+    (1, "Rin Detergent Powder (5 kg)", "cleaning", "5 kg", 565, 499, "rin_detergent", "top_picks", 2, "Super Saver"),
     (2, "Tide Detergent Powder Jasmine & Rose (8 kg)", "cleaning", "8 kg", 1049, 899, "tide_jasmine", "", 100, "Mega Pack"),
     (3, "Tide Detergent Powder Lemon & Mint (8 kg)", "cleaning", "8 kg", 1049, 899, "tide_jasmine", "", 100, "Mega Pack"),
     (4, "Tide Detergent Powder Lemon & Mint (6 kg)", "cleaning", "6 kg", 815, 710, "tide_jasmine", "", 100, "Family Pack"),
@@ -84,7 +84,7 @@ _RAW_ITEMS = [
     (13, "Vim Floor Cleaner (1.8 L)", "cleaning", "1.8 Litre", 375, 319, "vim_floor", "", 100, "Home Care"),
     (14, "Ariel Matic Front Load Liquid Detergent", "cleaning", "900 g", 179, 155, "ariel_front", "", 100, "Front Load"),
     (15, "Ariel Matic Top Load Liquid Detergent", "cleaning", "900 g", 159, 138, "ariel_top", "grab_or_gone", 6, "Top Load"),
-    (16, "Wheel Active Detergent Powder (4 kg)", "cleaning", "4 kg", 300, 265, "wheel_detergent", "", 100, "Mandi Pack"),
+    (16, "Wheel Active Detergent Powder (4 kg)", "cleaning", "4 kg", 300, 265, "wheel_detergent", "", 100, "Family Pack"),
     (17, "My Home Surface Floor Cleaner", "cleaning", "500 ml", 109, 89, "surface_cleaner", "", 100, "Fresh Pine"),
     (18, "Rin Ala Fabric Whitener / Ala Bleach", "cleaning", "500 ml", 90, 79, "rin_ala", "", 100, "Stain Remover"),
     (19, "Patanjali Aloe Vera Kanti Body Cleanser", "personal_care", "150 g x 4", 132, 118, "patanjali_aloe_soap", "", 100, "Ayurvedic"),
@@ -186,7 +186,7 @@ _RAW_ITEMS = [
     (101, "Soni Shingada Atta (Upvas Flour 200 g)", "staples", "200 g", 100, 85, "shingada_atta", "", 100, "Fasting Special"),
     (102, "Udad Lasun-Mirchi Papad (500 g)", "snacks", "500 g", 170, 145, "udad_papad", "", 100, "Spicy Homemade"),
     (103, "Rajbhog Basmati Rice Packing (1 kg)", "staples", "1 kg", 145, 125, "rajbhog_basmati", "", 100, "Aged Basmati"),
-    (104, "Rajbhog Basmati Rice Packing (5 kg)", "staples", "5 kg", 650, 565, "rajbhog_basmati", "top_picks", 1, "Mandi Best"),
+    (104, "Rajbhog Basmati Rice Packing (5 kg)", "staples", "5 kg", 650, 565, "rajbhog_basmati", "top_picks", 1, "Top Pick"),
     (105, "Classic Kolam Rice (5 kg)", "staples", "5 kg", 400, 355, "kolam_rice", "", 100, "Daily Steamed Rice"),
     (106, "Indrayani Fragrant Rice (5 kg)", "staples", "5 kg", 440, 389, "indrayani_rice", "", 100, "Maharashtra Special"),
     (107, "H.M.T Kolam Rice (5 kg)", "staples", "5 kg", 420, 369, "hmt_kolam_rice", "", 100, "Aged HMT Kolam"),
@@ -205,9 +205,9 @@ KIRANA_NOTEBOOK_PRODUCTS_107 = [
         "image": f"uploads/kirana/{img_slug}.jpg",
         "badge": badge,
         "discount": _disc_pct(float(price), float(mrp)),
-        "description": f"{title} ({unit}) - Fresh Mandi stock available for fast doorstep delivery across Dropzyy zones.",
+        "description": f"{title} ({unit}) - Dropzyy assured quality available for fast doorstep delivery.",
         "nutrition": "",
-        "supplier_name": "Dropzyy Direct Mandi",
+        "supplier_name": "Dropzyy",
         "is_online": True,
         "in_stock": True,
         "stock_quantity": 50,
@@ -300,7 +300,7 @@ def bind_direct_mandi_owner(db: Session, mongo_db_mod=None, mandi_user_id: int =
                             ]}
                         ],
                     },
-                    {"$set": {"supplier_user_id": str(mandi_user_id), "supplier_company_name": "Dropzyy Direct Mandi"}}
+                    {"$set": {"supplier_user_id": str(mandi_user_id), "supplier_company_name": "Dropzyy", "supplier_name": "Dropzyy"}}
                 )
                 m_db.system_flags.update_one(
                     {"flag_key": _OWNER_FLAG_KEY},

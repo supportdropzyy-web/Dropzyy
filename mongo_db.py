@@ -383,6 +383,10 @@ def mongo_update_product_stock(product_id: str, stock_data: dict) -> bool:
             updates["shelf_priority"] = max(1, min(9999, int(stock_data["shelf_priority"])))
         except (ValueError, TypeError):
             pass
+    if "mfg_date" in stock_data:
+        updates["mfg_date"] = str(stock_data.get("mfg_date") or "").strip()[:40]
+    if "expiry_date" in stock_data:
+        updates["expiry_date"] = str(stock_data.get("expiry_date") or "").strip()[:40]
 
     if not updates:
         return False

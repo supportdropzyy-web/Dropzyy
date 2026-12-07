@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=6.0">
+    <link rel="stylesheet" href="style.css?v=6.1">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -1414,7 +1414,7 @@
 
         <!-- Tab 1: Users & Stores Directory -->
         <div class="admin-cc-panel active" id="adminCcUsersPanel">
-            <!-- Admin Platform Toggles: Dropzyy Direct Mandi & Kirana Parchi Online/Offline -->
+            <!-- Admin Platform Toggles: Dropzyy Kirana & Parchi Online/Offline -->
             <div class="admin-platform-controls-strip" id="adminPlatformControlsStrip">
                 <!-- Populated dynamically by renderAdminPlatformControls() in app.js -->
             </div>
@@ -1443,7 +1443,7 @@
                 <button type="button" class="admin-tool-card" id="adminAllCatalogItemsBtn" onclick="openSupplierDashboard()">
                     <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-boxes-packing"></i></span>
                     <span class="admin-tool-text">
-                        <strong>Catalog &amp; Mandi Items</strong>
+                        <strong>Dropzyy Kirana Catalog</strong>
                         <small>Search, edit &amp; delete items</small>
                     </span>
                 </button>
@@ -2140,7 +2140,7 @@
             <div style="display: flex; gap: 16px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px;">
                 <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 700; color: #065F46; cursor: pointer;">
                     <input type="checkbox" id="editLocationKiranaInput" checked style="accent-color: #10B981;">
-                    <span>🛒 Kirana Mart (Direct Mandi) Active</span>
+                    <span>🛒 Dropzyy Kirana Active</span>
                 </label>
                 <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 700; color: #0369A1; cursor: pointer;">
                     <input type="checkbox" id="editLocationParchiInput" checked style="accent-color: #0284C7;">
@@ -2535,7 +2535,7 @@
                 </div>
                 <div class="form-group">
                     <label for="prodCategory"><i class="fa-solid fa-list text-primary"></i> Category</label>
-                    <select id="prodCategory" class="admin-select" required>
+                    <select id="prodCategory" class="admin-select" required onchange="if (window.toggleProductDatesGroup) window.toggleProductDatesGroup(this.value);">
                         <option value="rangoli">Rangoli (Festive)</option>
                         <option value="food">Hotels & Dishes</option>
                         <option value="pizza">Pizza & Fast Food</option>
@@ -2570,7 +2570,7 @@
                 </div>
                 <div class="form-group">
                     <label for="prodBadge"><i class="fa-solid fa-award text-primary"></i> Quality Badge</label>
-                    <input type="text" id="prodBadge" placeholder="e.g. 100% Pure or Mandi Fresh" class="admin-input">
+                    <input type="text" id="prodBadge" placeholder="e.g. 100% Pure or Farm Fresh" class="admin-input">
                 </div>
                 <div class="form-group" id="prodFoodTypeGroup">
                     <label for="prodFoodType"><i class="fa-solid fa-leaf text-success"></i> Dietary / Food Type</label>
@@ -2642,9 +2642,25 @@
                     </div>
                 </div>
 
+                <div class="form-group full-width" id="prodDatesGroup" style="background: #F0FDF4; border: 1.5px solid #BBF7D0; border-radius: 12px; padding: 12px; margin-top: 2px;">
+                    <div style="font-weight: 800; font-size: 0.84rem; color: #065F46; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+                        <i class="fa-regular fa-calendar-check"></i> Grocery Manufacturing &amp; Expiry Dates (Optional)
+                    </div>
+                    <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodMfgDate" style="font-size: 0.78rem;">Manufacturing Date (Mfg)</label>
+                            <input type="date" id="prodMfgDate" class="admin-input">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodExpiryDate" style="font-size: 0.78rem;">Expiry / Best Before Date (Exp)</label>
+                            <input type="date" id="prodExpiryDate" class="admin-input">
+                        </div>
+                    </div>
+                </div>
+
                 <div class="form-group full-width">
                     <label for="prodSupplierName"><i class="fa-solid fa-truck-field text-primary"></i> Supplier / Brand Name</label>
-                    <input type="text" id="prodSupplierName" placeholder="e.g. Ramesh Kirana Wholesale Co. or Amul Anand Dairy">
+                    <input type="text" id="prodSupplierName" placeholder="e.g. Dropzyy or Partner Store Name">
                 </div>
                 <div class="form-group full-width" style="background: #F8FAFC; border: 1.5px solid #E2E8F0; border-radius: 12px; padding: 12px;">
                     <div style="font-weight: 800; font-size: 0.86rem; color: #0F172A; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
@@ -3839,7 +3855,7 @@
                     <i class="fa-solid fa-store text-primary"></i> Choose Kirana Store
                 </label>
                 <select id="parchiStoreSelect" class="sort-dropdown" style="width: 100%; padding: 9px 10px; border-radius: 10px;">
-                    <option value="Dropzyy Direct Mandi">⚡ Dropzyy Direct Mandi (Instant Kirana)</option>
+                    <option value="Dropzyy">⚡ Dropzyy (Instant Kirana)</option>
                 </select>
             </div>
 
@@ -4176,7 +4192,7 @@
                 <a href="#" class="brand-logo" style="display: flex; align-items: center; text-decoration: none;">
                     <img src="dropzyy-logo.png" alt="dropzyy" class="brand-logo-img" style="height: 68px; width: auto; object-fit: contain;">
                 </a>
-                <p>Dropzyy — Instant Delivery for hotel food, fresh groceries, snacks, cold drinks & daily kitchen essentials. Fresh chakki atta, fortune oils, fresh vegetables & daily kitchen essentials at mandi rates.</p>
+                <p>Dropzyy — Instant Delivery for hotel food, fresh groceries, snacks, cold drinks & daily kitchen essentials. Fresh chakki atta, fortune oils, fresh vegetables & daily kitchen essentials at best saving rates.</p>
                 <div class="social-links">
                     <a href="https://www.instagram.com/dropzyy2026?psln=OHAxdnJ0bTN5cjl0" target="_blank" rel="noopener noreferrer" title="Follow Dropzyy on Instagram (@dropzyy2026)" class="social-link-instagram">
                         <i class="fa-brands fa-instagram"></i>
@@ -4214,7 +4230,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=7.6"></script>
+    <script src="app.js?v=7.7"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

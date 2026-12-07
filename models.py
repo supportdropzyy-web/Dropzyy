@@ -78,7 +78,7 @@ class Product(Base):
     discount = Column(String, default="10% OFF")
     description = Column(Text, nullable=True)
     nutrition = Column(Text, nullable=True)
-    supplier_name = Column(String, default="Dropzyy Direct Mandi") # e.g. 'Ramesh Kirana Wholesale Co.'
+    supplier_name = Column(String, default="Dropzyy")
     is_online = Column(Boolean, default=True)
     in_stock = Column(Boolean, default=True)
     stock_quantity = Column(Integer, default=50)
@@ -91,6 +91,8 @@ class Product(Base):
     deal_frequency = Column(String, default="daily")
     grocery_shelf = Column(String, default="")                  # '', 'top_picks', 'grab_or_gone', 'both'
     shelf_priority = Column(Integer, default=100)               # Lower shows first in Grocery shelves
+    mfg_date = Column(String, default="")                       # Optional Grocery manufacturing date (YYYY-MM-DD)
+    expiry_date = Column(String, default="")                    # Optional Grocery expiry date (YYYY-MM-DD)
     
     supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True)
     supplier_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)

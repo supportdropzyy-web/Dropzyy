@@ -162,7 +162,7 @@ class ProductCreate(BaseModel):
     discount: Optional[str] = "10% OFF"
     description: Optional[str] = ""
     nutrition: Optional[str] = ""
-    supplier_name: Optional[str] = "Dropzyy Direct Mandi"
+    supplier_name: Optional[str] = "Dropzyy"
     supplier_company_name: Optional[str] = None
     supplier_id: Optional[Union[int, str]] = None
     supplier_user_id: Optional[Union[str, int]] = None
@@ -180,6 +180,8 @@ class ProductCreate(BaseModel):
     deal_frequency: Optional[str] = "daily"
     grocery_shelf: Optional[str] = ""
     shelf_priority: Optional[int] = 100
+    mfg_date: Optional[str] = ""
+    expiry_date: Optional[str] = ""
 
 class ProductResponse(BaseModel):
     id: str
@@ -195,7 +197,7 @@ class ProductResponse(BaseModel):
     discount: str = "10% OFF"
     description: Optional[str] = ""
     nutrition: Optional[str] = ""
-    supplier_name: Optional[str] = "Dropzyy Direct Mandi"
+    supplier_name: Optional[str] = "Dropzyy"
     supplier_company_name: Optional[str] = None
     supplier_id: Optional[Union[int, str]] = None
     supplier_user_id: Optional[Union[str, int]] = None
@@ -213,6 +215,8 @@ class ProductResponse(BaseModel):
     deal_frequency: Optional[str] = "daily"
     grocery_shelf: Optional[str] = ""
     shelf_priority: Optional[int] = 100
+    mfg_date: Optional[str] = ""
+    expiry_date: Optional[str] = ""
 
     class Config:
         from_attributes = True

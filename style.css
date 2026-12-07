@@ -7395,24 +7395,27 @@ body.grocery-mode-active #modeBtnKirana.active {
     position: absolute;
     bottom: 6px;
     right: 6px;
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    border: 1.5px solid #CBD5E1;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    border: 1.5px solid #10B981;
     background: #FFFFFF;
-    color: #0F172A;
-    font-size: 1rem;
-    font-weight: 800;
+    color: #059669;
+    font-size: 1.24rem;
+    font-weight: 900;
+    line-height: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+    box-shadow: 0 3px 8px rgba(5, 150, 105, 0.18);
+    transition: transform 0.14s ease, background 0.14s ease, color 0.14s ease;
 }
 .gs-add-btn:hover {
     background: #059669;
     border-color: #059669;
     color: #FFFFFF;
+    transform: scale(1.04);
 }
 .gs-qty-stepper {
     position: absolute;
@@ -7422,17 +7425,17 @@ body.grocery-mode-active #modeBtnKirana.active {
     align-items: center;
     background: #059669;
     color: #FFFFFF;
-    border-radius: 9px;
+    border-radius: 10px;
     overflow: hidden;
-    box-shadow: 0 2px 6px rgba(5, 150, 105, 0.35);
+    box-shadow: 0 3px 8px rgba(5, 150, 105, 0.35);
 }
 .gs-qty-stepper button {
     border: none;
     background: transparent;
     color: #FFFFFF;
-    font-weight: 800;
-    font-size: 0.85rem;
-    padding: 4px 8px;
+    font-weight: 900;
+    font-size: 0.96rem;
+    padding: 5px 10px;
     cursor: pointer;
 }
 .gs-qty-stepper span {
@@ -7519,13 +7522,20 @@ body.grocery-mode-active #modeBtnKirana.active {
         bottom: 5px;
         left: 5px;
     }
+    .gs-add-btn {
+        width: 36px;
+        height: 36px;
+        font-size: 1.18rem;
+        bottom: 5px;
+        right: 5px;
+    }
     .gs-qty-stepper {
         bottom: 5px;
         right: 5px;
     }
     .gs-qty-stepper button {
-        font-size: 0.76rem;
-        padding: 3px 6px;
+        font-size: 0.88rem;
+        padding: 4px 8px;
     }
     .gs-qty-stepper span {
         font-size: 0.72rem;
@@ -8171,5 +8181,61 @@ body.categories-hub-open #flipkartCategoriesView {
     .fk-cat-name {
         font-size: 0.84rem;
     }
+}
+
+/* Grocery '+' Add Button Size Enhancement & Mfg/Expiry Date Badges */
+body.grocery-mode-active .add-cart-btn {
+    padding: 8px 15px !important;
+    height: auto !important;
+    min-height: 36px !important;
+    font-size: 0.88rem !important;
+    font-weight: 800 !important;
+    border-radius: 10px !important;
+}
+body.grocery-mode-active .add-cart-btn i {
+    font-size: 0.94rem;
+}
+body.grocery-mode-active .card-qty-stepper button {
+    padding: 7px 12px;
+    font-size: 1.05rem;
+}
+body.grocery-mode-active .card-qty-stepper span {
+    font-size: 0.9rem;
+    min-width: 24px;
+}
+
+.product-dates-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #065F46;
+    background: #ECFDF5;
+    border: 1px solid #BBF7D0;
+    border-radius: 6px;
+    padding: 3px 7px;
+}
+.product-dates-line .exp-part {
+    color: #B45309;
+}
+.qv-dates-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: #F0FDF4;
+    border: 1px solid #BBF7D0;
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #065F46;
+}
+.qv-dates-box .qv-exp-chip {
+    color: #B45309;
 }
 

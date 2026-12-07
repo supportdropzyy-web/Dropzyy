@@ -316,7 +316,7 @@ const DEFAULT_PRODUCTS = [
         badge: '100% Whole Wheat', discount: '12% OFF',
         description: 'Made from 100% pure whole wheat grains ground in traditional chakkis for soft, fluffy rotis.',
         nutrition: 'High Dietary Fiber, Natural Proteins, Zero Maida.',
-        supplierName: 'Dropzyy Direct Mandi',
+        supplierName: 'Dropzyy',
         grocery_shelf: 'top_picks',
         shelf_priority: 1
     },
@@ -327,7 +327,7 @@ const DEFAULT_PRODUCTS = [
         badge: 'Light & Healthy', discount: '12% OFF',
         description: 'Light, healthy refined sunflower oil enriched with Vitamins A & D for daily Indian cooking.',
         nutrition: 'Enriched with Omega-6, Vitamin A & Vitamin D.',
-        supplierName: 'Dropzyy Direct Mandi',
+        supplierName: 'Dropzyy',
         grocery_shelf: 'top_picks',
         shelf_priority: 2
     },
@@ -338,7 +338,7 @@ const DEFAULT_PRODUCTS = [
         badge: 'Unpolished', discount: '13% OFF',
         description: 'Unpolished premium yellow split pigeon peas (Toor Dal) with natural flavor and rich protein.',
         nutrition: 'High Protein, Iron, Potassium & Folic Acid.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k4', title: 'Daawat Rozana Super Basmati Rice', category: 'staples', price: 380, originalPrice: 450,
@@ -347,7 +347,7 @@ const DEFAULT_PRODUCTS = [
         badge: 'Long Grain', discount: '15% OFF',
         description: 'Aged long-grain Basmati rice perfect for daily dal-rice, pulao, and biryani.',
         nutrition: 'Gluten-Free, Low Fat, Rich Aroma & Fluffy Texture.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k5', title: 'Amul Pasteurised Butter', category: 'dairy', price: 275, originalPrice: 290,
@@ -356,7 +356,7 @@ const DEFAULT_PRODUCTS = [
         badge: 'Taste of India', discount: '5% OFF',
         description: 'Iconic salted Amul butter made from pure cow and buffalo milk cream. Perfect for parathas & toast.',
         nutrition: 'Rich Milk Fat, Vitamin A & Natural Flavor.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k6', title: 'Tata Salt Vacuum Evaporated', category: 'staples', price: 28, originalPrice: 30,
@@ -365,7 +365,7 @@ const DEFAULT_PRODUCTS = [
         badge: 'Desh Ka Namak', discount: '7% OFF',
         description: 'India\'s favorite iodized salt ensuring mental development and daily health purity.',
         nutrition: 'Iodine Fortified, Hygienic Vacuum Evaporated.',
-        supplierName: 'Dropzyy Direct'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k7', title: 'Maggi 2-Minute Masala Noodles', category: 'snacks', price: 168, originalPrice: 180,
@@ -374,7 +374,7 @@ const DEFAULT_PRODUCTS = [
         badge: 'All Time Favorite', discount: '7% OFF',
         description: 'The classic 2-minute instant noodles with signature roasted spices tastemaker.',
         nutrition: 'Fortified with Iron & Wheat Goodness.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k8', title: 'Fresh Ratnagiri Alphonso Mangoes', category: 'vegetables', price: 650, originalPrice: 800,
@@ -383,16 +383,16 @@ const DEFAULT_PRODUCTS = [
         badge: 'Devgad Special', discount: '18% OFF',
         description: 'Authentic GI-tagged Ratnagiri Hapus mangoes naturally ripened in grass.',
         nutrition: 'Rich in Vitamin C, Carotenoids & Fiber.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k9', title: 'Fresh Nashik Red Onions (Kanda)', category: 'vegetables', price: 35, originalPrice: 45,
         unit: '1 kg Mesh Bag', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_onion.jpg',
-        badge: 'Mandi Fresh', discount: '22% OFF',
+        badge: 'Farm Fresh', discount: '22% OFF',
         description: 'Hand-sorted crisp Nashik red onions essential for tadka, gravies, and salads.',
         nutrition: 'Quercetin Antioxidants, Vitamin C & Sulfur Compounds.',
-        supplierName: 'Dropzyy Direct Mandi',
+        supplierName: 'Dropzyy',
         grocery_shelf: 'top_picks',
         shelf_priority: 3
     },
@@ -403,7 +403,7 @@ const DEFAULT_PRODUCTS = [
         badge: 'Daily Need', discount: '20% OFF',
         description: 'Clean, firm potatoes perfect for aloo parathas, fries, and sabzi.',
         nutrition: 'Carbohydrates, Potassium & Vitamin B6.',
-        supplierName: 'Dropzyy Direct Mandi',
+        supplierName: 'Dropzyy',
         grocery_shelf: 'grab_or_gone',
         shelf_priority: 2
     },
@@ -414,7 +414,7 @@ const DEFAULT_PRODUCTS = [
         badge: 'Swad Apne Pan Ka', discount: '10% OFF',
         description: 'Rich, strong CTC black tea leaves blend crafted for perfect Indian Masala Chai.',
         nutrition: 'Natural Flavonoids, Immunity Booster.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k12', title: 'Amul Taaza Toned Fresh Milk', category: 'dairy', price: 54, originalPrice: 56,
@@ -423,7 +423,7 @@ const DEFAULT_PRODUCTS = [
         badge: 'Daily Fresh', discount: '4% OFF',
         description: 'Homogenised toned milk packed under strict hygienic conditions. Ideal for chai and coffee.',
         nutrition: '3.0% Fat, 8.5% SNF, High Calcium & Protein.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     }
 ];
 
@@ -455,6 +455,7 @@ const PLATFORM_DIRECT_KEYWORDS = ['dropzyymandi', 'dropzyy direct mandi', 'dropz
 window.isPlatformDirectName = function(name) {
     const clean = String(name || '').trim().toLowerCase();
     if (!clean) return false;
+    if (clean === 'dropzyy') return true;
     return PLATFORM_DIRECT_KEYWORDS.some(k => clean === k || clean.includes(k));
 };
 
@@ -464,7 +465,63 @@ window.isMandiAccountUser = function(user) {
     const uname = String(user.username || '').trim().toLowerCase();
     const comp = String(user.supplier_company_name || '').trim().toLowerCase();
     if (rawId === 'dropzyy_direct' || uname === 'dropzyymandi' || uname === 'dropzyy_direct') return true;
-    return Boolean(comp && (comp === 'dropzyy direct mandi' || comp === 'dropzyy direct'));
+    return Boolean(comp && (comp === 'dropzyy direct mandi' || comp === 'dropzyy direct' || comp === 'dropzyy'));
+};
+
+window.formatDisplayStoreName = function(rawName, objOrUser = null) {
+    if (objOrUser && typeof objOrUser === 'object' && objOrUser.username && window.isMandiAccountUser(objOrUser)) {
+        return 'Dropzyy';
+    }
+    const s = String(rawName || '').trim();
+    if (!s || window.isPlatformDirectName(s)) {
+        return 'Dropzyy';
+    }
+    return s;
+};
+
+window.formatGroceryDateDisplay = function(dateStr) {
+    const raw = String(dateStr || '').trim();
+    if (!raw) return '';
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+    if (!m) return raw;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const mon = months[Math.max(0, Math.min(11, parseInt(m[2], 10) - 1))] || m[2];
+    return `${m[3]} ${mon} ${m[1]}`;
+};
+
+window.toggleProductDatesGroup = function(catVal) {
+    const grp = document.getElementById('prodDatesGroup');
+    if (!grp) return;
+    const isKiranaSup = typeof state !== 'undefined' && state.currentUser && state.currentUser.role === 'supplier'
+        && (window.isMandiAccountUser(state.currentUser) || (window.getStoreType && window.getStoreType(state.currentUser) === 'kirana'));
+    if (isKiranaSup) {
+        grp.classList.remove('hidden');
+        return;
+    }
+    const clean = String(catVal || '').trim().toLowerCase();
+    const isFoodOnly = FOOD_CAT_SET.has(clean);
+    grp.classList.toggle('hidden', isFoodOnly);
+};
+
+window._buildProductDatesHtml = function(p, mode = 'card') {
+    if (!p) return '';
+    const mfg = window.formatGroceryDateDisplay(p.mfg_date);
+    const exp = window.formatGroceryDateDisplay(p.expiry_date);
+    if (!mfg && !exp) return '';
+    if (mode === 'qv') {
+        return `
+            <div class="qv-dates-box" id="qvProductDatesBox">
+                ${mfg ? `<span><i class="fa-regular fa-calendar-check"></i> Mfg Date: <strong>${window._escapeRatingText ? window._escapeRatingText(mfg) : mfg}</strong></span>` : ''}
+                ${exp ? `<span class="qv-exp-chip"><i class="fa-regular fa-clock"></i> Expiry Date: <strong>${window._escapeRatingText ? window._escapeRatingText(exp) : exp}</strong></span>` : ''}
+            </div>
+        `;
+    }
+    return `
+        <div class="product-dates-line">
+            ${mfg ? `<span><i class="fa-regular fa-calendar"></i> Mfg: ${window._escapeRatingText ? window._escapeRatingText(mfg) : mfg}</span>` : ''}
+            ${exp ? `<span class="exp-part"><i class="fa-regular fa-clock"></i> Exp: ${window._escapeRatingText ? window._escapeRatingText(exp) : exp}</span>` : ''}
+        </div>
+    `;
 };
 
 window.getSelectedCityLocation = function() {
@@ -1530,13 +1587,13 @@ async function fetchProductsFromAPI() {
                         reviewsCount: (p.reviews_count !== undefined && p.reviews_count !== null) ? Number(p.reviews_count) : 0,
                         reviews_count: (p.reviews_count !== undefined && p.reviews_count !== null) ? Number(p.reviews_count) : 0,
                         image: p.image,
-                        badge: p.badge || 'Fresh Produce',
+                        badge: (String(p.badge || '').toLowerCase() === 'mandi saver' ? 'Super Saver' : (String(p.badge || '').toLowerCase() === 'mandi best' ? 'Top Pick' : (String(p.badge || '').toLowerCase() === 'mandi pack' ? 'Family Pack' : (String(p.badge || '').toLowerCase() === 'mandi fresh' ? 'Farm Fresh' : (p.badge || 'Fresh Produce'))))),
                         discount: p.discount || '10% OFF',
-                        description: p.description || '',
+                        description: String(p.description || '').replace(/Fresh Mandi stock/gi, 'Dropzyy assured quality'),
                         nutrition: p.nutrition || '',
-                        supplierName: p.supplier_name || 'Dropzyy Direct',
-                        supplier_name: p.supplier_name || 'Dropzyy Direct',
-                        supplier_company_name: p.supplier_company_name || null,
+                        supplierName: window.formatDisplayStoreName(p.supplier_company_name || p.supplier_name),
+                        supplier_name: window.formatDisplayStoreName(p.supplier_name),
+                        supplier_company_name: p.supplier_company_name ? window.formatDisplayStoreName(p.supplier_company_name) : null,
                         supplier_user_id: p.supplier_user_id || null,
                         supplier_id: p.supplier_id || null,
                         isOnline: (p.is_online !== undefined) ? Boolean(p.is_online) : true,
@@ -1553,7 +1610,9 @@ async function fetchProductsFromAPI() {
                         max_qty_per_order: (p.max_qty_per_order !== undefined && p.max_qty_per_order !== null) ? Number(p.max_qty_per_order) : 1,
                         deal_frequency: p.deal_frequency || 'daily',
                         grocery_shelf: p.grocery_shelf || '',
-                        shelf_priority: (p.shelf_priority !== undefined && p.shelf_priority !== null) ? Number(p.shelf_priority) : 100
+                        shelf_priority: (p.shelf_priority !== undefined && p.shelf_priority !== null) ? Number(p.shelf_priority) : 100,
+                        mfg_date: p.mfg_date || '',
+                        expiry_date: p.expiry_date || ''
                     }));
 
                 state.products = apiProducts;
@@ -2058,7 +2117,17 @@ window.openFlipkartCategoriesView = function() {
     const view = document.getElementById('flipkartCategoriesView');
     if (view) view.classList.remove('hidden');
     window.syncBottomNavActiveTab('categories');
+    const prevSB = document.documentElement.style.scrollBehavior;
+    document.documentElement.style.scrollBehavior = 'auto';
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
     window.scrollTo({ top: 0, behavior: 'instant' });
+    requestAnimationFrame(() => {
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        document.documentElement.style.scrollBehavior = prevSB || '';
+    });
 };
 
 window.closeFlipkartCategoriesView = function(resetToAll = false) {
@@ -2226,7 +2295,7 @@ window.evaluateUserStoreHours = function(user) {
             isManuallyClosed: true,
             openTimeFormatted: formattedOpen,
             closeTimeFormatted: formattedClose,
-            reason: isDirectEntity ? 'Dropzyy Direct Mandi is Offline 🔴' : 'Store is Offline / Currently Closed 🔴'
+            reason: isDirectEntity ? 'Dropzyy Kirana is Offline 🔴' : 'Store is Offline / Currently Closed 🔴'
         };
     }
 
@@ -2493,7 +2562,7 @@ window.isSupplierStoreOpen = function(productOrSupplier) {
         if (!sup) {
             const pSup = String(productOrSupplier.supplier_company_name || productOrSupplier.supplier_name || productOrSupplier.supplierName || '').trim();
             if (window.isPlatformDirectName(pSup) && !window.isDirectMandiOnline()) {
-                return { isOpen: false, isManuallyClosed: true, reason: 'Dropzyy Direct Mandi is Offline 🔴' };
+                return { isOpen: false, isManuallyClosed: true, reason: 'Dropzyy Kirana is Offline 🔴' };
             }
             // General store item not belonging to any custom supplier -> Always Open
             return { isOpen: true, reason: 'Store is Open' };
@@ -2505,7 +2574,7 @@ window.isSupplierStoreOpen = function(productOrSupplier) {
     if (typeof productOrSupplier === 'string') {
         const clean = productOrSupplier.trim().toLowerCase();
         if (window.isPlatformDirectName(clean) && !window.isDirectMandiOnline()) {
-            return { isOpen: false, isManuallyClosed: true, reason: 'Dropzyy Direct Mandi is Offline 🔴' };
+            return { isOpen: false, isManuallyClosed: true, reason: 'Dropzyy Kirana is Offline 🔴' };
         }
         const suppliers = registeredUsers.filter(u => u.role === 'supplier' || u.supplier_company_name);
         const sup = suppliers.find(u => 
@@ -2765,12 +2834,13 @@ window.renderRestaurants = function() {
             const activeFKey = state.activeSupplierFilter ? window.getCanonicalStoreKey(state.activeSupplierFilter) : '';
             const allChipActive = !state.activeSupplierFilter;
             const storeChips = displaySuppliers.map(sup => {
-                const cName = sup.supplier_company_name || sup.full_name || sup.username;
+                const rawCName = sup.supplier_company_name || sup.full_name || sup.username;
+                const cName = window.formatDisplayStoreName(rawCName, sup);
                 const st = window.getStoreType(sup);
                 const icon = st === 'direct' ? '⚡' : (st === 'kirana' ? '🛒' : (st === 'both' ? '🏪' : '🍽️'));
                 const chipKey = window.getCanonicalStoreKey(sup);
                 const isSel = !allChipActive && activeFKey === chipKey;
-                const safeArg = String(sup.id || sup.username || cName).replace(/'/g, "\\'");
+                const safeArg = String(sup.id || sup.username || rawCName).replace(/'/g, "\\'");
                 return `<button type="button" class="quick-store-chip ${isSel ? 'active' : ''}" onclick="filterByRestaurant('${safeArg}')">${icon} ${cName}</button>`;
             }).join('');
             quickStrip.innerHTML = `<button type="button" class="quick-store-chip ${allChipActive ? 'active' : ''}" onclick="clearRestaurantFilter()">✨ All Stores</button>${storeChips}`;
@@ -3580,8 +3650,8 @@ window.filterByRestaurant = function(idOrUsername) {
         target = {
             id: 'dropzyy_direct',
             username: 'dropzyy_direct',
-            supplier_company_name: 'Dropzyy Direct Mandi',
-            full_name: 'Dropzyy Direct Mandi',
+            supplier_company_name: 'Dropzyy',
+            full_name: 'Dropzyy',
             role: 'supplier',
             store_type: 'kirana',
             is_direct_platform: true,
@@ -3860,7 +3930,7 @@ window.renderGroceryShowcases = function() {
         {
             key: 'grab_or_gone',
             title: 'Grab or Gone',
-            subtitle: 'Biggest savings & Mandi price drops',
+            subtitle: 'Biggest savings & daily price drops',
             items: window._getGroceryShelfProducts('grab_or_gone', pool)
         }
     ].filter(s => s.items.length > 0);
@@ -4112,7 +4182,7 @@ function renderProducts() {
 
     productGrid.innerHTML = filtered.map(product => {
         const isWishlisted = state.wishlist.has(String(product.id));
-        const sName = product.supplierName || product.supplier_name || 'Dropzyy Direct';
+        const sName = window.formatDisplayStoreName(product.supplierName || product.supplier_name, product);
         const canEdit = canUserEditProduct(product);
         const isOnline = isProductOnline(product);
         const inStock = product.in_stock !== false && (product.stock_quantity === undefined || product.stock_quantity === null || Number(product.stock_quantity) > 0);
@@ -4171,6 +4241,7 @@ function renderProducts() {
                     </div>
                     <h3 class="product-title">${product.title}</h3>
                     <div class="product-unit">${product.unit}</div>
+                    ${window._buildProductDatesHtml(product, 'card')}
                     ${window._renderProductRatingRowHtml(product)}
                     
                     <!-- Supplier Name Tag -->
@@ -4430,8 +4501,8 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
         const existingStoreKey = window.getCanonicalStoreKey(state.cart[0]);
         const newStoreKey = window.getCanonicalStoreKey(product);
         if (existingStoreKey && newStoreKey && existingStoreKey !== newStoreKey) {
-            const existingStoreLabel = state.cart[0].supplier_company_name || state.cart[0].supplier_name || (existingStoreKey === 'dropzyy_direct' ? 'Dropzyy Direct Mandi' : 'another store');
-            const newStoreLabel = product.supplier_company_name || product.supplier_name || (newStoreKey === 'dropzyy_direct' ? 'Dropzyy Direct Mandi' : 'this store');
+            const existingStoreLabel = window.formatDisplayStoreName(state.cart[0].supplier_company_name || state.cart[0].supplier_name || (existingStoreKey === 'dropzyy_direct' ? 'Dropzyy' : 'another store'));
+            const newStoreLabel = window.formatDisplayStoreName(product.supplier_company_name || product.supplier_name || (newStoreKey === 'dropzyy_direct' ? 'Dropzyy' : 'this store'));
             if (typeof showCustomConfirmModal === 'function') {
                 showCustomConfirmModal({
                     title: 'Replace Basket Items?',
@@ -5115,7 +5186,7 @@ function updateUserAuthUI() {
             if (supplierDashboardBtn) {
                 supplierDashboardBtn.classList.remove('hidden');
                 supplierDashboardBtn.innerHTML = isMandiMgr
-                    ? `<i class="fa-solid fa-basket-shopping"></i> Direct Mandi Kirana Panel`
+                    ? `<i class="fa-solid fa-basket-shopping"></i> Dropzyy Kirana Panel`
                     : `<i class="fa-solid fa-boxes-packing"></i> Supplier Dashboard`;
             }
             if (adminPortalBtn) {
@@ -7597,7 +7668,7 @@ window.renderAdminPlatformControls = function() {
                 <div class="admin-platform-card-icon"><i class="fa-solid fa-bolt"></i></div>
                 <div style="min-width: 0;">
                     <div class="admin-platform-card-title">
-                        <span>Dropzyy Direct Mandi</span>
+                        <span>Dropzyy Kirana Store</span>
                         <span id="adminDirectMandiBadge" class="admin-user-badge ${directOn ? 'badge-store-online' : 'badge-store-offline'}">
                             <i class="fa-solid fa-circle" style="font-size: 0.45rem;"></i> ${directOn ? 'Online' : 'Offline'}
                         </span>
@@ -7671,7 +7742,7 @@ window._saveAdminPlatformToggle = async function(payload, label) {
 
 window.toggleDirectMandiStatus = async function(nextOpen) {
     const target = typeof nextOpen === 'boolean' ? nextOpen : !window.isDirectMandiOnline();
-    await window._saveAdminPlatformToggle({ direct_mandi_open: target }, 'Dropzyy Direct Mandi');
+    await window._saveAdminPlatformToggle({ direct_mandi_open: target }, 'Dropzyy Kirana Store');
 };
 
 window.toggleParchiFeatureStatus = async function(nextOpen) {
@@ -8392,19 +8463,19 @@ function renderSupplierDashboard() {
     const supDashTitle = document.querySelector('#supplierDashboardModal .modal-header h2');
     if (supDashTitle) {
         supDashTitle.innerHTML = isMandiMgr
-            ? `<i class="fa-solid fa-basket-shopping text-primary"></i> Dropzyy Direct Mandi — Kirana Control`
+            ? `<i class="fa-solid fa-basket-shopping text-primary"></i> Dropzyy — Kirana Control`
             : `<i class="fa-solid fa-boxes-packing text-primary"></i> Supplier Dashboard`;
     }
     const listHeading = document.querySelector('#supplierDashboardModal .supplier-products-list-header h3');
     if (listHeading) {
         listHeading.textContent = isMandiMgr
-            ? 'Dropzyy Direct Mandi — Kirana Catalog & Shelf Control'
+            ? 'Dropzyy — Kirana Catalog & Shelf Control'
             : (isKiranaSup ? 'Uploaded Kirana & Grocery Products' : 'Uploaded Store & Menu Products');
     }
     const hoursHeading = document.getElementById('supplierHoursCardTitle');
     if (hoursHeading) {
         hoursHeading.innerHTML = isMandiMgr
-            ? `<i class="fa-solid fa-clock" style="color: #10B981; font-size: 1.15rem;"></i> Direct Mandi Operating Hours &amp; Live Store Settings`
+            ? `<i class="fa-solid fa-clock" style="color: #10B981; font-size: 1.15rem;"></i> Dropzyy Operating Hours &amp; Live Store Settings`
             : `<i class="fa-solid fa-clock" style="color: #10B981; font-size: 1.15rem;"></i> Restaurant Operating Hours &amp; Live Status Settings`;
     }
     const addNewBtnEl = document.getElementById('supplierAddNewBtn');
@@ -8421,7 +8492,7 @@ function renderSupplierDashboard() {
     supplierCompanyTitle.textContent = isSystemAdmin 
         ? `Logged in as System Admin: Viewing All Supplier Products` 
         : (isMandiMgr
-            ? `Logged in as Mandi Owner: ${companyName} (Full Kirana Product, Shelf & Order Control)`
+            ? `Logged in as Kirana Owner: Dropzyy (Full Kirana Product, Shelf & Order Control)`
             : `Logged in as Supplier: ${companyName}`);
 
     // Filter catalog: Suppliers ONLY see their own products, Admin sees all
@@ -8593,7 +8664,7 @@ function renderSupplierDashboard() {
         }
 
         const isSystemAdmin = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin');
-        const isMandiManager = state.currentUser && (String(state.currentUser.username || '').trim().toLowerCase() === 'dropzyymandi' || String(state.currentUser.supplier_company_name || '').trim().toLowerCase() === 'dropzyy direct mandi');
+        const isMandiManager = state.currentUser && window.isMandiAccountUser(state.currentUser);
         const canPinShelf = isSystemAdmin || isMandiManager;
         const companyName = (state.currentUser && (state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username)) || 'Store';
 
@@ -10336,11 +10407,10 @@ window.quickUpdateProductShelf = function(productId, shelfVal) {
     if (!product) return;
     const isAdmOrMandi = state.currentUser && (
         state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' ||
-        String(state.currentUser.username || '').trim().toLowerCase() === 'dropzyymandi' ||
-        String(state.currentUser.supplier_company_name || '').trim().toLowerCase() === 'dropzyy direct mandi'
+        window.isMandiAccountUser(state.currentUser)
     );
     if (!isAdmOrMandi) {
-        showToast('Only Admin or Dropzyy Mandi Manager can pin items to Grocery shelves.', 'error');
+        showToast('Only Admin or Dropzyy Kirana Manager can pin items to Grocery shelves.', 'error');
         return;
     }
     const cleanShelf = ['top_picks', 'grab_or_gone', 'both'].includes(String(shelfVal || '').toLowerCase()) ? String(shelfVal).toLowerCase() : '';
@@ -10567,7 +10637,10 @@ window.openAddProductModal = function() {
     if (document.getElementById('prodDealMinOrder')) document.getElementById('prodDealMinOrder').value = '200';
     if (document.getElementById('prodMaxQtyPerOrder')) document.getElementById('prodMaxQtyPerOrder').value = '1';
     if (document.getElementById('prodDealFrequency')) document.getElementById('prodDealFrequency').value = 'daily';
+    if (document.getElementById('prodMfgDate')) document.getElementById('prodMfgDate').value = '';
+    if (document.getElementById('prodExpiryDate')) document.getElementById('prodExpiryDate').value = '';
     if (typeof window.toggleProductDealConfigUI === 'function') window.toggleProductDealConfigUI();
+    if (typeof window.toggleProductDatesGroup === 'function') window.toggleProductDatesGroup(document.getElementById('prodCategory')?.value);
 
     if (typeof window.clearProductImagePreview === 'function') {
         window.clearProductImagePreview();
@@ -10576,12 +10649,12 @@ window.openAddProductModal = function() {
     const supplierInput = document.getElementById('prodSupplierName');
     if (supplierInput) {
         if (state.currentUser && state.currentUser.role === 'supplier') {
-            const defaultSupplier = state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username;
-            supplierInput.value = defaultSupplier;
+            const rawSup = state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username;
+            supplierInput.value = window.formatDisplayStoreName(rawSup, state.currentUser);
             supplierInput.readOnly = true;
             supplierInput.title = "Supplier name is set to your registered business name";
         } else {
-            supplierInput.value = 'Dropzyy Direct';
+            supplierInput.value = 'Dropzyy';
             supplierInput.readOnly = false;
             supplierInput.title = "";
         }
@@ -10717,7 +10790,7 @@ window.openEditProductModal = function(productId) {
 
     const supplierInput = document.getElementById('prodSupplierName');
     if (supplierInput) {
-        supplierInput.value = product.supplierName || 'Dropzyy Direct';
+        supplierInput.value = window.formatDisplayStoreName(product.supplierName || product.supplier_name, product);
         if (state.currentUser && state.currentUser.role === 'supplier') {
             supplierInput.readOnly = true;
         } else {
@@ -10735,7 +10808,10 @@ window.openEditProductModal = function(productId) {
     if (document.getElementById('prodDealMinOrder')) document.getElementById('prodDealMinOrder').value = (product.deal_min_order !== undefined && product.deal_min_order !== null) ? product.deal_min_order : 200;
     if (document.getElementById('prodMaxQtyPerOrder')) document.getElementById('prodMaxQtyPerOrder').value = (product.max_qty_per_order !== undefined && product.max_qty_per_order !== null) ? product.max_qty_per_order : 1;
     if (document.getElementById('prodDealFrequency')) document.getElementById('prodDealFrequency').value = product.deal_frequency || 'daily';
+    if (document.getElementById('prodMfgDate')) document.getElementById('prodMfgDate').value = product.mfg_date || '';
+    if (document.getElementById('prodExpiryDate')) document.getElementById('prodExpiryDate').value = product.expiry_date || '';
     if (typeof window.toggleProductDealConfigUI === 'function') window.toggleProductDealConfigUI();
+    if (typeof window.toggleProductDatesGroup === 'function') window.toggleProductDatesGroup(product.category);
 
     // Show image preview
     const previewWrap = document.getElementById('prodImagePreviewWrap');
@@ -10914,6 +10990,8 @@ function saveProduct(productData, isEdit = false) {
                 deal_frequency: productData.deal_frequency || 'daily',
                 grocery_shelf: productData.grocery_shelf || '',
                 shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100,
+                mfg_date: productData.mfg_date || '',
+                expiry_date: productData.expiry_date || '',
                 customAdded: true
             };
         }
@@ -10963,7 +11041,9 @@ function saveProduct(productData, isEdit = false) {
                     max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
                     deal_frequency: productData.deal_frequency || 'daily',
                     grocery_shelf: productData.grocery_shelf || '',
-                    shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100
+                    shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100,
+                    mfg_date: productData.mfg_date || '',
+                    expiry_date: productData.expiry_date || ''
                 })
             }, 15000).then(() => {
                 persistCustomProducts();
@@ -10985,8 +11065,8 @@ function saveProduct(productData, isEdit = false) {
             badge: productData.badge || 'Fresh Produce',
             discount: productData.discount || '10% OFF',
             description: productData.description || '',
-            supplierName: productData.supplier_name || 'Dropzyy Direct',
-            supplier_name: productData.supplier_name || 'Dropzyy Direct',
+            supplierName: window.formatDisplayStoreName(productData.supplier_name || 'Dropzyy'),
+            supplier_name: window.formatDisplayStoreName(productData.supplier_name || 'Dropzyy'),
             supplier_company_name: sCompName,
             supplier_user_id: sUserId,
             isOnline: isOnlineVal,
@@ -11004,6 +11084,8 @@ function saveProduct(productData, isEdit = false) {
             deal_frequency: productData.deal_frequency || 'daily',
             grocery_shelf: productData.grocery_shelf || '',
             shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100,
+            mfg_date: productData.mfg_date || '',
+            expiry_date: productData.expiry_date || '',
             customAdded: true
         };
 
@@ -11054,7 +11136,9 @@ function saveProduct(productData, isEdit = false) {
                     max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
                     deal_frequency: productData.deal_frequency || 'daily',
                     grocery_shelf: productData.grocery_shelf || '',
-                    shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100
+                    shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100,
+                    mfg_date: productData.mfg_date || '',
+                    expiry_date: productData.expiry_date || ''
                 })
             }, 15000).then(res => res && res.ok && res.json()).then(saved => {
                 if (saved && saved.id) {
@@ -11410,7 +11494,7 @@ function openQuickView(productId, opts = {}) {
     document.body.classList.add('modal-open');
     window._qvSelectedRating = 0;
 
-    const sName = product.supplierName || product.supplier_name || 'Dropzyy Direct';
+    const sName = window.formatDisplayStoreName(product.supplierName || product.supplier_name, product);
     const storeCheck = isSupplierStoreOpen(product);
     const isOnline = isProductOnline(product);
     const inStock = product.in_stock !== false && (product.stock_quantity === undefined || product.stock_quantity === null || Number(product.stock_quantity) > 0);
@@ -11440,6 +11524,7 @@ function openQuickView(productId, opts = {}) {
             </div>
             <h2 class="qv-title">${product.title}</h2>
             <div class="product-unit" style="margin-bottom: 6px;">Pack Size: ${product.unit}</div>
+            ${window._buildProductDatesHtml(product, 'qv')}
             
             <div class="product-supplier-tag" style="margin-bottom: 12px; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <span><i class="fa-solid fa-truck-field text-primary"></i> Supplied by: <strong>${sName}</strong></span>
@@ -11881,7 +11966,7 @@ window.selectAdminCreateStoreType = function(val) {
             const unit = document.getElementById('prodUnit').value.trim();
             const image = document.getElementById('prodImage').value.trim();
             const badge = document.getElementById('prodBadge').value.trim() || 'Fresh Produce';
-            const supplier_name = document.getElementById('prodSupplierName').value.trim() || 'Dropzyy Direct';
+            const supplier_name = document.getElementById('prodSupplierName').value.trim() || 'Dropzyy';
             const description = document.getElementById('prodDesc').value.trim();
             const is_online = document.getElementById('prodStatus') ? (document.getElementById('prodStatus').value === 'online') : true;
             const in_stock = document.getElementById('prodStockStatus') ? (document.getElementById('prodStockStatus').value === 'in_stock') : true;
@@ -11897,6 +11982,13 @@ window.selectAdminCreateStoreType = function(val) {
             const deal_frequency = document.getElementById('prodDealFrequency')?.value || 'daily';
             const grocery_shelf = (document.getElementById('prodGroceryShelf')?.value || '').trim().toLowerCase();
             const shelf_priority = Math.max(1, parseInt(document.getElementById('prodShelfPriority')?.value || 100, 10) || 100);
+            const mfg_date = (document.getElementById('prodMfgDate')?.value || '').trim();
+            const expiry_date = (document.getElementById('prodExpiryDate')?.value || '').trim();
+
+            if (mfg_date && expiry_date && expiry_date < mfg_date) {
+                showToast('Expiry date cannot be earlier than Manufacturing date.', 'warning');
+                return;
+            }
 
             if (title && category && price && image) {
                 const supplier_user_id = state.currentUser ? String(state.currentUser.id || state.currentUser.username) : null;
@@ -11919,7 +12011,9 @@ window.selectAdminCreateStoreType = function(val) {
                     max_qty_per_order,
                     deal_frequency,
                     grocery_shelf,
-                    shelf_priority
+                    shelf_priority,
+                    mfg_date,
+                    expiry_date
                 };
                 saveProduct(productData, Boolean(id));
             }
@@ -12173,7 +12267,7 @@ window.selectAdminCreateStoreType = function(val) {
                         (!sName && (iid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(iid)));
                 });
                 if (hasDirectMandiItem) {
-                    showToast(`🔴 <strong>Dropzyy Direct Mandi is currently OFFLINE</strong> for ${destLabel}. Please remove Direct Mandi items or choose another online store.`, 'error');
+                    showToast(`🔴 <strong>Dropzyy Kirana is currently OFFLINE</strong> for ${destLabel}. Please remove Dropzyy items or choose another online store.`, 'error');
                     return;
                 }
             }
@@ -16830,7 +16924,7 @@ async function renderDataAnalyticsDashboard() {
     const partnerSuppliers = registeredUsers.filter(u => u.role === 'supplier' || u.supplier_company_name);
     partnerSuppliers.forEach(sup => {
         const sName = (sup.supplier_company_name || sup.username || sup.full_name || '').trim();
-        if (sName && !sName.toLowerCase().includes('dropzyy direct') && !sName.toLowerCase().includes('direct mandi')) {
+        if (sName && !window.isPlatformDirectName(sName)) {
             restaurantsMap[sName] = {
                 name: sName,
                 total_orders: 0,
@@ -16882,7 +16976,7 @@ async function renderDataAnalyticsDashboard() {
             const cat = i.category || 'Kirana Staples';
             categoryMap[cat] = (categoryMap[cat] || 0) + (i.qty || i.quantity || 1);
 
-            const rName = (i.supplier_company_name || i.supplier_name || i.supplierName || 'Dropzyy Direct Mandi').trim();
+            const rName = window.formatDisplayStoreName(i.supplier_company_name || i.supplier_name || i.supplierName || 'Dropzyy');
             seenRestaurantsInOrder.add(rName);
 
             const itemPrice = parseFloat(i.price || 0);
@@ -19020,7 +19114,7 @@ const DEFAULT_BANNER_SLIDES = [
     },
     {
         id: 'slide_grocery',
-        badge: '🛒 MANDI FRESH GROCERIES',
+        badge: '🛒 DROPZYY GROCERIES',
         title: 'Daily Essentials & Sabzi',
         subtext: 'Fresh chakki atta, fortune oils, fresh vegetables & daily kitchen essentials at wholesale rates!',
         btnText: 'Shop Daily Essentials',
@@ -21356,7 +21450,7 @@ window._syncParchiStoresAndAvailability = function(selectedLoc = null) {
         const opts = [];
         if (parchiAllowedHere) {
             if (directOnlineHere) {
-                opts.push(`<option value="Dropzyy Direct Mandi">⚡ Dropzyy Direct Mandi (${selectedLoc ? (selectedLoc.area || selectedLoc.city) : (chosenReg || 'All')})</option>`);
+                opts.push(`<option value="Dropzyy">⚡ Dropzyy (${selectedLoc ? (selectedLoc.area || selectedLoc.city) : (chosenReg || 'All')})</option>`);
             }
             kiranaStores.forEach(ks => {
                 hasSelectableStore = true;
@@ -21377,7 +21471,7 @@ window._syncParchiStoresAndAvailability = function(selectedLoc = null) {
         const locLabel = selectedLoc ? `${selectedLoc.area || selectedLoc.city} (${chosenReg || ''})` : 'this location';
         _setParchiStatusNotice(`Kirana Parchi service is currently OFFLINE in ${locLabel}. Choose another city above or try later.`, 'error');
     } else if (!hasSelectableStore) {
-        _setParchiStatusNotice('Dropzyy Direct Mandi & Kirana stores are currently Offline in this city. Please choose another city.', 'error');
+        _setParchiStatusNotice('Dropzyy & partner Kirana stores are currently Offline in this city. Please choose another city.', 'error');
     } else {
         _setParchiStatusNotice('');
     }
@@ -21540,8 +21634,8 @@ window.submitParchiUploadOrder = async function(e) {
     const selEl = document.getElementById('parchiStoreSelect');
     const storeName = (selEl && selEl.value) ? selEl.value.trim() : '';
     if (!storeName || (typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(storeName) && typeof window.isDirectMandiOnlineForLocation === 'function' && !window.isDirectMandiOnlineForLocation(chosenLoc))) {
-        _setParchiStatusNotice('Selected Kirana store (Dropzyy Direct Mandi) is currently Offline for this city.', 'error');
-        showToast('Dropzyy Direct Mandi is currently Offline for this city.', 'error');
+        _setParchiStatusNotice('Selected Kirana store (Dropzyy) is currently Offline for this city.', 'error');
+        showToast('Dropzyy is currently Offline for this city.', 'error');
         return;
     }
     const noteText = (document.getElementById('parchiNoteInput')?.value || '').trim();

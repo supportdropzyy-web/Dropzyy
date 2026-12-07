@@ -142,14 +142,14 @@ def _is_caller_admin(caller: Optional[Dict[str, Any]]) -> bool:
     return str(caller.get("role", "")).strip().lower() in ("admin", "sub_admin")
 
 def _is_mandi_manager(caller: Optional[Dict[str, Any]]) -> bool:
-    """Return True if caller is Admin or the dedicated Dropzyy Direct Mandi manager account."""
+    """Return True if caller is Admin or the dedicated Dropzyy Kirana manager account."""
     if not caller:
         return False
     if _is_caller_admin(caller):
         return True
     uname = str(caller.get("username") or "").strip().lower()
     comp = str(caller.get("supplier_company_name") or "").strip().lower()
-    return uname == "dropzyymandi" or comp == "dropzyy direct mandi"
+    return uname == "dropzyymandi" or comp in ("dropzyy direct mandi", "dropzyy direct", "dropzyy")
 
 def _caller_matches_user(caller: Optional[Dict[str, Any]], target_identifier: str, db: Optional[Session] = None) -> bool:
     """Check whether caller owns target user/store (by id, username, email, or store name)."""
@@ -285,6 +285,8 @@ def auto_migrate_db():
             ("deal_frequency", "VARCHAR DEFAULT 'daily'"),
             ("grocery_shelf", "VARCHAR DEFAULT ''"),
             ("shelf_priority", "INTEGER DEFAULT 100"),
+            ("mfg_date", "VARCHAR DEFAULT ''"),
+            ("expiry_date", "VARCHAR DEFAULT ''"),
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE products ADD COLUMN {col} {col_type}"))
@@ -769,10 +771,10 @@ def seed_initial_data(db: Session):
             username="dropzyymandi",
             email="mandi@dropzyy.com",
             password_hash=auth.hash_password(mandi_pw),
-            full_name="Dropzyy Direct Mandi",
+            full_name="Dropzyy",
             role="supplier",
             store_type="kirana",
-            supplier_company_name="Dropzyy Direct Mandi",
+            supplier_company_name="Dropzyy",
             city="Savda",
             region="All",
             open_time="12:00 AM",
@@ -4461,6 +4463,8 @@ def _product_extra_fields(product_data: schemas.ProductCreate, _caller: dict, ex
         s_prio = max(1, min(9999, int(getattr(product_data, "shelf_priority", 100) if getattr(product_data, "shelf_priority", None) is not None else 100)))
     except Exception:
         s_prio = 100
+    raw_mfg = str(getattr(product_data, "mfg_date", None) if getattr(product_data, "mfg_date", None) is not None else ((existing_prod.get("mfg_date") if isinstance(existing_prod, dict) else getattr(existing_prod, "mfg_date", "")) if existing_prod else "") or "").strip()[:40]
+    raw_exp = str(getattr(product_data, "expiry_date", None) if getattr(product_data, "expiry_date", None) is not None else ((existing_prod.get("expiry_date") if isinstance(existing_prod, dict) else getattr(existing_prod, "expiry_date", "")) if existing_prod else "") or "").strip()[:40]
     return {
         "service_region": s_reg,
         "service_cities": s_cities,
@@ -4470,6 +4474,8 @@ def _product_extra_fields(product_data: schemas.ProductCreate, _caller: dict, ex
         "deal_frequency": d_freq,
         "grocery_shelf": g_shelf,
         "shelf_priority": s_prio,
+        "mfg_date": raw_mfg,
+        "expiry_date": raw_exp,
     }
 
 def _product_matches_location(prod: Dict[str, Any], dest_city: Optional[str], dest_region: Optional[str]) -> bool:
@@ -4528,8 +4534,8 @@ def get_products(
                     discount=str(p.get("discount", "10% OFF")),
                     description=str(p.get("description", "")),
                     nutrition=str(p.get("nutrition", "")),
-                    supplier_name=str(p.get("supplier_name", "Dropzyy Direct")),
-                    supplier_company_name=str(p.get("supplier_company_name")) if p.get("supplier_company_name") else None,
+                    supplier_name="Dropzyy" if _is_platform_direct_name(p.get("supplier_name")) else str(p.get("supplier_name", "Dropzyy")),
+                    supplier_company_name="Dropzyy" if _is_platform_direct_name(p.get("supplier_company_name")) else (str(p.get("supplier_company_name")) if p.get("supplier_company_name") else None),
                     supplier_id=int(p["supplier_id"]) if (p.get("supplier_id") is not None and str(p.get("supplier_id")).isdigit()) else None,
                     supplier_user_id=str(p.get("supplier_user_id")) if p.get("supplier_user_id") else None,
                     is_online=bool(p.get("is_online", True)),
@@ -4545,7 +4551,9 @@ def get_products(
                     max_qty_per_order=int(p.get("max_qty_per_order") if p.get("max_qty_per_order") is not None else 1),
                     deal_frequency=str(p.get("deal_frequency") or "daily"),
                     grocery_shelf=str(p.get("grocery_shelf") or ""),
-                    shelf_priority=int(p.get("shelf_priority") if p.get("shelf_priority") is not None else 100)
+                    shelf_priority=int(p.get("shelf_priority") if p.get("shelf_priority") is not None else 100),
+                    mfg_date=str(p.get("mfg_date") or ""),
+                    expiry_date=str(p.get("expiry_date") or "")
                 ))
             return res
         except Exception as m_err:
@@ -4629,7 +4637,7 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
         eff_sup_comp = eff_sup_name
         eff_sup_uid_str = str(_supplier.get("sub") or "")
     else:
-        eff_sup_name = product_data.supplier_name or "Dropzyy Direct"
+        eff_sup_name = product_data.supplier_name or "Dropzyy"
         eff_sup_comp = product_data.supplier_company_name or eff_sup_name
         eff_sup_uid_str = product_data.supplier_user_id
 
@@ -4663,7 +4671,9 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
         max_qty_per_order=extra["max_qty_per_order"],
         deal_frequency=extra["deal_frequency"],
         grocery_shelf=extra["grocery_shelf"],
-        shelf_priority=extra["shelf_priority"]
+        shelf_priority=extra["shelf_priority"],
+        mfg_date=extra["mfg_date"],
+        expiry_date=extra["expiry_date"]
     )
     db.add(new_product)
     db.commit()
@@ -4730,7 +4740,7 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         eff_sup_comp = eff_sup_name
         eff_sup_uid_str = str(_supplier.get("sub") or "")
     else:
-        eff_sup_name = product_data.supplier_name or (product.supplier_name if product else "Dropzyy Direct")
+        eff_sup_name = product_data.supplier_name or (product.supplier_name if product else "Dropzyy")
         eff_sup_comp = product_data.supplier_company_name or (m_existing.get("supplier_company_name") if isinstance(m_existing, dict) else None) or eff_sup_name
         eff_sup_uid_str = product_data.supplier_user_id
 
@@ -4797,6 +4807,8 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         product.deal_frequency = extra["deal_frequency"]
         product.grocery_shelf = extra["grocery_shelf"]
         product.shelf_priority = extra["shelf_priority"]
+        product.mfg_date = extra["mfg_date"]
+        product.expiry_date = extra["expiry_date"]
         db.commit()
         db.refresh(product)
         setattr(product, 'supplier_company_name', eff_sup_comp)
@@ -8356,6 +8368,8 @@ def _is_platform_direct_name(name: Optional[str]) -> bool:
     clean = str(name or "").strip().lower()
     if not clean:
         return False
+    if clean == "dropzyy":
+        return True
     return any(clean == k or k in clean for k in _PLATFORM_DIRECT_KW)
 
 def get_or_create_delivery_settings(db: Session) -> models.DeliverySetting:
