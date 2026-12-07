@@ -1475,13 +1475,12 @@ def compute_product_rating_summary(
         "ratings": normalized,
     }
 
-def mongo_get_product_ratings(product_id: str) -> List[Dict[str, Any]]:
+def _read_mongo_ratings(query: Dict[str, Any]) -> List[Dict[str, Any]]:
     db = get_mongo_db()
     if db is None:
         return []
-    clean_pid = _normalize_rating_product_id(product_id)
     try:
-        docs = list(db.product_ratings.find({"product_id": clean_pid}).sort("updated_at", -1))
+        docs = list(db.product_ratings.find(query).sort("updated_at", -1))
         for d in docs:
             d["_id"] = str(d["_id"])
             if not d.get("id"):
@@ -1490,6 +1489,12 @@ def mongo_get_product_ratings(product_id: str) -> List[Dict[str, Any]]:
     except Exception as e:
         print(f"[MONGODB GET PRODUCT RATINGS ERR]: {e}")
         return []
+
+def mongo_get_product_ratings(product_id: str) -> List[Dict[str, Any]]:
+    return _read_mongo_ratings({"product_id": _normalize_rating_product_id(product_id)})
+
+def mongo_get_all_product_ratings() -> List[Dict[str, Any]]:
+    return _read_mongo_ratings({})
 
 def mongo_recompute_and_apply_product_rating(product_id: str) -> tuple:
     """Aggregate real ratings from MongoDB `product_ratings` and update `products`."""

@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=5.7">
+    <link rel="stylesheet" href="style.css?v=5.8">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -996,7 +996,20 @@
                 <span class="stat-label">Inventory Catalog Value</span>
                 <span class="stat-value text-primary" id="statCatalogValue">₹0</span>
             </div>
+            <div class="stat-card">
+                <span class="stat-label"><i class="fa-solid fa-star text-warning"></i> Customer Rating</span>
+                <span class="stat-value" id="statSupplierAvgRating" style="color:#B45309;">—</span>
+                <small id="statSupplierRatingSub" style="font-size:0.72rem; color:#64748B;">0 reviews</small>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label"><i class="fa-solid fa-fire text-danger"></i> Units Sold</span>
+                <span class="stat-value" id="statSupplierUnitsSold" style="color:#047857;">0</span>
+                <small id="statSupplierTopSellerSub" style="font-size:0.72rem; color:#64748B;">Top: N/A</small>
+            </div>
         </div>
+
+        <!-- High-Rated Items, Best Sellers & Customer Feedback Card -->
+        <div id="supplierDashboardInsightsWrap" class="insights-dashboard-panel" style="margin-bottom: 20px;"></div>
 
         <!-- Restaurant / Store Operating Hours & Live Status Settings Card -->
         <div class="supplier-hours-card" id="supplierHoursCard" style="background: linear-gradient(135deg, #F8FAFC, #F0FDF4); border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 18px 20px; margin-bottom: 22px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
@@ -1258,6 +1271,8 @@
                 <button type="button" class="btn btn-sm" onclick="window.filterSupplierDashboardStatus('online')" id="btnFilterSupOnline" style="background: #F1F5F9; color: #047857; border: 1px solid #CBD5E1; font-weight: 700; border-radius: 8px; padding: 7px 12px; cursor: pointer;">🟢 Online</button>
                 <button type="button" class="btn btn-sm" onclick="window.filterSupplierDashboardStatus('offline')" id="btnFilterSupOffline" style="background: #F1F5F9; color: #DC2626; border: 1px solid #CBD5E1; font-weight: 700; border-radius: 8px; padding: 7px 12px; cursor: pointer;">🔴 Offline</button>
                 <button type="button" class="btn btn-sm" onclick="window.filterSupplierDashboardStatus('outofstock')" id="btnFilterSupOOS" style="background: #F1F5F9; color: #B45309; border: 1px solid #CBD5E1; font-weight: 700; border-radius: 8px; padding: 7px 12px; cursor: pointer;">⚠️ Out of Stock</button>
+                <button type="button" class="btn btn-sm" onclick="window.filterSupplierDashboardStatus('rated')" id="btnFilterSupRated" style="background: #FEF9C3; color: #854D0E; border: 1px solid #FDE047; font-weight: 700; border-radius: 8px; padding: 7px 12px; cursor: pointer;">⭐ High Rated</button>
+                <button type="button" class="btn btn-sm" onclick="window.filterSupplierDashboardStatus('selling')" id="btnFilterSupSelling" style="background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; font-weight: 700; border-radius: 8px; padding: 7px 12px; cursor: pointer;">🔥 Best Selling</button>
             </div>
         </div>
 
@@ -1432,7 +1447,7 @@
                     <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-chart-line"></i></span>
                     <span class="admin-tool-text">
                         <strong>Data Analytics</strong>
-                        <small>Revenue, orders &amp; insights</small>
+                        <small>Sales, ratings, feedback &amp; best sellers</small>
                     </span>
                 </button>
 
@@ -3564,6 +3579,9 @@
                 </div>
             </div>
 
+            <!-- Product Ratings, Customer Feedback & Best Sellers Insights -->
+            <div id="adminProductInsightsSection" class="insights-dashboard-panel" style="margin-bottom: 18px;"></div>
+
             <!-- Detailed City Breakdown Data Table -->
             <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 16px; margin-bottom: 16px;">
                 <h4 style="margin: 0 0 12px 0; font-size: 0.95rem; color: #0F172A;"><i class="fa-solid fa-table-list text-primary"></i> Detailed City-Wise Sales Data Table</h4>
@@ -3657,6 +3675,15 @@
                     <div id="supplierStatStoreStatus" style="font-size: 1.15rem; font-weight: 800; color: #047857;">🟢 OPEN (08:00 - 22:00)</div>
                     <span style="font-size: 0.72rem; color: #7E22CE; font-weight: 600;">Daily Operating Hours</span>
                 </div>
+
+                <div style="background: linear-gradient(135deg, #FEFCE8, #FEF9C3); border: 1px solid #FDE047; padding: 16px; border-radius: 14px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                        <span style="font-size: 0.8rem; font-weight: 700; color: #854D0E;">CUSTOMER RATING</span>
+                        <i class="fa-solid fa-star" style="color: #F59E0B; font-size: 1.1rem;"></i>
+                    </div>
+                    <div id="supplierStatAvgRating" style="font-size: 1.45rem; font-weight: 800; color: #854D0E;">—</div>
+                    <span id="supplierStatReviewsSub" style="font-size: 0.72rem; color: #A16207; font-weight: 600;">0 Customer Reviews</span>
+                </div>
             </div>
 
             <!-- Charts Grid -->
@@ -3700,6 +3727,7 @@
                                 <th style="padding: 10px; color: #475569;">Units Sold</th>
                                 <th style="padding: 10px; color: #475569;">Completed Orders</th>
                                 <th style="padding: 10px; color: #475569;">Total Sales Revenue</th>
+                                <th style="padding: 10px; color: #475569;">Rating &amp; Feedback</th>
                             </tr>
                         </thead>
                         <tbody id="supplierProductTableBody">
@@ -3708,6 +3736,9 @@
                     </table>
                 </div>
             </div>
+
+            <!-- Supplier Top Rated, Best Sellers & Recent Customer Feedback -->
+            <div id="supplierAnalyticsInsightsSection" class="insights-dashboard-panel" style="margin-bottom: 16px;"></div>
         </div>
     </div>
 
@@ -4178,7 +4209,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=7.3"></script>
+    <script src="app.js?v=7.4"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

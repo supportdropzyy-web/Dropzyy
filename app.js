@@ -8142,6 +8142,9 @@ function renderSupplierDashboard() {
     statTotalProducts.textContent = supplierProducts.length;
     const totalVal = supplierProducts.reduce((sum, p) => sum + (p.price || 0), 0);
     statCatalogValue.textContent = `₹${totalVal.toLocaleString()}`;
+    if (typeof window.loadSupplierDashboardInsights === 'function') {
+        window.loadSupplierDashboardInsights();
+    }
 
     // Telegram Live Kitchen Alerts Card Sync
     if (typeof window.renderSupplierTelegramStatus === 'function') {
@@ -8260,12 +8263,34 @@ function renderSupplierDashboard() {
         }
 
         // Filter by status
+        const insById = window._productInsightsById || {};
         if (stat === 'online') {
             list = list.filter(p => isProductOnline(p));
         } else if (stat === 'offline') {
             list = list.filter(p => !isProductOnline(p));
         } else if (stat === 'outofstock') {
             list = list.filter(p => (p.in_stock === false || (p.stock_quantity !== undefined && p.stock_quantity !== null && Number(p.stock_quantity) <= 0)));
+        } else if (stat === 'rated') {
+            list = list.filter(p => {
+                const ins = insById[String(p.id).replace(/__v_.*$/, '')];
+                const cnt = ins ? Number(ins.reviews_count || 0) : Number(p.reviewsCount || p.reviews_count || 0);
+                return cnt > 0;
+            }).sort((a, b) => {
+                const ia = insById[String(a.id).replace(/__v_.*$/, '')] || {};
+                const ib = insById[String(b.id).replace(/__v_.*$/, '')] || {};
+                const ra = Number(ia.average_rating ?? a.rating ?? 0);
+                const rb = Number(ib.average_rating ?? b.rating ?? 0);
+                return (rb - ra) || (Number(ib.reviews_count ?? b.reviewsCount ?? 0) - Number(ia.reviews_count ?? a.reviewsCount ?? 0));
+            });
+        } else if (stat === 'selling') {
+            list = list.filter(p => {
+                const ins = insById[String(p.id).replace(/__v_.*$/, '')];
+                return ins && Number(ins.units_sold || 0) > 0;
+            }).sort((a, b) => {
+                const ia = insById[String(a.id).replace(/__v_.*$/, '')] || {};
+                const ib = insById[String(b.id).replace(/__v_.*$/, '')] || {};
+                return (Number(ib.units_sold || 0) - Number(ia.units_sold || 0)) || (Number(ib.revenue || 0) - Number(ia.revenue || 0));
+            });
         }
 
         if (list.length === 0) {
@@ -8294,6 +8319,17 @@ function renderSupplierDashboard() {
                     : gShelf === 'both'
                         ? `<span class="badge" style="background:#ECFDF5; color:#065F46; border:1px solid #6EE7B7; font-size:0.7rem; padding:3px 7px; border-radius:6px; font-weight:800;">⭐ Both Shelves</span>`
                         : '';
+            const ins = insById[String(p.id).replace(/__v_.*$/, '')] || null;
+            const revCnt = ins ? Number(ins.reviews_count || 0) : Number(p.reviewsCount || p.reviews_count || 0);
+            const avgRat = ins ? Number(ins.average_rating || 0) : Number(p.rating || 0);
+            const unitsSold = ins ? Number(ins.units_sold || 0) : 0;
+            const latestFb = ins && ins.latest_review ? String(ins.latest_review).trim() : '';
+            const ratingBadgeHtml = revCnt > 0
+                ? `<span class="sup-metric-pill-rating" title="${revCnt} customer review${revCnt === 1 ? '' : 's'}"><i class="fa-solid fa-star" style="color:#F59E0B;"></i> ${avgRat.toFixed(1)} (${revCnt})</span>`
+                : `<span class="badge" style="background:#F8FAFC; color:#94A3B8; border:1px solid #E2E8F0; font-size:0.7rem; padding:2px 7px; border-radius:6px; font-weight:700;">☆ 0 ratings</span>`;
+            const soldBadgeHtml = unitsSold > 0
+                ? `<span class="sup-metric-pill-sold" title="Units sold across non-cancelled orders"><i class="fa-solid fa-fire" style="color:#EA580C;"></i> ${unitsSold} sold</span>`
+                : '';
 
             return `
                 <div class="supplier-item-row" style="${!isOnline ? 'background: #FFF8F8; border: 1.5px solid #FECACA;' : ''}">
@@ -8314,12 +8350,15 @@ function renderSupplierDashboard() {
                                     : `<span class="badge" style="background:#F8FAFC; color:#64748B; border:1px solid #CBD5E1; font-size:0.72rem; padding:3px 8px; border-radius:6px; font-weight:700; display: inline-flex; align-items: center; gap: 4px;"><i class="fa-solid fa-eye-slash"></i> Hidden</span>`
                                 }
                                 ${gShelfBadge}
+                                ${ratingBadgeHtml}
+                                ${soldBadgeHtml}
                             </div>
                             <div class="supplier-item-meta" style="margin-top: 3px;">
                                 <span style="font-weight: 600; color: #475569;">${p.category || 'General'}</span>
                                 ${p.unit ? ` • <span style="color: #64748B;">${p.unit}</span>` : ''}
                                 • <strong style="color: #059669; font-size: 0.95rem;">₹${p.price}</strong>
                                 ${(p.supplierName || companyName) ? ` • <span style="color: #6366F1; font-weight: 600;"><i class="fa-solid fa-store"></i> ${p.supplierName || companyName}</span>` : ''}
+                                ${latestFb ? `<div style="margin-top:3px; font-size:0.74rem; color:#854D0E; background:#FEFCE8; border:1px solid #FEF08A; padding:2px 8px; border-radius:6px; display:inline-block;"><i class="fa-solid fa-comment-dots"></i> "${window._escapeRatingText(latestFb)}"</div>` : ''}
                             </div>
                         </div>
                     </div>
@@ -8367,7 +8406,17 @@ function renderSupplierDashboard() {
             'all': document.getElementById('btnFilterSupAll'),
             'online': document.getElementById('btnFilterSupOnline'),
             'offline': document.getElementById('btnFilterSupOffline'),
-            'outofstock': document.getElementById('btnFilterSupOOS')
+            'outofstock': document.getElementById('btnFilterSupOOS'),
+            'rated': document.getElementById('btnFilterSupRated'),
+            'selling': document.getElementById('btnFilterSupSelling')
+        };
+        const defaultStyles = {
+            'all': { bg: '#F1F5F9', fg: '#334155', bd: '1px solid #CBD5E1' },
+            'online': { bg: '#F1F5F9', fg: '#047857', bd: '1px solid #CBD5E1' },
+            'offline': { bg: '#F1F5F9', fg: '#DC2626', bd: '1px solid #CBD5E1' },
+            'outofstock': { bg: '#F1F5F9', fg: '#B45309', bd: '1px solid #CBD5E1' },
+            'rated': { bg: '#FEF9C3', fg: '#854D0E', bd: '1px solid #FDE047' },
+            'selling': { bg: '#ECFDF5', fg: '#065F46', bd: '1px solid #A7F3D0' }
         };
         Object.keys(btns).forEach(k => {
             const b = btns[k];
@@ -8377,9 +8426,10 @@ function renderSupplierDashboard() {
                 b.style.color = '#FFFFFF';
                 b.style.border = 'none';
             } else {
-                b.style.background = '#F1F5F9';
-                b.style.color = (k === 'online' ? '#047857' : (k === 'offline' ? '#DC2626' : (k === 'outofstock' ? '#B45309' : '#334155')));
-                b.style.border = '1px solid #CBD5E1';
+                const st = defaultStyles[k] || defaultStyles.all;
+                b.style.background = st.bg;
+                b.style.color = st.fg;
+                b.style.border = st.bd;
             }
         });
         if (typeof window.renderFilteredSupplierProductsList === 'function') {
@@ -16827,7 +16877,320 @@ async function renderDataAnalyticsDashboard() {
             }
         });
     }
+
+    if (typeof window.loadAdminProductInsights === 'function') {
+        window.loadAdminProductInsights();
+    }
 }
+
+
+/* ==========================================
+   Shared Product Ratings, Feedback & Best-Selling Insights
+   ========================================== */
+window._insightsPanelUiState = window._insightsPanelUiState || {};
+window._productInsightsById = window._productInsightsById || {};
+window._latestProductInsightsData = null;
+
+window.fetchProductInsights = async function(storeFilter = '') {
+    const token = typeof window._getAuthTokenForRatings === 'function' ? window._getAuthTokenForRatings() : '';
+    if (!token) return null;
+    try {
+        const cleanStore = String(storeFilter || '').trim();
+        const qs = cleanStore && cleanStore !== 'all' ? `?store=${encodeURIComponent(cleanStore)}` : '';
+        const res = await fetchWithTimeout(`${API_BASE_URL}/analytics/product-insights${qs}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, 10000);
+        if (!res || !res.ok) return null;
+        const data = await res.json();
+        window._latestProductInsightsData = data;
+        if (!cleanStore || cleanStore === 'all') {
+            const map = {};
+            (data.all_products || []).forEach(p => {
+                if (p && p.product_id) map[String(p.product_id).replace(/__v_.*$/, '')] = p;
+            });
+            window._productInsightsById = map;
+        }
+        return data;
+    } catch (err) {
+        console.warn('Product insights fetch warning:', err);
+        return null;
+    }
+};
+
+window.switchInsightsPanelTab = function(containerId, tabName) {
+    const st = window._insightsPanelUiState[containerId] || { tab: 'overview', starFilter: 'all', store: 'all', data: null, opts: {} };
+    st.tab = tabName || 'overview';
+    window._insightsPanelUiState[containerId] = st;
+    if (st.data) window.renderInsightsPanel(containerId, st.data, st.opts);
+};
+
+window.setInsightsFeedbackFilter = function(containerId, starFilter) {
+    const st = window._insightsPanelUiState[containerId] || { tab: 'overview', starFilter: 'all', store: 'all', data: null, opts: {} };
+    st.starFilter = starFilter || 'all';
+    window._insightsPanelUiState[containerId] = st;
+    if (st.data) window.renderInsightsPanel(containerId, st.data, st.opts);
+};
+
+window.onAdminInsightsStoreChange = async function(containerId, storeVal) {
+    const st = window._insightsPanelUiState[containerId] || { tab: 'overview', starFilter: 'all', store: 'all', data: null, opts: {} };
+    st.store = storeVal || 'all';
+    window._insightsPanelUiState[containerId] = st;
+    const data = await window.fetchProductInsights(st.store);
+    if (data) window.renderInsightsPanel(containerId, data, st.opts);
+};
+
+window.adminRemoveInsightFeedback = async function(productId, ratingId, containerId) {
+    const token = typeof window._getAuthTokenForRatings === 'function' ? window._getAuthTokenForRatings() : '';
+    if (!token) return;
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(productId)}/ratings?rating_id=${encodeURIComponent(ratingId)}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, 8000);
+        if (!res || !res.ok) {
+            showToast('Could not remove rating entry.', 'info');
+            return;
+        }
+        const summary = await res.json();
+        if (typeof window._applyProductRatingSummaryToState === 'function') {
+            window._applyProductRatingSummaryToState(productId, summary);
+        }
+        const st = window._insightsPanelUiState[containerId] || {};
+        const data = await window.fetchProductInsights(st.store || '');
+        if (data) window.renderInsightsPanel(containerId, data, st.opts || {});
+        if (typeof window.renderFilteredSupplierProductsList === 'function') window.renderFilteredSupplierProductsList();
+        showToast('Customer rating removed.', 'info');
+    } catch (e) {
+        showToast('Error deleting feedback.', 'info');
+    }
+};
+
+window._buildInsightsProductRowHtml = function(item, mode, rankIdx) {
+    const esc = window._escapeRatingText || (s => String(s || ''));
+    const safePid = String(item.product_id || '').replace(/'/g, "\\'");
+    const ratNum = Number(item.average_rating || 0);
+    const revCnt = Number(item.reviews_count || 0);
+    const soldNum = Number(item.units_sold || 0);
+    const revVal = Number(item.revenue || 0);
+    const badgeRight = mode === 'rated'
+        ? `<span class="sup-metric-pill-rating"><i class="fa-solid fa-star" style="color:#F59E0B;"></i> ${ratNum.toFixed(1)} (${revCnt})</span>`
+        : `<span class="sup-metric-pill-sold">#${rankIdx + 1} • ${soldNum} sold • ₹${Math.round(revVal)}</span>`;
+    const subMetric = mode === 'rated'
+        ? `${soldNum > 0 ? `${soldNum} sold • ₹${Math.round(revVal)}` : '0 units sold yet'}${item.latest_review ? ` • "${esc(item.latest_review.slice(0, 60))}"` : ''}`
+        : `${revCnt > 0 ? `⭐ ${ratNum.toFixed(1)} (${revCnt} reviews)` : '☆ No ratings yet'} • ${item.orders_count || 0} order${(item.orders_count || 0) === 1 ? '' : 's'}`;
+    return `
+        <div class="insights-row">
+            <img src="${esc(item.image || 'dropzyy-logo.png')}" alt="${esc(item.title)}" onerror="this.src='dropzyy-logo.png'">
+            <div class="insights-row-main">
+                <div class="insights-row-title" title="${esc(item.title)}">${esc(item.title)}</div>
+                <div class="insights-row-meta">${esc(item.supplier_name || 'Dropzyy')} • ${subMetric}</div>
+            </div>
+            <div style="display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0;">
+                ${badgeRight}
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openQuickView('${safePid}', { focusRating: true })" style="padding:2px 8px; font-size:0.7rem; border-radius:6px; font-weight:700;">View</button>
+            </div>
+        </div>
+    `;
+};
+
+window.renderInsightsPanel = function(containerId, data, opts = {}) {
+    const el = document.getElementById(containerId);
+    if (!el || !data) return;
+    const esc = window._escapeRatingText || (s => String(s || ''));
+    const prev = window._insightsPanelUiState[containerId] || {};
+    const uiState = {
+        tab: prev.tab || 'overview',
+        starFilter: prev.starFilter || 'all',
+        store: prev.store || 'all',
+        data: data,
+        opts: opts
+    };
+    window._insightsPanelUiState[containerId] = uiState;
+
+    const sum = data.summary || {};
+    const topRated = Array.isArray(data.top_rated_products) ? data.top_rated_products : [];
+    const topSelling = Array.isArray(data.top_selling_products) ? data.top_selling_products : [];
+    const rawFeedback = Array.isArray(data.recent_feedback) ? data.recent_feedback : [];
+    const filteredFeedback = rawFeedback.filter(f => {
+        const rv = Number(f.rating || 0);
+        if (uiState.starFilter === '5') return rv >= 4.5;
+        if (uiState.starFilter === '4plus') return rv >= 4.0;
+        if (uiState.starFilter === 'low') return rv <= 3.0;
+        return true;
+    });
+
+    const isAdminUser = Boolean(opts.isAdmin && state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin'));
+    const stores = Array.isArray(sum.stores) ? sum.stores : [];
+    const storePickerHtml = isAdminUser ? `
+        <select id="${containerId}_storeSelect" onchange="window.onAdminInsightsStoreChange('${containerId}', this.value)" style="padding:6px 10px; border-radius:8px; border:1.5px solid #CBD5E1; font-size:0.78rem; font-weight:700; background:#FFFFFF; color:#0F172A;">
+            <option value="all" ${uiState.store === 'all' ? 'selected' : ''}>All Stores (${stores.length})</option>
+            ${stores.map(s => `<option value="${esc(s)}" ${uiState.store.toLowerCase() === s.toLowerCase() ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+        </select>
+    ` : '';
+
+    const tabBtn = (key, label, icon) => `
+        <button type="button" class="insights-tab-btn ${uiState.tab === key ? 'active' : ''}" onclick="window.switchInsightsPanelTab('${containerId}', '${key}')">
+            <i class="${icon}"></i> ${label}
+        </button>
+    `;
+
+    const highRatedBlock = `
+        <div class="insights-subcard">
+            <h5><span><i class="fa-solid fa-star text-warning"></i> High-Rated Items</span><span style="font-size:0.72rem; color:#64748B;">${topRated.length} rated</span></h5>
+            <div class="insights-list">
+                ${topRated.length ? topRated.slice(0, uiState.tab === 'overview' ? 5 : 25).map((it, i) => window._buildInsightsProductRowHtml(it, 'rated', i)).join('') : '<div style="padding:14px; text-align:center; color:#64748B; font-size:0.8rem;">No customer ratings submitted yet.</div>'}
+            </div>
+        </div>
+    `;
+
+    const bestSellingBlock = `
+        <div class="insights-subcard">
+            <h5><span><i class="fa-solid fa-fire text-danger"></i> Best / Large Selling Items</span><span style="font-size:0.72rem; color:#64748B;">${topSelling.length} selling</span></h5>
+            <div class="insights-list">
+                ${topSelling.length ? topSelling.slice(0, uiState.tab === 'overview' ? 5 : 25).map((it, i) => window._buildInsightsProductRowHtml(it, 'selling', i)).join('') : '<div style="padding:14px; text-align:center; color:#64748B; font-size:0.8rem;">No active/delivered sales recorded yet.</div>'}
+            </div>
+        </div>
+    `;
+
+    const feedbackBlock = `
+        <div class="insights-subcard" style="grid-column: 1 / -1;">
+            <h5>
+                <span><i class="fa-solid fa-comments text-primary"></i> Customer Feedback &amp; Reviews (${filteredFeedback.length})</span>
+                <span style="display:inline-flex; gap:4px; flex-wrap:wrap;">
+                    <button type="button" class="insights-tab-btn ${uiState.starFilter === 'all' ? 'active' : ''}" style="padding:3px 8px; font-size:0.7rem;" onclick="window.setInsightsFeedbackFilter('${containerId}', 'all')">All</button>
+                    <button type="button" class="insights-tab-btn ${uiState.starFilter === '5' ? 'active' : ''}" style="padding:3px 8px; font-size:0.7rem;" onclick="window.setInsightsFeedbackFilter('${containerId}', '5')">5★</button>
+                    <button type="button" class="insights-tab-btn ${uiState.starFilter === '4plus' ? 'active' : ''}" style="padding:3px 8px; font-size:0.7rem;" onclick="window.setInsightsFeedbackFilter('${containerId}', '4plus')">4★+</button>
+                    <button type="button" class="insights-tab-btn ${uiState.starFilter === 'low' ? 'active' : ''}" style="padding:3px 8px; font-size:0.7rem;" onclick="window.setInsightsFeedbackFilter('${containerId}', 'low')">≤3★ Alert</button>
+                </span>
+            </h5>
+            <div class="insights-list">
+                ${filteredFeedback.length ? filteredFeedback.slice(0, uiState.tab === 'overview' ? 6 : 50).map(fb => {
+                    const sNum = Math.max(1, Math.min(5, Math.round(Number(fb.rating || 0))));
+                    const starsHtml = '<i class="fa-solid fa-star" style="color:#F59E0B;"></i>'.repeat(sNum) + '<i class="fa-regular fa-star" style="color:#CBD5E1;"></i>'.repeat(5 - sNum);
+                    const dStr = fb.updated_at ? new Date(fb.updated_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+                    const safePid = String(fb.product_id || '').replace(/'/g, "\\'");
+                    const safeRid = String(fb.id || '').replace(/'/g, "\\'");
+                    return `
+                        <div class="insights-feedback-card">
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                    <strong style="font-size:0.82rem; color:#0F172A;">${esc(fb.reviewer_name)}</strong>
+                                    ${fb.verified_purchase ? '<span class="qv-verified-badge"><i class="fa-solid fa-circle-check"></i> Verified Buyer</span>' : ''}
+                                    <span style="font-size:0.74rem; color:#059669; font-weight:700;">on ${esc(fb.product_title)}</span>
+                                    <span style="font-size:0.7rem; background:#EFF6FF; color:#1D4ED8; padding:1px 6px; border-radius:6px; font-weight:700;">${esc(fb.supplier_name)}</span>
+                                </div>
+                                <div style="display:flex; align-items:center; gap:6px;">
+                                    <span style="font-size:0.74rem; color:#64748B;">${starsHtml} ${dStr ? `• ${dStr}` : ''}</span>
+                                    ${isAdminUser ? `<button type="button" onclick="window.adminRemoveInsightFeedback('${safePid}', '${safeRid}', '${containerId}')" title="Admin: Remove review" style="border:1px solid #FECACA; background:#FEF2F2; color:#DC2626; border-radius:6px; padding:2px 7px; font-size:0.68rem; font-weight:700; cursor:pointer;">Remove</button>` : ''}
+                                </div>
+                            </div>
+                            <div style="font-size:0.8rem; color:#334155;">
+                                ${fb.review ? `"${esc(fb.review)}"` : `<em>Rated ${sNum}/5 stars (no written comment)</em>`}
+                            </div>
+                        </div>
+                    `;
+                }).join('') : '<div style="padding:14px; text-align:center; color:#64748B; font-size:0.8rem;">No matching customer feedback yet.</div>'}
+            </div>
+        </div>
+    `;
+
+    let bodyHtml = '';
+    if (uiState.tab === 'rated') {
+        bodyHtml = `<div class="insights-split-grid">${highRatedBlock}</div>`;
+    } else if (uiState.tab === 'selling') {
+        bodyHtml = `<div class="insights-split-grid">${bestSellingBlock}</div>`;
+    } else if (uiState.tab === 'feedback') {
+        bodyHtml = `<div class="insights-split-grid">${feedbackBlock}</div>`;
+    } else {
+        bodyHtml = `<div class="insights-split-grid">${highRatedBlock}${bestSellingBlock}${feedbackBlock}</div>`;
+    }
+
+    el.innerHTML = `
+        <div class="insights-head-row">
+            <div>
+                <h4 style="margin:0; font-size:1rem; font-weight:800; color:#0F172A; display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                    <i class="fa-solid fa-award text-warning"></i> Customer Ratings, Feedback &amp; Best Sellers
+                    <span class="badge" style="background:#ECFDF5; color:#065F46; border:1px solid #A7F3D0; font-size:0.7rem; padding:2px 8px; border-radius:999px;">${esc(data.scope || 'All Stores')}</span>
+                </h4>
+                <span style="font-size:0.76rem; color:#64748B;">Live product ratings, customer reviews &amp; highest selling items from orders</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                ${storePickerHtml}
+            </div>
+        </div>
+
+        <div class="insights-kpi-row">
+            <div class="insights-kpi-box">
+                <div class="kpi-lbl">Avg Customer Rating</div>
+                <div class="kpi-val" style="color:#B45309;">${sum.total_reviews > 0 ? `${Number(sum.average_rating).toFixed(1)} ★` : '—'}</div>
+                <div class="kpi-sub">${sum.total_reviews || 0} total review${(sum.total_reviews || 0) === 1 ? '' : 's'}</div>
+            </div>
+            <div class="insights-kpi-box">
+                <div class="kpi-lbl">Rated Products</div>
+                <div class="kpi-val">${sum.rated_products_count || 0}</div>
+                <div class="kpi-sub">Products with feedback</div>
+            </div>
+            <div class="insights-kpi-box">
+                <div class="kpi-lbl">Highest Rated Item</div>
+                <div class="kpi-val" title="${esc(sum.highest_rated_title || 'N/A')}">${esc(sum.highest_rated_title || 'N/A')}</div>
+                <div class="kpi-sub">${sum.highest_rated_score > 0 ? `${Number(sum.highest_rated_score).toFixed(1)} ★ customer score` : 'Awaiting first rating'}</div>
+            </div>
+            <div class="insights-kpi-box">
+                <div class="kpi-lbl">Large / Best Selling</div>
+                <div class="kpi-val" title="${esc(sum.top_selling_title || 'N/A')}">${esc(sum.top_selling_title || 'N/A')}</div>
+                <div class="kpi-sub">${sum.top_selling_units || 0} sold • ₹${Math.round(sum.top_selling_revenue || 0)}</div>
+            </div>
+        </div>
+
+        <div class="insights-tabs-row">
+            ${tabBtn('overview', 'Overview', 'fa-solid fa-layer-group')}
+            ${tabBtn('rated', `High Rated (${topRated.length})`, 'fa-solid fa-star')}
+            ${tabBtn('selling', `Best Sellers (${topSelling.length})`, 'fa-solid fa-fire')}
+            ${tabBtn('feedback', `Customer Feedback (${rawFeedback.length})`, 'fa-solid fa-comments')}
+        </div>
+
+        ${bodyHtml}
+    `;
+};
+
+window.loadAdminProductInsights = async function() {
+    const st = window._insightsPanelUiState['adminProductInsightsSection'] || {};
+    const data = await window.fetchProductInsights(st.store || '');
+    if (data) window.renderInsightsPanel('adminProductInsightsSection', data, { isAdmin: true });
+};
+
+window.loadSupplierDashboardInsights = async function() {
+    const isAdminUser = Boolean(state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin'));
+    const st = window._insightsPanelUiState['supplierDashboardInsightsWrap'] || {};
+    const data = await window.fetchProductInsights(isAdminUser ? (st.store || '') : '');
+    if (!data) return;
+    const sum = data.summary || {};
+    const ratEl = document.getElementById('statSupplierAvgRating');
+    const ratSub = document.getElementById('statSupplierRatingSub');
+    const soldEl = document.getElementById('statSupplierUnitsSold');
+    const soldSub = document.getElementById('statSupplierTopSellerSub');
+    if (ratEl) ratEl.textContent = sum.total_reviews > 0 ? `${Number(sum.average_rating).toFixed(1)} ★` : '—';
+    if (ratSub) ratSub.textContent = `${sum.total_reviews || 0} review${(sum.total_reviews || 0) === 1 ? '' : 's'}`;
+    if (soldEl) soldEl.textContent = `${sum.total_units_sold || 0}`;
+    if (soldSub) soldSub.textContent = sum.top_selling_units > 0 ? `Top: ${sum.top_selling_title} (${sum.top_selling_units})` : 'No sales yet';
+
+    window.renderInsightsPanel('supplierDashboardInsightsWrap', data, { isAdmin: isAdminUser });
+    if (typeof window.renderFilteredSupplierProductsList === 'function') {
+        window.renderFilteredSupplierProductsList();
+    }
+};
+
+window.loadSupplierAnalyticsInsights = async function() {
+    const isAdminUser = Boolean(state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin'));
+    const data = await window.fetchProductInsights('');
+    if (!data) return;
+    const sum = data.summary || {};
+    const avgEl = document.getElementById('supplierStatAvgRating');
+    const subEl = document.getElementById('supplierStatReviewsSub');
+    if (avgEl) avgEl.textContent = sum.total_reviews > 0 ? `${Number(sum.average_rating).toFixed(1)} ★` : '—';
+    if (subEl) subEl.textContent = `${sum.total_reviews || 0} Customer Review${(sum.total_reviews || 0) === 1 ? '' : 's'}`;
+    window.renderInsightsPanel('supplierAnalyticsInsightsSection', data, { isAdmin: isAdminUser });
+};
 
 
 /* ==========================================
@@ -16862,6 +17225,7 @@ window.openSupplierAnalyticsModal = async function() {
     }
 
     await fetchOrdersFromAPI();
+    await window.loadSupplierAnalyticsInsights();
     renderSupplierAnalyticsDashboard();
 };
 
@@ -16874,6 +17238,7 @@ window.closeSupplierAnalyticsModal = function() {
 
 window.refreshSupplierAnalyticsCharts = async function() {
     await fetchOrdersFromAPI();
+    await window.loadSupplierAnalyticsInsights();
     renderSupplierAnalyticsDashboard();
     showToast('📊 Supplier Analytics Dashboard Refreshed!', 'success');
 };
@@ -16930,11 +17295,15 @@ function renderSupplierAnalyticsDashboard() {
         if (isOffline) offlineCount++;
         else onlineCount++;
 
+        if (st === 'Cancelled') return;
+
         // Filter items to ONLY items supplied by this supplier
         const items = isSupplier ? (o.items || []).filter(i => isItemFromSupplier(i)) : (o.items || []);
 
         items.forEach(i => {
-            const pTitle = i.title || i.name || 'Kirana Product';
+            const basePid = String(i.baseProductId || i.product_id || i.id || '').replace(/__v_.*$/, '');
+            if (basePid.startsWith('parchi') || i.is_parchi) return;
+            const pTitle = i.baseTitle || i.title || i.name || 'Kirana Product';
             const qty = parseInt(i.qty || i.quantity || 1);
             const price = parseFloat(i.price || 0);
             const lineTotal = qty * price;
@@ -16943,6 +17312,7 @@ function renderSupplierAnalyticsDashboard() {
 
             if (!productMetricsMap[pTitle]) {
                 productMetricsMap[pTitle] = {
+                    productId: basePid,
                     title: pTitle,
                     category: i.category || 'Kirana Items',
                     unitsSold: 0,
@@ -16970,19 +17340,31 @@ function renderSupplierAnalyticsDashboard() {
     if (cancOrdEl) cancOrdEl.textContent = `${cancelledCount} Cancelled`;
     if (chanEl) chanEl.textContent = `${onlineCount} Online / ${offlineCount} Offline`;
 
-    // Render Product Performance Table
+    // Render Product Performance Table with live Rating & Latest Feedback
     const tableBody = document.getElementById('supplierProductTableBody');
     if (tableBody) {
-        const sortedProducts = Object.values(productMetricsMap).sort((a,b) => b.revenue - a.revenue);
-        tableBody.innerHTML = sortedProducts.map(p => `
-            <tr style="border-bottom: 1px solid #E2E8F0;">
-                <td style="padding: 10px; font-weight: 700; color: #0F172A;">${p.title}</td>
-                <td style="padding: 10px; color: #475569;">${p.category}</td>
-                <td style="padding: 10px; color: #334155; font-weight: 600;">${p.unitsSold} units</td>
-                <td style="padding: 10px; color: #059669; font-weight: 600;">${p.completedOrders} orders</td>
-                <td style="padding: 10px; font-weight: 700; color: #047857;">₹${p.revenue.toFixed(2)}</td>
-            </tr>
-        `).join('') || '<tr><td colspan="5" style="padding: 14px; text-align: center; color: #64748B;">No product sales recorded yet for your supplier account.</td></tr>';
+        const insById = window._productInsightsById || {};
+        const esc = window._escapeRatingText || (s => String(s || ''));
+        const sortedProducts = Object.values(productMetricsMap).sort((a,b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue);
+        tableBody.innerHTML = sortedProducts.map(p => {
+            const ins = insById[p.productId] || null;
+            const avgR = ins ? Number(ins.average_rating || 0) : 0;
+            const rCnt = ins ? Number(ins.reviews_count || 0) : 0;
+            const fbNote = ins && ins.latest_review ? `"${esc(ins.latest_review.slice(0, 65))}"` : '';
+            const ratCell = rCnt > 0
+                ? `<span class="sup-metric-pill-rating">⭐ ${avgR.toFixed(1)} (${rCnt})</span>${fbNote ? `<div style="font-size:0.72rem; color:#475569; margin-top:2px;">${fbNote}</div>` : ''}`
+                : `<span style="color:#94A3B8; font-size:0.76rem;">No ratings yet</span>`;
+            return `
+                <tr style="border-bottom: 1px solid #E2E8F0;">
+                    <td style="padding: 10px; font-weight: 700; color: #0F172A;">${esc(p.title)}</td>
+                    <td style="padding: 10px; color: #475569;">${esc(p.category)}</td>
+                    <td style="padding: 10px; color: #334155; font-weight: 600;">${p.unitsSold} units</td>
+                    <td style="padding: 10px; color: #059669; font-weight: 600;">${p.completedOrders} orders</td>
+                    <td style="padding: 10px; font-weight: 700; color: #047857;">₹${p.revenue.toFixed(2)}</td>
+                    <td style="padding: 10px;">${ratCell}</td>
+                </tr>
+            `;
+        }).join('') || '<tr><td colspan="6" style="padding: 14px; text-align: center; color: #64748B;">No product sales recorded yet for your supplier account.</td></tr>';
     }
 
     if (typeof Chart === 'undefined') return;

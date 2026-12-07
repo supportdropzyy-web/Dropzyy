@@ -7798,4 +7798,172 @@ body.grocery-mode-active .product-img {
     background: #FEF08A;
 }
 
+/* Admin & Supplier Ratings, Best Sellers & Customer Feedback Insights Panels */
+.insights-dashboard-panel {
+    background: linear-gradient(135deg, #FFFBEB 0%, #FFFFFF 55%, #F0FDF4 100%);
+    border: 1.5px solid #FDE68A;
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+}
+.insights-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+.insights-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+}
+.insights-kpi-box {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 10px 12px;
+}
+.insights-kpi-box .kpi-lbl {
+    font-size: 0.7rem;
+    font-weight: 800;
+    color: #64748B;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+.insights-kpi-box .kpi-val {
+    font-size: 1.15rem;
+    font-weight: 900;
+    color: #0F172A;
+    margin: 2px 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.insights-kpi-box .kpi-sub {
+    font-size: 0.72rem;
+    color: #047857;
+    font-weight: 700;
+}
+.insights-tabs-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+.insights-tab-btn {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #334155;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.insights-tab-btn.active {
+    background: #0F172A;
+    color: #FFFFFF;
+    border-color: #0F172A;
+}
+.insights-split-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 12px;
+}
+.insights-subcard {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 12px;
+}
+.insights-subcard h5 {
+    margin: 0 0 10px 0;
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: #0F172A;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.insights-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 290px;
+    overflow-y: auto;
+}
+.insights-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid #F1F5F9;
+    border-radius: 10px;
+    background: #F8FAFC;
+}
+.insights-row img {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    object-fit: cover;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    flex-shrink: 0;
+}
+.insights-row-main {
+    flex: 1;
+    min-width: 0;
+}
+.insights-row-title {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #0F172A;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.insights-row-meta {
+    font-size: 0.72rem;
+    color: #64748B;
+    margin-top: 2px;
+}
+.insights-feedback-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 10px 12px;
+}
+.sup-metric-pill-rating {
+    background: #FEF9C3;
+    color: #854D0E;
+    border: 1px solid #FDE047;
+    font-size: 0.7rem;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+.sup-metric-pill-sold {
+    background: #ECFDF5;
+    color: #065F46;
+    border: 1px solid #A7F3D0;
+    font-size: 0.7rem;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
 

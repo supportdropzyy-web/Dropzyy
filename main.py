@@ -4571,46 +4571,47 @@ def _is_direct_mandi_product_record(product_id: str, comp_name: str, sup_name: s
         return True
     return False
 
-def _assert_supplier_owns_product(_supplier: dict, product_id: str, db: Session):
+def _caller_owns_record(_supplier: dict, product_id: str, comp_raw: Any, sup_raw: Any, p_uid_raw: Any) -> bool:
     if _is_caller_admin(_supplier):
-        return
+        return True
     is_mandi_mgr = _is_mandi_manager(_supplier)
     caller_name = str(_supplier.get("supplier_company_name") or _supplier.get("username") or "").strip().lower()
     caller_uname = str(_supplier.get("username") or "").strip().lower()
     caller_id = str(_supplier.get("sub") or "").strip()
     allowed_names = {x for x in (caller_name, caller_uname) if x}
 
-    def _check_ownership(comp_raw: str, sup_raw: str, p_uid_raw: str) -> bool:
-        comp_s = str(comp_raw or "").strip()
-        sup_s = str(sup_raw or "").strip()
-        uid_s = str(p_uid_raw or "").strip()
-        names = {comp_s.lower(), sup_s.lower()} - {""}
-        is_direct_item = _is_direct_mandi_product_record(product_id, comp_s, sup_s)
-        if is_mandi_mgr:
-            if is_direct_item:
-                return True
-            # Never allow Direct Mandi manager to own a named non-Mandi partner store (e.g. Bhupesh)
-            if names:
-                return False
-            return bool(caller_id and uid_s == caller_id)
-        # Non-Mandi suppliers cannot own Direct Mandi products
+    comp_s = str(comp_raw or "").strip()
+    sup_s = str(sup_raw or "").strip()
+    uid_s = str(p_uid_raw or "").strip()
+    names = {comp_s.lower(), sup_s.lower()} - {""}
+    is_direct_item = _is_direct_mandi_product_record(product_id, comp_s, sup_s)
+    if is_mandi_mgr:
         if is_direct_item:
-            return False
-        if names & allowed_names:
             return True
         if names:
             return False
         return bool(caller_id and uid_s == caller_id)
+    if is_direct_item:
+        return False
+    if names & allowed_names:
+        return True
+    if names:
+        return False
+    return bool(caller_id and uid_s == caller_id)
+
+def _assert_supplier_owns_product(_supplier: dict, product_id: str, db: Session):
+    if _is_caller_admin(_supplier):
+        return
 
     m_prod = mongo_db.mongo_get_product_by_id(product_id) if mongo_db.is_mongo_active() else None
     if m_prod:
-        if _check_ownership(m_prod.get("supplier_company_name"), m_prod.get("supplier_name"), m_prod.get("supplier_user_id")):
+        if _caller_owns_record(_supplier, product_id, m_prod.get("supplier_company_name"), m_prod.get("supplier_name"), m_prod.get("supplier_user_id")):
             return
         raise HTTPException(status_code=403, detail="Forbidden: You can only manage your own store products.")
 
     existing = db.query(models.Product).filter(models.Product.id == product_id).first()
     if existing:
-        if _check_ownership(None, existing.supplier_name, existing.supplier_user_id):
+        if _caller_owns_record(_supplier, product_id, None, existing.supplier_name, existing.supplier_user_id):
             return
         raise HTTPException(status_code=403, detail="Forbidden: You can only manage your own store products.")
 
@@ -8102,6 +8103,234 @@ def get_restaurant_revenue_analytics(
         "status": "success",
         "total_restaurants": len(result),
         "restaurants": result
+    }
+
+
+@app.get("/api/analytics/product-insights")
+def get_product_insights(
+    store: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_supplier)
+):
+    """
+    Aggregates real customer ratings, review feedback, and non-cancelled unit sales per product
+    from MongoDB Atlas (or SQLite fallback), strictly scoped for Admin or the logged-in Supplier.
+    """
+    is_admin = _is_caller_admin(caller)
+    store_filter = str(store or "").strip().lower() if is_admin else ""
+    use_mongo = mongo_db.is_mongo_active()
+
+    def _canon_store_label(pid: str, comp_raw: Any, sup_raw: Any) -> str:
+        c = str(comp_raw or "").strip()
+        s = str(sup_raw or "").strip()
+        if _is_direct_mandi_product_record(pid, c, s):
+            return "Dropzyy Direct Mandi"
+        return c or s or "Dropzyy Partner"
+
+    # 1. Load products scoped to caller (+ optional Admin store filter)
+    if use_mongo:
+        raw_prods = mongo_db.mongo_get_all_products()
+        raw_orders = mongo_db.mongo_get_all_orders()
+        raw_ratings = mongo_db.mongo_get_all_product_ratings()
+    else:
+        raw_prods = [
+            {
+                "id": p.id,
+                "title": p.title,
+                "category": p.category,
+                "price": p.price,
+                "image": p.image,
+                "supplier_name": p.supplier_name,
+                "supplier_company_name": getattr(p, "supplier_company_name", None) or p.supplier_name,
+                "supplier_user_id": str(p.supplier_user_id or ""),
+                "rating": p.rating,
+                "reviews_count": p.reviews_count,
+            }
+            for p in db.query(models.Product).all()
+        ]
+        raw_orders = [
+            {
+                "id": o.id,
+                "status": o.status,
+                "items_json": o.items_json,
+                "date": o.date,
+            }
+            for o in db.query(models.Order).all()
+        ]
+        raw_ratings = _sqlite_rating_rows_to_dicts(
+            db.query(models.ProductRating).order_by(models.ProductRating.updated_at.desc()).all()
+        )
+
+    store_names_set = set()
+    product_stats: Dict[str, Dict[str, Any]] = {}
+    for p in raw_prods:
+        pid = mongo_db._normalize_rating_product_id(p.get("id") or p.get("_id") or "")
+        if not pid:
+            continue
+        comp_raw = p.get("supplier_company_name")
+        sup_raw = p.get("supplier_name")
+        uid_raw = p.get("supplier_user_id")
+        if not _caller_owns_record(caller, pid, comp_raw, sup_raw, uid_raw):
+            continue
+        store_lbl = _canon_store_label(pid, comp_raw, sup_raw)
+        store_names_set.add(store_lbl)
+        if store_filter and store_filter != "all" and store_lbl.lower() != store_filter:
+            continue
+        product_stats[pid] = {
+            "product_id": pid,
+            "title": str(p.get("title") or "Product"),
+            "category": str(p.get("category") or ""),
+            "supplier_name": store_lbl,
+            "image": str(p.get("image") or "dropzyy-logo.png"),
+            "price": float(p.get("price") or 0.0),
+            "average_rating": 0.0,
+            "reviews_count": 0,
+            "ratings_sum": 0.0,
+            "units_sold": 0,
+            "orders_count": 0,
+            "revenue": 0.0,
+            "latest_review": "",
+            "latest_review_at": "",
+        }
+
+    # 2. Aggregate customer ratings strictly for authorized products
+    feedback_list: List[Dict[str, Any]] = []
+    for r in raw_ratings:
+        pid = mongo_db._normalize_rating_product_id(r.get("product_id") or "")
+        if pid not in product_stats:
+            continue
+        try:
+            r_val = float(r.get("rating", 0))
+        except Exception:
+            continue
+        if r_val < 1.0 or r_val > 5.0:
+            continue
+        ps = product_stats[pid]
+        ps["ratings_sum"] += r_val
+        ps["reviews_count"] += 1
+        review_txt = str(r.get("review") or "").strip()
+        updated_str = str(r.get("updated_at") or r.get("created_at") or "")
+        if review_txt and updated_str >= ps["latest_review_at"]:
+            ps["latest_review"] = review_txt
+            ps["latest_review_at"] = updated_str
+
+        feedback_list.append({
+            "id": str(r.get("id") or r.get("_id") or f"{pid}::{r.get('user_id', '')}"),
+            "product_id": pid,
+            "product_title": ps["title"],
+            "product_image": ps["image"],
+            "supplier_name": ps["supplier_name"],
+            "reviewer_name": str(r.get("reviewer_name") or r.get("username") or "Customer"),
+            "rating": round(r_val, 1),
+            "review": review_txt,
+            "verified_purchase": bool(r.get("verified_purchase", False)),
+            "updated_at": updated_str,
+        })
+
+    for ps in product_stats.values():
+        if ps["reviews_count"] > 0:
+            ps["average_rating"] = round(ps["ratings_sum"] / ps["reviews_count"], 1)
+
+    feedback_list.sort(key=lambda x: x.get("updated_at") or "", reverse=True)
+
+    # 3. Aggregate real non-cancelled unit sales & revenue
+    total_units_sold = 0
+    for o in raw_orders:
+        if str(o.get("status") or "").strip().lower() == "cancelled":
+            continue
+        raw_items = o.get("items")
+        if raw_items is None and o.get("items_json"):
+            try:
+                raw_items = json.loads(o.get("items_json") or "[]")
+            except Exception:
+                raw_items = []
+        seen_pids_in_order = set()
+        for it in (raw_items or []):
+            if not isinstance(it, dict):
+                continue
+            item_pid = mongo_db._normalize_rating_product_id(
+                it.get("baseProductId") or it.get("product_id") or it.get("id") or ""
+            )
+            if not item_pid or item_pid.startswith("parchi") or bool(it.get("is_parchi")):
+                continue
+            if item_pid not in product_stats:
+                comp_i = it.get("supplier_company_name")
+                sup_i = it.get("supplier_name") or it.get("supplierName")
+                uid_i = it.get("supplier_user_id")
+                if not _caller_owns_record(caller, item_pid, comp_i, sup_i, uid_i):
+                    continue
+                lbl_i = _canon_store_label(item_pid, comp_i, sup_i)
+                store_names_set.add(lbl_i)
+                if store_filter and store_filter != "all" and lbl_i.lower() != store_filter:
+                    continue
+                product_stats[item_pid] = {
+                    "product_id": item_pid,
+                    "title": str(it.get("baseTitle") or it.get("title") or "Product"),
+                    "category": str(it.get("category") or ""),
+                    "supplier_name": lbl_i,
+                    "image": str(it.get("image") or "dropzyy-logo.png"),
+                    "price": float(it.get("price") or 0.0),
+                    "average_rating": 0.0,
+                    "reviews_count": 0,
+                    "ratings_sum": 0.0,
+                    "units_sold": 0,
+                    "orders_count": 0,
+                    "revenue": 0.0,
+                    "latest_review": "",
+                    "latest_review_at": "",
+                }
+            qty = max(1, int(it.get("qty") or it.get("quantity") or 1))
+            price_val = float(it.get("price") or 0.0)
+            ps = product_stats[item_pid]
+            ps["units_sold"] += qty
+            ps["revenue"] = round(ps["revenue"] + (qty * price_val), 2)
+            total_units_sold += qty
+            if item_pid not in seen_pids_in_order:
+                ps["orders_count"] += 1
+                seen_pids_in_order.add(item_pid)
+
+    all_rows = []
+    for ps in product_stats.values():
+        row_clean = dict(ps)
+        row_clean.pop("ratings_sum", None)
+        all_rows.append(row_clean)
+
+    top_rated = sorted(
+        [x for x in all_rows if x["reviews_count"] > 0],
+        key=lambda x: (-x["average_rating"], -x["reviews_count"], -x["units_sold"])
+    )
+    top_selling = sorted(
+        [x for x in all_rows if x["units_sold"] > 0],
+        key=lambda x: (-x["units_sold"], -x["revenue"], -x["average_rating"])
+    )
+
+    total_reviews = len(feedback_list)
+    overall_avg = round(sum(f["rating"] for f in feedback_list) / total_reviews, 1) if total_reviews > 0 else 0.0
+    scope_label = "All Stores" if is_admin and (not store_filter or store_filter == "all") else (
+        store.strip() if (is_admin and store) else (
+            "Dropzyy Direct Mandi" if _is_mandi_manager(caller) else str(caller.get("supplier_company_name") or caller.get("username") or "Your Store")
+        )
+    )
+
+    return {
+        "status": "success",
+        "scope": scope_label,
+        "summary": {
+            "total_reviews": total_reviews,
+            "average_rating": overall_avg,
+            "rated_products_count": len(top_rated),
+            "total_units_sold": total_units_sold,
+            "top_selling_title": top_selling[0]["title"] if top_selling else "N/A",
+            "top_selling_units": top_selling[0]["units_sold"] if top_selling else 0,
+            "top_selling_revenue": top_selling[0]["revenue"] if top_selling else 0.0,
+            "highest_rated_title": top_rated[0]["title"] if top_rated else "N/A",
+            "highest_rated_score": top_rated[0]["average_rating"] if top_rated else 0.0,
+            "stores": sorted(store_names_set),
+        },
+        "top_rated_products": top_rated[:25],
+        "top_selling_products": top_selling[:25],
+        "all_products": all_rows,
+        "recent_feedback": feedback_list[:100],
     }
 
 # ==============================================================================
