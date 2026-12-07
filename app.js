@@ -5556,6 +5556,9 @@ async function loginUser(username, password) {
         renderRestaurants();
         renderProducts();
         closeModals();
+        if (typeof window.subscribeDropzyyPushNotifications === 'function') {
+            setTimeout(() => window.subscribeDropzyyPushNotifications(true), 400);
+        }
         const activeU = state.currentUser || apiUser;
         const displayName = activeU.supplier_company_name || activeU.full_name || activeU.username;
         showToast(`Welcome back, <strong>${displayName}</strong> (${activeU.role})!`, 'success');
@@ -13373,13 +13376,18 @@ window.registerDropzyyServiceWorker = async function() {
         console.log('Dropzyy ServiceWorker registered successfully:', reg.scope);
 
         // Listen for messages from sw.js when user clicks push notification
-        navigator.serviceWorker.addEventListener('message', event => {
-            if (event.data && event.data.type === 'DROPZYY_PUSH_OPEN_ORDER') {
-                if (typeof openLiveNotificationModal === 'function') {
-                    openLiveNotificationModal();
+        if (!window._dropzyySwMsgBound) {
+            window._dropzyySwMsgBound = true;
+            navigator.serviceWorker.addEventListener('message', event => {
+                if (event.data && event.data.type === 'DROPZYY_PUSH_OPEN_ORDER') {
+                    if (typeof window._routeNotificationDeepLink === 'function') {
+                        window._routeNotificationDeepLink(event.data);
+                    } else if (typeof openLiveNotificationModal === 'function') {
+                        openLiveNotificationModal();
+                    }
                 }
-            }
-        });
+            });
+        }
 
         return reg;
     } catch (err) {
@@ -13388,12 +13396,142 @@ window.registerDropzyyServiceWorker = async function() {
     }
 };
 
+window._syncNativePushEndpointToServer = async function(endpointUrl) {
+    if (!endpointUrl) return false;
+    const payload = {
+        endpoint: endpointUrl,
+        keys: {
+            p256dh: endpointUrl.startsWith('fcm://') ? 'fcm_native_device' : 'native_android_app_device_token',
+            auth: endpointUrl.startsWith('fcm://') ? 'fcm_native_auth' : 'native_android_auth'
+        },
+        role: (typeof state !== 'undefined' && state.currentUser && state.currentUser.role) || 'customer',
+        username: (typeof state !== 'undefined' && state.currentUser && state.currentUser.username) || ''
+    };
+
+    const headers = { 'Content-Type': 'application/json' };
+    const token = sessionStorage.getItem('dropzyy_auth_token') || localStorage.getItem('dropzyy_auth_token');
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const base = (typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api$/, '') : '');
+    const res = await fetch(`${base}/api/push/subscribe`, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify(payload)
+    });
+    try {
+        localStorage.setItem('dropzyy_native_push_endpoint', endpointUrl);
+    } catch (e) {}
+    return Boolean(res && res.ok);
+};
+
 window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
     const isNativeCapacitor = typeof window !== 'undefined' && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
 
     if (isNativeCapacitor) {
         try {
-            const LocalNotifications = window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+            const Plugins = window.Capacitor.Plugins || {};
+            const PushNotifications = Plugins.PushNotifications;
+            const LocalNotifications = Plugins.LocalNotifications;
+
+            if (PushNotifications) {
+                try {
+                    if (typeof PushNotifications.createChannel === 'function') {
+                        await PushNotifications.createChannel({
+                            id: 'dropzyy_alerts',
+                            name: 'Dropzyy Alerts & Offers',
+                            description: 'Order updates, flash deals, and app alerts',
+                            importance: 5,
+                            sound: 'default',
+                            visibility: 1,
+                            vibration: true,
+                            lights: true
+                        });
+                    }
+                } catch (chanErr) {
+                    console.warn('[FCM] createChannel notice:', chanErr);
+                }
+
+                if (!window._dropzyyFcmListenersBound) {
+                    window._dropzyyFcmListenersBound = true;
+
+                    PushNotifications.addListener('registration', async (tokenObj) => {
+                        try {
+                            const fcmToken = tokenObj && tokenObj.value ? String(tokenObj.value).trim() : '';
+                            if (!fcmToken) return;
+                            localStorage.setItem('dropzyy_fcm_token', fcmToken);
+                            const fcmEndpoint = `fcm://${fcmToken}`;
+                            const synced = await window._syncNativePushEndpointToServer(fcmEndpoint);
+                            if (window._dropzyyPushInteractiveRequest && synced && typeof showToast === 'function') {
+                                showToast('✅ Firebase Push Alerts Activated!', 'success');
+                            }
+                            window._dropzyyPushInteractiveRequest = false;
+                        } catch (regHandlerErr) {
+                            console.warn('[FCM] Token sync error:', regHandlerErr);
+                        }
+                    });
+
+                    PushNotifications.addListener('registrationError', (err) => {
+                        console.warn('[FCM] Registration error:', err);
+                        if (window._dropzyyPushInteractiveRequest && typeof showToast === 'function') {
+                            showToast('Could not register device for Firebase push notifications.', 'warning');
+                        }
+                        window._dropzyyPushInteractiveRequest = false;
+                    });
+
+                    PushNotifications.addListener('pushNotificationReceived', (notification) => {
+                        const title = (notification && notification.title) || 'Dropzyy Alert';
+                        const body = (notification && notification.body) || '';
+                        const data = (notification && notification.data) || {};
+                        if (typeof showToast === 'function') {
+                            showToast(`🔔 <strong>${title}</strong>${body ? ' — ' + body : ''}`, 'info');
+                        }
+                        const orderId = data.orderId ? String(data.orderId) : '';
+                        if (data.type === 'new_order' || (orderId && !orderId.startsWith('ADMIN-ALERT') && !orderId.startsWith('TEST-'))) {
+                            if (typeof openLiveNotificationModal === 'function') {
+                                setTimeout(() => openLiveNotificationModal(), 250);
+                            }
+                        }
+                    });
+
+                    PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+                        const data = (action && action.notification && action.notification.data) || {};
+                        if (typeof window._routeNotificationDeepLink === 'function') {
+                            setTimeout(() => window._routeNotificationDeepLink(data), 150);
+                        }
+                    });
+                }
+
+                let perm = await PushNotifications.checkPermissions();
+                if (!perm || perm.receive !== 'granted') {
+                    perm = await PushNotifications.requestPermissions();
+                }
+                if (!perm || perm.receive !== 'granted') {
+                    if (!isSilent && typeof showToast === 'function') {
+                        showToast('Please enable notifications in Android Settings to receive alerts', 'warning');
+                    }
+                    return false;
+                }
+
+                if (LocalNotifications) {
+                    try { await LocalNotifications.requestPermissions(); } catch (e) {}
+                }
+
+                if (!isSilent) window._dropzyyPushInteractiveRequest = true;
+                await PushNotifications.register();
+
+                // Immediately sync any previously cached FCM token so role/username updates after login
+                const cachedToken = localStorage.getItem('dropzyy_fcm_token');
+                if (cachedToken) {
+                    await window._syncNativePushEndpointToServer(`fcm://${cachedToken}`);
+                }
+
+                if (!isSilent && cachedToken && typeof showToast === 'function') {
+                    showToast('✅ Firebase App Notifications Activated!', 'success');
+                }
+                return true;
+            }
+
+            // Fallback if PushNotifications native bridge is unavailable
             if (LocalNotifications) {
                 const perm = await LocalNotifications.requestPermissions();
                 if (perm.display !== 'granted') {
@@ -13410,25 +13548,7 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
                 localStorage.setItem('dropzyy_native_device_id', nativeDeviceId);
             }
 
-            const payload = {
-                endpoint: `https://native.dropzyy.app/devices/${nativeDeviceId}`,
-                keys: {
-                    p256dh: 'native_android_app_device_token',
-                    auth: 'native_android_auth'
-                },
-                role: (state.currentUser && state.currentUser.role) || 'customer',
-                username: (state.currentUser && state.currentUser.username) || ''
-            };
-
-            const headers = { 'Content-Type': 'application/json' };
-            const token = sessionStorage.getItem('dropzyy_auth_token') || localStorage.getItem('dropzyy_auth_token');
-            if (token) headers['Authorization'] = `Bearer ${token}`;
-
-            await fetch(`${(typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api$/, '') : '')}/api/push/subscribe`, {
-                method: 'POST',
-                headers: headers,
-                body: JSON.stringify(payload)
-            });
+            await window._syncNativePushEndpointToServer(`https://native.dropzyy.app/devices/${nativeDeviceId}`);
 
             if (!isSilent && typeof showToast === 'function') {
                 showToast('✅ Android App Notifications Activated!', 'success');
@@ -20982,35 +21102,113 @@ function initPullToRefresh() {
 
 
 // -------------------------------------------------------------
-// GLOBAL PUSH NOTIFICATION CLICK LISTENER & STARTUP HANDLER
+// GLOBAL PUSH NOTIFICATION CLICK LISTENER, DEEP LINKS & STARTUP HANDLER
 // -------------------------------------------------------------
-if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+window._routeNotificationDeepLink = function(targetOrData) {
+    try {
+        const data = (typeof targetOrData === 'string') ? { url: targetOrData } : (targetOrData || {});
+        const rawUrl = String(data.url || '').trim();
+        const rawOrderId = data.orderId ? String(data.orderId).trim() : '';
+
+        if (/^(market:\/\/|https?:\/\/play\.google\.com)/i.test(rawUrl)) {
+            window.open(rawUrl, '_system');
+            return true;
+        }
+
+        const dedupeKey = `${rawUrl}|${rawOrderId}`;
+        const now = Date.now();
+        if (window._lastPushDeepLinkKey === dedupeKey && (now - (window._lastPushDeepLinkAt || 0)) < 600) {
+            return true;
+        }
+        window._lastPushDeepLinkKey = dedupeKey;
+        window._lastPushDeepLinkAt = now;
+
+        const parsedUrl = new URL(rawUrl || window.location.search || '/', window.location.origin);
+        const params = parsedUrl.searchParams;
+
+        const modeParam = (params.get('mode') || '').trim().toLowerCase();
+        const categoryParam = (params.get('category') || '').trim();
+        const productParam = (params.get('product') || '').trim();
+        const couponParam = (params.get('coupon') || '').trim().toUpperCase();
+        const openLiveOrderParam = (params.get('open_live_order') || '').trim();
+        const isOrderIdReal = rawOrderId && !rawOrderId.startsWith('ADMIN-ALERT') && !rawOrderId.startsWith('TEST-');
+
+        if ((modeParam === 'kirana' || modeParam === 'food') && typeof window.setStoreMode === 'function') {
+            window.setStoreMode(modeParam);
+        }
+
+        if (couponParam) {
+            try { sessionStorage.setItem('dropzyy_pending_coupon', couponParam); } catch (e) {}
+            const promoInput = document.getElementById('promoCodeInput');
+            if (promoInput) promoInput.value = couponParam;
+            if (typeof showToast === 'function') {
+                showToast(`🎟️ Offer code <strong>${couponParam}</strong> ready at checkout!`, 'success');
+            }
+        }
+
+        if (categoryParam) {
+            if (typeof window.selectCategoryFilter === 'function') {
+                window.selectCategoryFilter(categoryParam);
+            } else if (typeof state !== 'undefined') {
+                state.activeCategory = categoryParam;
+                if (typeof renderProducts === 'function') renderProducts();
+            }
+        }
+
+        if (productParam) {
+            let attempts = 0;
+            const tryOpenProduct = () => {
+                attempts += 1;
+                if (typeof state !== 'undefined' && Array.isArray(state.products) && state.products.length > 0) {
+                    if (typeof openQuickView === 'function') {
+                        openQuickView(productParam);
+                    }
+                    return;
+                }
+                if (attempts < 24) {
+                    setTimeout(tryOpenProduct, 250);
+                }
+            };
+            tryOpenProduct();
+            return true;
+        }
+
+        if (openLiveOrderParam || isOrderIdReal || (params.has('notification_click') && !categoryParam && !modeParam && !couponParam && !rawUrl.includes('?'))) {
+            const finalOrderId = openLiveOrderParam || (isOrderIdReal ? rawOrderId : '');
+            if (finalOrderId || openLiveOrderParam) {
+                setTimeout(() => {
+                    if (typeof openLiveNotificationModal === 'function') {
+                        openLiveNotificationModal();
+                    }
+                    if (finalOrderId && typeof showToast === 'function') {
+                        showToast(`🔔 Opened Order #${finalOrderId}`, 'info');
+                    }
+                }, 400);
+            }
+        }
+        return true;
+    } catch (e) {
+        console.warn('Deep link routing notice:', e);
+        return false;
+    }
+};
+
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !window._dropzyySwMsgBound) {
+    window._dropzyySwMsgBound = true;
     navigator.serviceWorker.addEventListener('message', event => {
         if (event.data && event.data.type === 'DROPZYY_PUSH_OPEN_ORDER') {
             console.log('[PUSH MESSAGE RECEIVED]', event.data);
             setTimeout(() => {
-                if (typeof openLiveNotificationModal === 'function') {
-                    openLiveNotificationModal();
-                }
-            }, 300);
+                window._routeNotificationDeepLink(event.data);
+            }, 250);
         }
     });
 }
 
 function handleNotificationStartupParams() {
     try {
-        const params = new URLSearchParams(window.location.search);
-        if (params.has('open_live_order') || params.has('notification_click')) {
-            const orderId = params.get('open_live_order');
-            console.log('[NOTIFICATION CLICK LAUNCH DETECTED]', { orderId });
-            setTimeout(() => {
-                if (typeof openLiveNotificationModal === 'function') {
-                    openLiveNotificationModal();
-                }
-                if (orderId && typeof showToast === 'function') {
-                    showToast(`🔔 Opened Order #${orderId}`, 'info');
-                }
-            }, 900);
+        if (window.location.search && window.location.search.length > 1) {
+            window._routeNotificationDeepLink(window.location.search);
         }
     } catch (e) {
         console.warn('Notification startup check notice:', e);
@@ -21123,15 +21321,25 @@ window.checkCurrentDevicePushStatus = async function() {
     const btnReg = document.getElementById('btnRegisterCurrentDevice');
 
     if (isNativeCapacitor) {
-        if (box) box.style.background = '#ECFDF5';
-        if (box) box.style.borderColor = '#A7F3D0';
-        if (dot) dot.style.background = '#10B981';
-        if (title) title.textContent = '✅ Native Android App Mode Active!';
-        if (sub) sub.textContent = 'Hardware notifications & sound are running directly via Android OS.';
+        const hasFcm = Boolean(localStorage.getItem('dropzyy_fcm_token'));
+        if (box) box.style.background = hasFcm ? '#ECFDF5' : '#FFFBEB';
+        if (box) box.style.borderColor = hasFcm ? '#A7F3D0' : '#FDE68A';
+        if (dot) dot.style.background = hasFcm ? '#10B981' : '#F59E0B';
+        if (title) title.textContent = hasFcm ? '✅ Firebase Native Push Active!' : '⚠️ Firebase Native Push Pending Registration';
+        if (sub) sub.textContent = hasFcm
+            ? 'Registered via Firebase Cloud Messaging (FCM) for lock-screen & background delivery.'
+            : 'Tap Enable Alerts on This Device to complete Firebase push registration.';
         if (btnReg) {
-            btnReg.textContent = '✓ Native App Active';
-            btnReg.style.background = '#059669';
-            btnReg.disabled = true;
+            if (hasFcm) {
+                btnReg.textContent = '✓ Firebase Push Active';
+                btnReg.style.background = '#059669';
+                btnReg.disabled = true;
+            } else {
+                btnReg.innerHTML = '<i class="fa-solid fa-mobile-screen"></i> Enable Alerts on This Device';
+                btnReg.style.background = '#0284C7';
+                btnReg.disabled = false;
+                btnReg.style.display = 'inline-flex';
+            }
         }
         return;
     }
@@ -21303,9 +21511,15 @@ window.sendAdminTestPush = async function(e) {
     }
 
     try {
+        const headers = { 'Content-Type': 'application/json' };
+        const token = sessionStorage.getItem('dropzyy_auth_token') || localStorage.getItem('dropzyy_auth_token');
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        const nativeEndpoint = localStorage.getItem('dropzyy_native_push_endpoint') || undefined;
+
         const res = await fetch(`${(typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api$/, '') : '')}/api/push/test`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' }
+            headers: headers,
+            body: JSON.stringify(nativeEndpoint ? { endpoint: nativeEndpoint } : {})
         });
         const data = await (res ? res.json().catch(() => ({})) : {});
         if (res && res.ok && data.success) {
@@ -21356,9 +21570,13 @@ window.handleSendPushBroadcast = async function(e) {
     }
 
     try {
+        const headers = { 'Content-Type': 'application/json' };
+        const token = sessionStorage.getItem('dropzyy_auth_token') || localStorage.getItem('dropzyy_auth_token');
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
         const res = await fetch(`${(typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api$/, '') : '')}/api/push/broadcast`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: headers,
             body: JSON.stringify({
                 title: title.trim(),
                 body: body.trim(),

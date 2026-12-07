@@ -63,16 +63,17 @@ self.addEventListener('notificationclick', function(event) {
     const orderId = notifData.orderId || null;
 
     // Build absolute URL (clients.openWindow strictly requires absolute URL)
+    const isOrderAlert = orderId && !String(orderId).startsWith('ADMIN-ALERT') && !String(orderId).startsWith('TEST-');
     let fullUrl;
     try {
         const u = new URL(rawUrl, self.location.origin);
-        if (orderId && !u.searchParams.has('open_live_order')) {
+        if (isOrderAlert && !u.searchParams.has('open_live_order')) {
             u.searchParams.set('open_live_order', String(orderId));
         }
         u.searchParams.set('notification_click', '1');
         fullUrl = u.href;
     } catch (e) {
-        fullUrl = self.location.origin + '/?notification_click=1' + (orderId ? '&open_live_order=' + encodeURIComponent(orderId) : '');
+        fullUrl = self.location.origin + '/?notification_click=1' + (isOrderAlert ? '&open_live_order=' + encodeURIComponent(orderId) : '');
     }
 
     event.waitUntil(

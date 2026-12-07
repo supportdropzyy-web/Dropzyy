@@ -2,6 +2,10 @@
 .env
 *.env
 !.env.example
+firebase-service-account*.json
+*firebase-adminsdk*.json
+android/app/google-services.json
+ios/App/App/GoogleService-Info.plist
 
 # Node & Capacitor
 node_modules/

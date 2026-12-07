@@ -482,6 +482,7 @@ class PushBroadcastPayload(BaseModel):
     target_role: Optional[str] = "all"
     target_username: Optional[str] = None
     url: Optional[str] = "/"
+    image: Optional[str] = None
 
 class PushSubscriptionCreate(BaseModel):
     endpoint: str

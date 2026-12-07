@@ -21,7 +21,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.application import MIMEApplication
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Tuple
 from pydantic import BaseModel
 from fastapi import FastAPI, Depends, HTTPException, status, Query, Response, Request, Body, UploadFile, File
 from fastapi.responses import Response, FileResponse
@@ -8820,6 +8820,204 @@ def get_vapid_config():
     data["private_key_path"] = pem_file
     return data
 
+
+_FCM_ENDPOINT_PREFIX = "fcm://"
+_LEGACY_NATIVE_PREFIX = "https://native.dropzyy.app/"
+
+
+def _is_fcm_endpoint(endpoint: str) -> bool:
+    return isinstance(endpoint, str) and endpoint.startswith(_FCM_ENDPOINT_PREFIX)
+
+
+def _extract_fcm_token(endpoint: str) -> str:
+    return endpoint[len(_FCM_ENDPOINT_PREFIX):].strip() if _is_fcm_endpoint(endpoint) else ""
+
+
+def _resolve_fcm_image_url(image_url: Optional[str]) -> Optional[str]:
+    cleaned = str(image_url or "").strip()
+    if not cleaned:
+        return None
+    if cleaned.startswith(("https://", "http://")):
+        return cleaned
+    if cleaned.startswith("/"):
+        base_url = os.environ.get("PUBLIC_BASE_URL", "https://freshkart-9j9b.onrender.com").rstrip("/")
+        return f"{base_url}{cleaned}"
+    return None
+
+
+def _cleanup_stale_push_endpoint(endpoint: str, db: Session) -> None:
+    """Remove expired or unregistered push tokens from both SQLite and MongoDB."""
+    if not endpoint:
+        return
+    try:
+        db.query(models.PushSubscription).filter(models.PushSubscription.endpoint == endpoint).delete()
+        db.commit()
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+    if mongo_db.is_mongo_active():
+        try:
+            mongo_db.mongo_delete_push_subscription(endpoint)
+        except Exception:
+            pass
+
+
+def _get_firebase_messaging():
+    """Initialize Firebase Admin SDK lazily from env JSON or local service account file."""
+    try:
+        import firebase_admin
+        from firebase_admin import credentials, messaging
+    except ImportError as imp_err:
+        print(f"[FCM INIT NOTICE] firebase-admin not installed: {imp_err}")
+        return None
+
+    if firebase_admin._apps:
+        return messaging
+
+    try:
+        raw_json = (os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON") or "").strip()
+        if raw_json:
+            if not raw_json.startswith("{") and len(raw_json) >= 2 and raw_json[0] == raw_json[-1] and raw_json[0] in ("'", '"'):
+                raw_json = raw_json[1:-1].strip()
+            cred_dict = json.loads(raw_json)
+            if isinstance(cred_dict.get("private_key"), str):
+                cred_dict["private_key"] = cred_dict["private_key"].replace("\\n", "\n")
+            cred = credentials.Certificate(cred_dict)
+            firebase_admin.initialize_app(cred)
+            return messaging
+
+        candidate_files = [
+            os.environ.get("FIREBASE_SERVICE_ACCOUNT_FILE") or "",
+            os.path.join(os.path.dirname(__file__), "firebase-service-account.json"),
+            os.path.join(os.path.dirname(__file__), "serviceAccountKey.json"),
+        ]
+        for fpath in candidate_files:
+            if fpath and os.path.isfile(fpath):
+                cred = credentials.Certificate(fpath)
+                firebase_admin.initialize_app(cred)
+                return messaging
+    except Exception as init_err:
+        print(f"[FCM INIT ERROR] Failed to initialize Firebase Admin SDK: {init_err}")
+        return None
+
+    return None
+
+
+def _send_fcm_push(token: str, payload_dict: dict) -> Tuple[bool, bool, str]:
+    """Send a push notification to a native device token via Firebase Cloud Messaging."""
+    messaging = _get_firebase_messaging()
+    if messaging is None:
+        return False, False, "Firebase Cloud Messaging is not configured on server (missing FIREBASE_SERVICE_ACCOUNT_JSON)."
+
+    title = str(payload_dict.get("title") or "Dropzyy Alert")
+    body = str(payload_dict.get("body") or "New update from Dropzyy!")
+    target_url = str(payload_dict.get("url") or "/")
+    resolved_image = _resolve_fcm_image_url(payload_dict.get("image"))
+
+    data_map = {
+        "title": title,
+        "body": body,
+        "url": target_url,
+        "orderId": str(payload_dict.get("orderId") or ""),
+        "type": str(payload_dict.get("type") or "dropzyy_push"),
+    }
+    if resolved_image:
+        data_map["image"] = resolved_image
+    if payload_dict.get("total") is not None:
+        data_map["total"] = str(payload_dict.get("total"))
+
+    message = messaging.Message(
+        notification=messaging.Notification(
+            title=title,
+            body=body,
+            image=resolved_image,
+        ),
+        data=data_map,
+        android=messaging.AndroidConfig(
+            priority="high",
+            ttl=datetime.timedelta(seconds=86400),
+            notification=messaging.AndroidNotification(
+                channel_id="dropzyy_alerts",
+                color="#10B981",
+                sound="default",
+            ),
+        ),
+        apns=messaging.APNSConfig(
+            headers={"apns-priority": "10"},
+            payload=messaging.APNSPayload(
+                aps=messaging.Aps(
+                    alert=messaging.ApsAlert(title=title, body=body),
+                    sound="default",
+                    badge=1,
+                    mutable_content=bool(resolved_image),
+                )
+            ),
+        ),
+        token=token,
+    )
+
+    try:
+        messaging.send(message)
+        return True, False, "Test push delivered to your device via Firebase!"
+    except (messaging.UnregisteredError, messaging.SenderIdMismatchError) as stale_err:
+        print(f"[FCM STALE TOKEN] Removing unregistered/mismatched FCM token: {stale_err}")
+        return False, True, "Device Firebase token expired or invalid. Please re-open the Dropzyy app to renew."
+    except Exception as exc:
+        err_text = str(exc)
+        err_lower = err_text.lower()
+        is_invalid_token = (
+            "not a valid fcm registration token" in err_lower
+            or "requested entity was not found" in err_lower
+            or "registration token is not valid" in err_lower
+        )
+        print(f"[FCM SEND ERROR] {err_text}")
+        return False, is_invalid_token, f"Firebase push error: {err_text}"
+
+
+def _dispatch_push_to_sub(sub_dict: dict, payload_dict: dict, config: Optional[dict] = None) -> Tuple[bool, bool, str]:
+    """Unified push dispatcher for both native FCM (`fcm://`) and browser VAPID Web Push endpoints."""
+    endpoint = str(sub_dict.get("endpoint") or "").strip()
+    if not endpoint:
+        return False, False, "Missing push subscription endpoint."
+
+    if _is_fcm_endpoint(endpoint):
+        fcm_token = _extract_fcm_token(endpoint)
+        if not fcm_token:
+            return False, True, "Empty Firebase device token."
+        return _send_fcm_push(fcm_token, payload_dict)
+
+    if endpoint.startswith(_LEGACY_NATIVE_PREFIX):
+        return False, False, "Device uses legacy local notification ID; update Dropzyy app to enable Firebase push."
+
+    from pywebpush import webpush, WebPushException
+    cfg = config or get_vapid_config()
+    sub_info = {
+        "endpoint": endpoint,
+        "keys": {
+            "p256dh": sub_dict.get("p256dh", ""),
+            "auth": sub_dict.get("auth", ""),
+        },
+    }
+    try:
+        webpush(
+            subscription_info=sub_info,
+            data=json.dumps(payload_dict),
+            vapid_private_key=cfg.get("private_key_path") or cfg["private_key"],
+            vapid_claims=cfg["claims"],
+            headers={"Urgency": "high", "TTL": "86400"},
+        )
+        return True, False, "Test push delivered to your device!"
+    except WebPushException as ex:
+        if ex.response is not None and ex.response.status_code in (404, 410):
+            return False, True, "Device token expired. Please click 'Enable Alerts on This Device' to renew."
+        return False, False, f"Push delivery notice: {str(ex)}"
+    except Exception as e:
+        if "Invalid EC key" in str(e) or "deserialize" in str(e):
+            return False, True, "Cleaned corrupted token. Please click 'Enable Alerts on This Device' to refresh."
+        return False, False, str(e)
+
 @app.get("/api/push/vapid-public-key")
 @app.get("/api/api/push/vapid-public-key")
 def get_vapid_public_key():
@@ -8950,7 +9148,6 @@ def get_push_subscribers_count(db: Session = Depends(get_db), _admin: dict = Dep
 @app.post("/api/push/test")
 @app.post("/api/api/push/test")
 async def test_push_notification(request: Request, db: Session = Depends(get_db), caller: dict = Depends(require_authenticated_user)):
-    from pywebpush import webpush, WebPushException
     config = get_vapid_config()
 
     body_data = {}
@@ -8984,54 +9181,20 @@ async def test_push_notification(request: Request, db: Session = Depends(get_db)
         if not target_sub:
             target_sub = subs[-1]
 
-    sub_info = {
-        "endpoint": target_sub["endpoint"],
-        "keys": {
-            "p256dh": target_sub["p256dh"],
-            "auth": target_sub["auth"]
-        }
-    }
-
-    test_payload = json.dumps({
+    test_payload_dict = {
         "title": "🔔 Dropzyy Order Alert Test",
         "body": "Your device is verified! Real orders will wake up your screen with sound.",
         "icon": "/dropzyy-logo.png",
         "badge": "/dropzyy-logo.png",
         "orderId": f"TEST-{int(time.time())}",
-        "url": "/"
-    })
+        "url": "/",
+        "type": "test_push",
+    }
 
-    try:
-        webpush(
-            subscription_info=sub_info,
-            data=test_payload,
-            vapid_private_key=config.get("private_key_path") or config["private_key"],
-            vapid_claims=config["claims"],
-            headers={"Urgency": "high", "TTL": "86400"}
-        )
-        return {"success": True, "message": "Test push delivered to your device!"}
-    except WebPushException as ex:
-        if ex.response is not None and ex.response.status_code in (404, 410):
-            try:
-                db.query(models.PushSubscription).filter(models.PushSubscription.endpoint == target_sub["endpoint"]).delete()
-                db.commit()
-            except Exception:
-                pass
-            if mongo_db.is_mongo_active():
-                mongo_db.mongo_delete_push_subscription(target_sub["endpoint"])
-            return {"success": False, "message": "Device token expired. Please click 'Enable Alerts on This Device' to renew."}
-        return {"success": False, "message": f"Push delivery notice: {str(ex)}"}
-    except Exception as e:
-        if "Invalid EC key" in str(e) or "deserialize" in str(e):
-            try:
-                db.query(models.PushSubscription).filter(models.PushSubscription.endpoint == target_sub["endpoint"]).delete()
-                db.commit()
-            except Exception:
-                pass
-            if mongo_db.is_mongo_active():
-                mongo_db.mongo_delete_push_subscription(target_sub["endpoint"])
-            return {"success": False, "message": "Cleaned corrupted token. Please click 'Enable Alerts on This Device' to refresh."}
-        return {"success": False, "message": str(e)}
+    delivered, is_stale, msg = _dispatch_push_to_sub(target_sub, test_payload_dict, config=config)
+    if is_stale:
+        _cleanup_stale_push_endpoint(target_sub["endpoint"], db)
+    return {"success": delivered, "message": msg}
 
 @app.post("/api/push/broadcast")
 @app.post("/api/api/push/broadcast")
@@ -9041,7 +9204,6 @@ def broadcast_push_notification(
     db: Session = Depends(get_db),
     _admin: dict = Depends(require_admin)
 ):
-    from pywebpush import webpush, WebPushException
     config = get_vapid_config()
     subs = get_all_active_push_subscriptions(db)
     if not subs:
@@ -9075,55 +9237,39 @@ def broadcast_push_notification(
 
     delivered_count = 0
     stale_endpoints = []
+    last_error = ""
 
-    notification_body = json.dumps({
+    notification_payload = {
         "title": payload.title or "📢 Dropzyy Alert",
         "body": payload.body or "New update from Dropzyy!",
         "icon": "/dropzyy-logo.png",
         "badge": "/dropzyy-logo.png",
         "url": payload.url or "/",
-        "orderId": f"ADMIN-ALERT-{int(time.time())}"
-    })
+        "image": (payload.image or "").strip() if getattr(payload, "image", None) else "",
+        "orderId": f"ADMIN-ALERT-{int(time.time())}",
+        "type": "admin_broadcast",
+    }
 
     for s in targets:
-        sub_info = {
-            "endpoint": s["endpoint"],
-            "keys": {
-                "p256dh": s["p256dh"],
-                "auth": s["auth"]
-            }
-        }
-        try:
-            webpush(
-                subscription_info=sub_info,
-                data=notification_body,
-                vapid_private_key=config.get("private_key_path") or config["private_key"],
-                vapid_claims=config["claims"],
-                headers={"Urgency": "high", "TTL": "86400"}
-            )
+        delivered, is_stale, msg = _dispatch_push_to_sub(s, notification_payload, config=config)
+        if delivered:
             delivered_count += 1
-        except WebPushException as ex:
-            if ex.response is not None and ex.response.status_code in (404, 410):
-                stale_endpoints.append(s["endpoint"])
-        except Exception as e:
-            print("[BROADCAST PUSH ERROR]", e)
+        else:
+            last_error = msg
+        if is_stale:
+            stale_endpoints.append(s["endpoint"])
 
     # Delete stale subscriptions
-    if stale_endpoints:
-        for ep in stale_endpoints:
-            try:
-                db.query(models.PushSubscription).filter(models.PushSubscription.endpoint == ep).delete()
-            except Exception:
-                pass
-            if mongo_db.is_mongo_active():
-                try:
-                    mongo_db.mongo_delete_push_subscription(ep)
-                except Exception:
-                    pass
-        try:
-            db.commit()
-        except Exception:
-            pass
+    for ep in stale_endpoints:
+        _cleanup_stale_push_endpoint(ep, db)
+
+    if delivered_count == 0 and last_error:
+        return {
+            "success": False,
+            "message": f"0 of {len(targets)} device(s) reached. {last_error}",
+            "delivered_count": 0,
+            "total_targets": len(targets),
+        }
 
     return {
         "success": True,
@@ -9135,10 +9281,9 @@ def broadcast_push_notification(
 
 def send_order_web_push(order_id: str, customer_info: dict, items: list, total_amount: float, db: Session):
     try:
-        from pywebpush import webpush, WebPushException
         config = get_vapid_config()
 
-        subs = db.query(models.PushSubscription).all()
+        subs = get_all_active_push_subscriptions(db)
         if not subs:
             return
 
@@ -9163,41 +9308,24 @@ def send_order_web_push(order_id: str, customer_info: dict, items: list, total_a
             "badge": "/dropzyy-logo.png",
             "orderId": str(order_id),
             "total": total_amount,
-            "url": f"/?open_live_order={order_id}"
+            "url": f"/?open_live_order={order_id}",
+            "type": "new_order",
         }
-        payload_json = json.dumps(payload_data)
 
         for sub in subs:
-            is_admin = sub.role in ("admin", "sub_admin")
-            is_relevant_supplier = sub.role == "supplier" and (not sub.username or sub.username.lower() in supplier_usernames)
+            s_role = (sub.get("role") or "customer").lower()
+            s_username = (sub.get("username") or "").lower()
+            is_admin = s_role in ("admin", "sub_admin")
+            is_relevant_supplier = s_role == "supplier" and (not s_username or s_username in supplier_usernames)
             if not (is_admin or is_relevant_supplier):
                 continue
 
-            sub_info = {
-                "endpoint": sub.endpoint,
-                "keys": {
-                    "p256dh": sub.p256dh,
-                    "auth": sub.auth
-                }
-            }
-            try:
-                webpush(
-                    subscription_info=sub_info,
-                    data=payload_json,
-                    vapid_private_key=config.get("private_key_path") or config["private_key"],
-                    vapid_claims=config["claims"],
-                    headers={"Urgency": "high", "TTL": "86400"}
-                )
-            except WebPushException as ex:
-                if ex.response is not None and ex.response.status_code in (404, 410):
-                    # Subscription is expired or invalid
-                    try:
-                        db.delete(sub)
-                        db.commit()
-                    except:
-                        pass
-            except Exception as e:
-                print(f"[PUSH SEND NOTICE] Error sending to {sub.endpoint[:40]}...: {e}")
+            delivered, is_stale, err_msg = _dispatch_push_to_sub(sub, payload_data, config=config)
+            if is_stale:
+                _cleanup_stale_push_endpoint(sub.get("endpoint", ""), db)
+            elif not delivered and err_msg:
+                ep_preview = str(sub.get("endpoint") or "")[:40]
+                print(f"[PUSH SEND NOTICE] {ep_preview}... -> {err_msg}")
     except Exception as overall_e:
         print("[WEB PUSH ENGINE NOTICE]", overall_e)
 
