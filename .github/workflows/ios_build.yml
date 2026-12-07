@@ -1,0 +1,67 @@
+name: Build Dropzyy iOS (Xcode)
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: 'Xcode Build Configuration'
+        required: true
+        default: 'Release'
+        type: choice
+        options:
+          - Release
+          - Debug
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies and sync Capacitor iOS
+        run: |
+          npm install
+          npx cap sync ios
+
+      - name: Show Xcode & Swift versions
+        run: xcodebuild -version
+
+      - name: Build Unsigned iOS Device Archive Verification
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration ${{ inputs.configuration }} \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios-device \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Build iOS Simulator App
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios-sim \
+            build
+          mkdir -p dist/ios
+          cp -R build/ios-device/Build/Products/${{ inputs.configuration }}-iphoneos/App.app dist/ios/Dropzyy-unsigned.app
+          cp -R build/ios-sim/Build/Products/Debug-iphonesimulator/App.app dist/ios/Dropzyy-simulator.app
+
+      - name: Upload iOS Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dropzyy-ios-builds
+          path: dist/ios
+          retention-days: 14

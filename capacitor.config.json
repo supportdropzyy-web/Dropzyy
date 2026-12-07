@@ -3,6 +3,9 @@
   "appName": "Dropzyy",
   "webDir": "www",
   "bundledWebRuntime": false,
+  "ios": {
+    "contentInset": "automatic"
+  },
   "server": {
     "url": "https://freshkart-9j9b.onrender.com",
     "cleartext": true,
