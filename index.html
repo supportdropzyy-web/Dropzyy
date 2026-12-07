@@ -2643,17 +2643,30 @@
                 </div>
 
                 <div class="form-group full-width" id="prodDatesGroup" style="background: #F0FDF4; border: 1.5px solid #BBF7D0; border-radius: 12px; padding: 12px; margin-top: 2px;">
-                    <div style="font-weight: 800; font-size: 0.84rem; color: #065F46; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
-                        <i class="fa-regular fa-calendar-check"></i> Grocery Manufacturing &amp; Expiry Dates (Optional)
+                    <div style="font-weight: 800; font-size: 0.84rem; color: #065F46; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                        <span><i class="fa-regular fa-calendar-check"></i> Grocery Manufacturing &amp; Expiry Dates (Optional)</span>
+                        <button type="button" id="clearAllProdDatesBtn" class="hidden" onclick="window.clearProductDateField('both')" style="background: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA; border-radius: 999px; font-size: 0.72rem; font-weight: 800; padding: 3px 10px; cursor: pointer;">
+                            <i class="fa-solid fa-xmark"></i> Remove Dates
+                        </button>
                     </div>
                     <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                         <div class="form-group" style="margin: 0;">
                             <label for="prodMfgDate" style="font-size: 0.78rem;">Manufacturing Date (Mfg)</label>
-                            <input type="date" id="prodMfgDate" class="admin-input">
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <input type="date" id="prodMfgDate" class="admin-input" style="flex: 1; min-width: 0;" oninput="if (window.syncProductDateClearButtons) window.syncProductDateClearButtons()" onchange="if (window.syncProductDateClearButtons) window.syncProductDateClearButtons()">
+                                <button type="button" id="clearProdMfgDateBtn" class="hidden" onclick="window.clearProductDateField('mfg')" title="Remove Manufacturing Date" aria-label="Remove Manufacturing Date" style="background: #FEE2E2; color: #DC2626; border: 1px solid #FECACA; border-radius: 8px; padding: 8px 10px; font-size: 0.78rem; font-weight: 800; cursor: pointer; flex-shrink: 0;">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
                         </div>
                         <div class="form-group" style="margin: 0;">
                             <label for="prodExpiryDate" style="font-size: 0.78rem;">Expiry / Best Before Date (Exp)</label>
-                            <input type="date" id="prodExpiryDate" class="admin-input">
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <input type="date" id="prodExpiryDate" class="admin-input" style="flex: 1; min-width: 0;" oninput="if (window.syncProductDateClearButtons) window.syncProductDateClearButtons()" onchange="if (window.syncProductDateClearButtons) window.syncProductDateClearButtons()">
+                                <button type="button" id="clearProdExpiryDateBtn" class="hidden" onclick="window.clearProductDateField('expiry')" title="Remove Expiry Date" aria-label="Remove Expiry Date" style="background: #FEE2E2; color: #DC2626; border: 1px solid #FECACA; border-radius: 8px; padding: 8px 10px; font-size: 0.78rem; font-weight: 800; cursor: pointer; flex-shrink: 0;">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -4230,7 +4243,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=7.7"></script>
+    <script src="app.js?v=7.8"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

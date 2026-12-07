@@ -503,6 +503,31 @@ window.toggleProductDatesGroup = function(catVal) {
     grp.classList.toggle('hidden', isFoodOnly);
 };
 
+window.syncProductDateClearButtons = function() {
+    const mfgEl = document.getElementById('prodMfgDate');
+    const expEl = document.getElementById('prodExpiryDate');
+    const mfgBtn = document.getElementById('clearProdMfgDateBtn');
+    const expBtn = document.getElementById('clearProdExpiryDateBtn');
+    const allBtn = document.getElementById('clearAllProdDatesBtn');
+    const hasMfg = Boolean(mfgEl && String(mfgEl.value || '').trim());
+    const hasExp = Boolean(expEl && String(expEl.value || '').trim());
+    if (mfgBtn) mfgBtn.classList.toggle('hidden', !hasMfg);
+    if (expBtn) expBtn.classList.toggle('hidden', !hasExp);
+    if (allBtn) allBtn.classList.toggle('hidden', !(hasMfg || hasExp));
+};
+
+window.clearProductDateField = function(target) {
+    const mfgEl = document.getElementById('prodMfgDate');
+    const expEl = document.getElementById('prodExpiryDate');
+    if ((target === 'mfg' || target === 'both') && mfgEl) {
+        mfgEl.value = '';
+    }
+    if ((target === 'expiry' || target === 'both') && expEl) {
+        expEl.value = '';
+    }
+    window.syncProductDateClearButtons();
+};
+
 window._buildProductDatesHtml = function(p, mode = 'card') {
     if (!p) return '';
     const mfg = window.formatGroceryDateDisplay(p.mfg_date);
@@ -10641,6 +10666,7 @@ window.openAddProductModal = function() {
     if (document.getElementById('prodExpiryDate')) document.getElementById('prodExpiryDate').value = '';
     if (typeof window.toggleProductDealConfigUI === 'function') window.toggleProductDealConfigUI();
     if (typeof window.toggleProductDatesGroup === 'function') window.toggleProductDatesGroup(document.getElementById('prodCategory')?.value);
+    if (typeof window.syncProductDateClearButtons === 'function') window.syncProductDateClearButtons();
 
     if (typeof window.clearProductImagePreview === 'function') {
         window.clearProductImagePreview();
@@ -10812,6 +10838,7 @@ window.openEditProductModal = function(productId) {
     if (document.getElementById('prodExpiryDate')) document.getElementById('prodExpiryDate').value = product.expiry_date || '';
     if (typeof window.toggleProductDealConfigUI === 'function') window.toggleProductDealConfigUI();
     if (typeof window.toggleProductDatesGroup === 'function') window.toggleProductDatesGroup(product.category);
+    if (typeof window.syncProductDateClearButtons === 'function') window.syncProductDateClearButtons();
 
     // Show image preview
     const previewWrap = document.getElementById('prodImagePreviewWrap');
