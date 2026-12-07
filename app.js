@@ -311,7 +311,7 @@ async function sendBillViaEmailJS(toEmail, toName, orderObj) {
 const DEFAULT_PRODUCTS = [
     {
         id: 'k1', title: 'Aashirvaad Shuddh Chakki Atta', category: 'staples', price: 245, originalPrice: 280,
-        unit: '5 kg Pack', rating: 4.9, reviewsCount: 1420,
+        unit: '5 kg Pack', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_atta.jpg',
         badge: '100% Whole Wheat', discount: '12% OFF',
         description: 'Made from 100% pure whole wheat grains ground in traditional chakkis for soft, fluffy rotis.',
@@ -322,7 +322,7 @@ const DEFAULT_PRODUCTS = [
     },
     {
         id: 'k2', title: 'Fortune Sunlite Sunflower Oil', category: 'oil', price: 145, originalPrice: 165,
-        unit: '1 Litre Pouch', rating: 4.8, reviewsCount: 890,
+        unit: '1 Litre Pouch', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_oil.jpg',
         badge: 'Light & Healthy', discount: '12% OFF',
         description: 'Light, healthy refined sunflower oil enriched with Vitamins A & D for daily Indian cooking.',
@@ -333,7 +333,7 @@ const DEFAULT_PRODUCTS = [
     },
     {
         id: 'k3', title: 'Fortune Premium Toor / Arhar Dal', category: 'staples', price: 160, originalPrice: 185,
-        unit: '1 kg Pack', rating: 4.8, reviewsCount: 650,
+        unit: '1 kg Pack', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_toor_dal.jpg',
         badge: 'Unpolished', discount: '13% OFF',
         description: 'Unpolished premium yellow split pigeon peas (Toor Dal) with natural flavor and rich protein.',
@@ -342,7 +342,7 @@ const DEFAULT_PRODUCTS = [
     },
     {
         id: 'k4', title: 'Daawat Rozana Super Basmati Rice', category: 'staples', price: 380, originalPrice: 450,
-        unit: '5 kg Pack', rating: 4.9, reviewsCount: 1100,
+        unit: '5 kg Pack', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_basmati.jpg',
         badge: 'Long Grain', discount: '15% OFF',
         description: 'Aged long-grain Basmati rice perfect for daily dal-rice, pulao, and biryani.',
@@ -351,7 +351,7 @@ const DEFAULT_PRODUCTS = [
     },
     {
         id: 'k5', title: 'Amul Pasteurised Butter', category: 'dairy', price: 275, originalPrice: 290,
-        unit: '500 g Pack', rating: 5.0, reviewsCount: 2300,
+        unit: '500 g Pack', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_butter.jpg',
         badge: 'Taste of India', discount: '5% OFF',
         description: 'Iconic salted Amul butter made from pure cow and buffalo milk cream. Perfect for parathas & toast.',
@@ -360,7 +360,7 @@ const DEFAULT_PRODUCTS = [
     },
     {
         id: 'k6', title: 'Tata Salt Vacuum Evaporated', category: 'staples', price: 28, originalPrice: 30,
-        unit: '1 kg Pack', rating: 4.9, reviewsCount: 1800,
+        unit: '1 kg Pack', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_salt.jpg',
         badge: 'Desh Ka Namak', discount: '7% OFF',
         description: 'India\'s favorite iodized salt ensuring mental development and daily health purity.',
@@ -369,7 +369,7 @@ const DEFAULT_PRODUCTS = [
     },
     {
         id: 'k7', title: 'Maggi 2-Minute Masala Noodles', category: 'snacks', price: 168, originalPrice: 180,
-        unit: '12 Packs Mega Saver', rating: 4.9, reviewsCount: 3100,
+        unit: '12 Packs Mega Saver', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/maggi_noodles.jpg',
         badge: 'All Time Favorite', discount: '7% OFF',
         description: 'The classic 2-minute instant noodles with signature roasted spices tastemaker.',
@@ -378,7 +378,7 @@ const DEFAULT_PRODUCTS = [
     },
     {
         id: 'k8', title: 'Fresh Ratnagiri Alphonso Mangoes', category: 'vegetables', price: 650, originalPrice: 800,
-        unit: '1 Dozen Box (12 Pcs)', rating: 4.9, reviewsCount: 780,
+        unit: '1 Dozen Box (12 Pcs)', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_mango.jpg',
         badge: 'Devgad Special', discount: '18% OFF',
         description: 'Authentic GI-tagged Ratnagiri Hapus mangoes naturally ripened in grass.',
@@ -387,7 +387,7 @@ const DEFAULT_PRODUCTS = [
     },
     {
         id: 'k9', title: 'Fresh Nashik Red Onions (Kanda)', category: 'vegetables', price: 35, originalPrice: 45,
-        unit: '1 kg Mesh Bag', rating: 4.7, reviewsCount: 450,
+        unit: '1 kg Mesh Bag', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_onion.jpg',
         badge: 'Mandi Fresh', discount: '22% OFF',
         description: 'Hand-sorted crisp Nashik red onions essential for tadka, gravies, and salads.',
@@ -398,7 +398,7 @@ const DEFAULT_PRODUCTS = [
     },
     {
         id: 'k10', title: 'Fresh Farm Potatoes (Aloo)', category: 'vegetables', price: 28, originalPrice: 35,
-        unit: '1 kg Pack', rating: 4.8, reviewsCount: 520,
+        unit: '1 kg Pack', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_potato.jpg',
         badge: 'Daily Need', discount: '20% OFF',
         description: 'Clean, firm potatoes perfect for aloo parathas, fries, and sabzi.',
@@ -409,7 +409,7 @@ const DEFAULT_PRODUCTS = [
     },
     {
         id: 'k11', title: 'Brooke Bond Red Label Tea', category: 'tea', price: 260, originalPrice: 290,
-        unit: '500 g Carton Pack', rating: 4.9, reviewsCount: 1600,
+        unit: '500 g Carton Pack', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_tea.jpg',
         badge: 'Swad Apne Pan Ka', discount: '10% OFF',
         description: 'Rich, strong CTC black tea leaves blend crafted for perfect Indian Masala Chai.',
@@ -418,7 +418,7 @@ const DEFAULT_PRODUCTS = [
     },
     {
         id: 'k12', title: 'Amul Taaza Toned Fresh Milk', category: 'dairy', price: 54, originalPrice: 56,
-        unit: '1 Litre Pouch', rating: 5.0, reviewsCount: 4200,
+        unit: '1 Litre Pouch', rating: 0, reviewsCount: 0,
         image: 'uploads/kirana/k_milk.jpg',
         badge: 'Daily Fresh', discount: '4% OFF',
         description: 'Homogenised toned milk packed under strict hygienic conditions. Ideal for chai and coffee.',
@@ -1526,8 +1526,9 @@ async function fetchProductsFromAPI() {
                         price: p.price,
                         originalPrice: p.original_price || p.price * 1.15,
                         unit: p.unit,
-                        rating: p.rating || 4.8,
-                        reviewsCount: p.reviews_count || 100,
+                        rating: (p.rating !== undefined && p.rating !== null) ? Number(p.rating) : 0,
+                        reviewsCount: (p.reviews_count !== undefined && p.reviews_count !== null) ? Number(p.reviews_count) : 0,
+                        reviews_count: (p.reviews_count !== undefined && p.reviews_count !== null) ? Number(p.reviews_count) : 0,
                         image: p.image,
                         badge: p.badge || 'Fresh Produce',
                         discount: p.discount || '10% OFF',
@@ -3117,6 +3118,26 @@ window.selectProductVariant = function(productId, variantIndex, context = 'grid'
     }
 };
 
+window._escapeRatingText = function(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+};
+
+window._renderProductRatingRowHtml = function(p) {
+    if (!p || !p.id) return '';
+    const r = Number(p.rating || 0);
+    const cnt = Number(p.reviewsCount !== undefined ? p.reviewsCount : (p.reviews_count || 0));
+    const safeId = String(p.id).replace(/'/g, "\\'");
+    if (cnt > 0 && r > 0) {
+        return `<div class="product-rating-row has-rating" onclick="event.stopPropagation(); openQuickView('${safeId}', { focusRating: true });" title="View customer reviews & rate this product"><i class="fa-solid fa-star" style="color:#F59E0B;"></i><span>${r.toFixed(1)}</span><span style="opacity:0.8;">(${cnt})</span><span class="rate-cta">• Rate</span></div>`;
+    }
+    return `<div class="product-rating-row" onclick="event.stopPropagation(); openQuickView('${safeId}', { focusRating: true });" title="Be the first customer to rate this product"><i class="fa-regular fa-star" style="color:#D97706;"></i><span class="rate-cta">Rate Product</span></div>`;
+};
+
 window.renderRestaurantMenuItemCard = function(p, isOpen) {
     const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
     const selectedIdx = (hasVariants && p._selectedVariantIndex !== undefined && p._selectedVariantIndex < p.variants.length) 
@@ -3157,6 +3178,7 @@ window.renderRestaurantMenuItemCard = function(p, isOpen) {
                     ${p.title}
                 </h4>
                 ${p.unit ? `<div style="font-size: 0.75rem; color: #64748B; margin-bottom: 3px;">${p.unit}</div>` : ''}
+                ${window._renderProductRatingRowHtml(p)}
                 
                 <!-- Stock Status Indicator Badge (Only 1 to 5 left or Out of Stock) -->
                 ${!inStock ? `
@@ -3470,7 +3492,7 @@ window._getGroceryShelfProducts = function(shelfKey, poolOverride = null) {
             return discB - discA;
         });
     } else {
-        remaining.sort((a, b) => ((Number(b.rating) || 4.8) * 10 + (Number(b.reviewsCount) || 100) * 0.01) - ((Number(a.rating) || 4.8) * 10 + (Number(a.reviewsCount) || 100) * 0.01));
+        remaining.sort((a, b) => ((Number(b.rating) || 0) * 10 + (Number(b.reviewsCount !== undefined ? b.reviewsCount : b.reviews_count) || 0) * 0.01) - ((Number(a.rating) || 0) * 10 + (Number(a.reviewsCount !== undefined ? a.reviewsCount : a.reviews_count) || 0) * 0.01));
     }
     return [...pinned, ...remaining].slice(0, 10);
 };
@@ -3482,7 +3504,12 @@ window._renderGroceryShelfCardHtml = function(p) {
     const badgeHtml = p.is_deal_item
         ? `<span class="gs-disc-pill is-steal">⚡ ₹${price} DEAL</span>`
         : (pct > 0 ? `<span class="gs-disc-pill">↓${pct}%</span>` : '');
-    const ratingVal = Number(p.rating || 4.8).toFixed(1);
+    const revCount = Number(p.reviewsCount !== undefined ? p.reviewsCount : (p.reviews_count || 0));
+    const ratingNum = Number(p.rating || 0);
+    const safePid = String(p.id || '').replace(/'/g, "\\'");
+    const ratingPillHtml = (revCount > 0 && ratingNum > 0)
+        ? `<span class="gs-rating-pill" onclick="event.stopPropagation(); openQuickView('${safePid}', { focusRating: true });" title="${revCount} customer rating${revCount === 1 ? '' : 's'} — Click to rate">${ratingNum.toFixed(1)} <i class="fa-solid fa-star"></i></span>`
+        : `<span class="gs-rating-pill is-unrated" onclick="event.stopPropagation(); openQuickView('${safePid}', { focusRating: true });" title="Be the first to rate this item"><i class="fa-regular fa-star"></i> Rate</span>`;
     const cartMatch = state.cart.find(ci => String(ci.id) === String(p.id) || String(ci.baseProductId) === String(p.id));
     const inCartQty = cartMatch ? Number(cartMatch.qty || 0) : 0;
     const addControl = inCartQty > 0
@@ -3497,7 +3524,7 @@ window._renderGroceryShelfCardHtml = function(p) {
             <div class="gs-img-box">
                 <img src="${p.image || 'dropzyy-logo.png'}" alt="${p.title}" loading="lazy" onerror="this.src='dropzyy-logo.png'">
                 ${badgeHtml}
-                <span class="gs-rating-pill">${ratingVal} <i class="fa-solid fa-star"></i></span>
+                ${ratingPillHtml}
                 ${addControl}
             </div>
             <span class="gs-weight-pill">${p.unit || 'Pack'}</span>
@@ -3709,7 +3736,7 @@ function renderProducts() {
     } else if (state.sortBy === 'price-high') {
         filtered.sort((a, b) => b.price - a.price);
     } else if (state.sortBy === 'rating') {
-        filtered.sort((a, b) => b.rating - a.rating);
+        filtered.sort((a, b) => ((Number(b.rating) || 0) - (Number(a.rating) || 0)) || ((Number(b.reviewsCount) || 0) - (Number(a.reviewsCount) || 0)));
     } else if (state.activeShelfFilter) {
         filtered.sort((a, b) => (Number(a.shelf_priority) || 100) - (Number(b.shelf_priority) || 100));
     }
@@ -3854,6 +3881,7 @@ function renderProducts() {
                     </div>
                     <h3 class="product-title">${product.title}</h3>
                     <div class="product-unit">${product.unit}</div>
+                    ${window._renderProductRatingRowHtml(product)}
                     
                     <!-- Supplier Name Tag -->
                     <div class="product-supplier-tag">
@@ -10610,8 +10638,9 @@ function saveProduct(productData, isEdit = false) {
             price: productData.price,
             originalPrice: productData.original_price,
             unit: productData.unit,
-            rating: 5.0,
-            reviewsCount: 1,
+            rating: 0,
+            reviewsCount: 0,
+            reviews_count: 0,
             image: productData.image,
             badge: productData.badge || 'Fresh Produce',
             discount: productData.discount || '10% OFF',
@@ -10790,10 +10819,256 @@ function updateWishlistUI() {
     if (wishlistBadge) wishlistBadge.textContent = state.wishlist.size;
 }
 
-// 13. QUICK VIEW MODAL
-function openQuickView(productId) {
-    const product = state.products.find(p => String(p.id) === String(productId));
-    if (!product) return;
+// 13. QUICK VIEW MODAL & REAL CUSTOMER RATINGS SYSTEM
+window._getAuthTokenForRatings = function() {
+    return (typeof state !== 'undefined' && state.currentUser && (state.currentUser.access_token || state.currentUser.token))
+        || sessionStorage.getItem('dropzyy_auth_token')
+        || localStorage.getItem('dropzyy_auth_token')
+        || '';
+};
+
+window._applyProductRatingSummaryToState = function(productId, summary) {
+    if (!summary || typeof state === 'undefined' || !Array.isArray(state.products)) return;
+    const cleanId = String(productId || '').replace(/__v_.*$/, '');
+    const avg = Number(summary.average_rating || 0);
+    const cnt = Number(summary.reviews_count || 0);
+    state.products.forEach(p => {
+        if (String(p.id).replace(/__v_.*$/, '') === cleanId) {
+            p.rating = avg;
+            p.reviewsCount = cnt;
+            p.reviews_count = cnt;
+        }
+    });
+    if (typeof renderProducts === 'function') renderProducts();
+    if (typeof renderGroceryShowcases === 'function') renderGroceryShowcases();
+    if (state.activeModalRestaurant && typeof renderRestaurantMenuModalContent === 'function' && document.getElementById('restaurantMenuModal')?.classList.contains('active')) {
+        renderRestaurantMenuModalContent(state.activeModalRestaurant);
+    }
+};
+
+window.selectQuickViewStar = function(starVal) {
+    const picked = Math.max(1, Math.min(5, parseInt(starVal, 10) || 5));
+    window._qvSelectedRating = picked;
+    document.querySelectorAll('#qvStarPicker .qv-star-btn').forEach(btn => {
+        const v = parseInt(btn.dataset.star || '0', 10);
+        const active = v <= picked;
+        btn.classList.toggle('active', active);
+        const ic = btn.querySelector('i');
+        if (ic) ic.className = active ? 'fa-solid fa-star' : 'fa-regular fa-star';
+    });
+    const lbl = document.getElementById('qvSelectedRatingText');
+    if (lbl) {
+        const labels = { 1: '1★ Poor', 2: '2★ Fair', 3: '3★ Good', 4: '4★ Very Good', 5: '5★ Excellent' };
+        lbl.textContent = labels[picked] || `${picked}★`;
+    }
+};
+
+window._renderQuickViewRatingsSection = function(productId, summary) {
+    const wrap = document.getElementById('qvRatingsSection');
+    const inlineBadge = document.getElementById('qvRatingBadge');
+    const avg = Number(summary && summary.average_rating ? summary.average_rating : 0);
+    const cnt = Number(summary && summary.reviews_count ? summary.reviews_count : 0);
+    const userRating = summary ? summary.user_rating : null;
+    const ratings = (summary && Array.isArray(summary.ratings)) ? summary.ratings : [];
+
+    if (inlineBadge) {
+        if (cnt > 0 && avg > 0) {
+            inlineBadge.className = 'qv-rating-badge-inline';
+            inlineBadge.innerHTML = `<i class="fa-solid fa-star" style="color:#F59E0B;"></i> ${avg.toFixed(1)} (${cnt} Rating${cnt === 1 ? '' : 's'})`;
+        } else {
+            inlineBadge.className = 'qv-rating-badge-inline is-empty';
+            inlineBadge.innerHTML = `<i class="fa-regular fa-star"></i> No ratings yet`;
+        }
+    }
+
+    if (!wrap) return;
+    const selectedStar = userRating ? Math.max(1, Math.min(5, Math.round(Number(userRating.rating)))) : (window._qvSelectedRating || 0);
+    if (userRating) window._qvSelectedRating = selectedStar;
+    const safePid = String(productId || '').replace(/'/g, "\\'");
+    const isLoggedIn = Boolean(typeof state !== 'undefined' && state.currentUser && window._getAuthTokenForRatings());
+
+    const rateFormHtml = isLoggedIn ? `
+        <div class="qv-rate-box">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                <strong style="font-size:0.88rem; color:#065F46;">
+                    <i class="fa-solid fa-star text-warning"></i> ${userRating ? 'Your Rating & Review (Editable)' : 'Rate This Product'}
+                </strong>
+                <span id="qvSelectedRatingText" style="font-size:0.78rem; font-weight:800; color:#047857;">
+                    ${selectedStar > 0 ? `${selectedStar}★ Selected` : 'Tap a star (1–5)'}
+                </span>
+            </div>
+            <div class="qv-star-picker" id="qvStarPicker">
+                ${[1, 2, 3, 4, 5].map(st => `
+                    <button type="button" class="qv-star-btn ${st <= selectedStar ? 'active' : ''}" data-star="${st}" onclick="selectQuickViewStar(${st})" aria-label="${st} Star">
+                        <i class="${st <= selectedStar ? 'fa-solid' : 'fa-regular'} fa-star"></i>
+                    </button>
+                `).join('')}
+            </div>
+            <textarea id="qvReviewTextInput" class="qv-review-textarea" maxlength="400" placeholder="Optional: Share feedback about freshness, packaging, or quality...">${userRating ? window._escapeRatingText(userRating.review || '') : ''}</textarea>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="qvSubmitRatingBtn" class="btn btn-primary btn-sm" onclick="submitProductRating('${safePid}')" style="font-weight:800; padding:7px 14px; border-radius:8px;">
+                    <i class="fa-solid fa-paper-plane"></i> ${userRating ? 'Update Rating' : 'Submit Rating'}
+                </button>
+                ${userRating ? `
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="deleteMyProductRating('${safePid}')" style="color:#DC2626; border-color:#FECACA; background:#FEF2F2; font-weight:700; padding:6px 12px; border-radius:8px;">
+                        <i class="fa-solid fa-trash-can"></i> Remove Rating
+                    </button>
+                ` : ''}
+            </div>
+        </div>
+    ` : `
+        <div class="qv-rate-box" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+            <div>
+                <strong style="font-size:0.86rem; color:#065F46; display:block;"><i class="fa-solid fa-star text-warning"></i> Bought or tried this item?</strong>
+                <span style="font-size:0.78rem; color:#047857;">Log in to rate 1–5 stars and post a review saved to your account.</span>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="closeModals(); openAuthModal();" style="font-weight:800; border-radius:8px;">
+                <i class="fa-solid fa-right-to-bracket"></i> Log In to Rate
+            </button>
+        </div>
+    `;
+
+    const reviewsHtml = ratings.length > 0 ? ratings.map(r => {
+        const starNum = Math.max(1, Math.min(5, Math.round(Number(r.rating || 0))));
+        const starsDisplay = '<i class="fa-solid fa-star" style="color:#F59E0B;"></i>'.repeat(starNum)
+            + '<i class="fa-regular fa-star" style="color:#CBD5E1;"></i>'.repeat(5 - starNum);
+        const dateStr = r.updated_at ? new Date(r.updated_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+        return `
+            <div class="qv-review-item">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <strong style="font-size:0.84rem; color:#0F172A;">${window._escapeRatingText(r.reviewer_name || 'Customer')}</strong>
+                        ${r.verified_purchase ? `<span class="qv-verified-badge"><i class="fa-solid fa-circle-check"></i> Verified Buyer</span>` : ''}
+                    </div>
+                    <span style="font-size:0.74rem; color:#64748B;">${starsDisplay} ${dateStr ? `• ${dateStr}` : ''}</span>
+                </div>
+                ${r.review ? `<p style="margin:0; font-size:0.82rem; color:#334155; line-height:1.4;">${window._escapeRatingText(r.review)}</p>` : `<span style="font-size:0.76rem; color:#64748B;">Rated ${starNum}/5 stars</span>`}
+            </div>
+        `;
+    }).join('') : `
+        <div style="padding:12px; text-align:center; background:#F8FAFC; border:1px dashed #CBD5E1; border-radius:10px; font-size:0.82rem; color:#64748B;">
+            No customer ratings yet. Be the first shopper to rate this product!
+        </div>
+    `;
+
+    wrap.innerHTML = `
+        <div class="qv-ratings-header">
+            <h3 style="margin:0; font-size:1rem; font-weight:800; color:#0F172A; display:flex; align-items:center; gap:6px;">
+                <i class="fa-solid fa-star text-warning"></i> Customer Ratings &amp; Reviews
+            </h3>
+            <div class="qv-rating-score-card">
+                <div class="qv-score-big"><i class="fa-solid fa-star"></i> ${cnt > 0 ? avg.toFixed(1) : '—'}</div>
+                <div style="font-size:0.78rem; color:#475569; font-weight:700;">
+                    ${cnt > 0 ? `Based on <strong>${cnt}</strong> customer rating${cnt === 1 ? '' : 's'}` : '0 customer ratings so far'}
+                </div>
+            </div>
+        </div>
+        ${rateFormHtml}
+        <div class="qv-reviews-list" id="qvReviewsList">${reviewsHtml}</div>
+    `;
+};
+
+window.loadProductRatings = async function(productId) {
+    const cleanId = String(productId || '').replace(/__v_.*$/, '');
+    try {
+        const token = window._getAuthTokenForRatings();
+        const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+        const res = await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(cleanId)}/ratings?_t=${Date.now()}`, { headers }, 8000);
+        if (res && res.ok) {
+            const summary = await res.json();
+            window._renderQuickViewRatingsSection(cleanId, summary);
+            return summary;
+        }
+    } catch (e) {
+        console.warn('Could not load product ratings:', e);
+    }
+    const prod = (state.products || []).find(p => String(p.id).replace(/__v_.*$/, '') === cleanId);
+    window._renderQuickViewRatingsSection(cleanId, {
+        product_id: cleanId,
+        average_rating: Number(prod?.rating || 0),
+        reviews_count: Number(prod?.reviewsCount || 0),
+        user_rating: null,
+        ratings: []
+    });
+    return null;
+};
+
+window.submitProductRating = async function(productId) {
+    const token = window._getAuthTokenForRatings();
+    if (!state.currentUser || !token) {
+        showToast('Please log in to submit your rating.', 'info');
+        closeModals();
+        openAuthModal();
+        return;
+    }
+    const cleanId = String(productId || '').replace(/__v_.*$/, '');
+    const ratingVal = Number(window._qvSelectedRating || 0);
+    if (ratingVal < 1 || ratingVal > 5) {
+        showToast('Please select 1 to 5 stars first.', 'info');
+        return;
+    }
+    const reviewText = document.getElementById('qvReviewTextInput') ? document.getElementById('qvReviewTextInput').value.trim() : '';
+    const btn = document.getElementById('qvSubmitRatingBtn');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(cleanId)}/ratings`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ rating: ratingVal, review: reviewText })
+        }, 10000);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showToast(data.detail || 'Could not save rating.', 'info');
+            return;
+        }
+        window._renderQuickViewRatingsSection(cleanId, data);
+        window._applyProductRatingSummaryToState(cleanId, data);
+        showToast(`⭐ Saved ${ratingVal}/5 rating! Thank you for your feedback.`, 'success');
+    } catch (err) {
+        showToast('Unable to save rating right now. Please try again.', 'info');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
+window.deleteMyProductRating = async function(productId) {
+    const token = window._getAuthTokenForRatings();
+    if (!state.currentUser || !token) return;
+    const cleanId = String(productId || '').replace(/__v_.*$/, '');
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(cleanId)}/ratings`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, 10000);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showToast(data.detail || 'Could not remove rating.', 'info');
+            return;
+        }
+        window._qvSelectedRating = 0;
+        window._renderQuickViewRatingsSection(cleanId, data);
+        window._applyProductRatingSummaryToState(cleanId, data);
+        showToast('Your rating was removed.', 'info');
+    } catch (err) {
+        showToast('Unable to remove rating right now.', 'info');
+    }
+};
+
+function openQuickView(productId, opts = {}) {
+    const cleanTargetId = String(productId || '').replace(/__v_.*$/, '');
+    const product = state.products.find(p => String(p.id) === String(productId))
+        || state.products.find(p => String(p.id).replace(/__v_.*$/, '') === cleanTargetId);
+    if (!product) {
+        showToast('Product details are no longer available.', 'info');
+        return;
+    }
+
+    if (typeof closeModals === 'function') closeModals();
+    document.body.classList.add('modal-open');
+    window._qvSelectedRating = 0;
 
     const sName = product.supplierName || product.supplier_name || 'Dropzyy Direct';
     const storeCheck = isSupplierStoreOpen(product);
@@ -10808,12 +11083,19 @@ function openQuickView(productId) {
         : 0;
     const activeVariant = hasVariants ? product.variants[selectedIdx] : null;
     const currentPrice = activeVariant ? Number(activeVariant.price) : Number(product.price);
+    const curRating = Number(product.rating || 0);
+    const curRevCnt = Number(product.reviewsCount !== undefined ? product.reviewsCount : (product.reviews_count || 0));
 
     quickViewContent.innerHTML = `
         <img src="${product.image}" alt="${product.title}" class="qv-image">
         <div class="qv-details">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px;">
-                <span class="product-badge badge-organic">${product.badge}</span>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <span class="product-badge badge-organic">${product.badge}</span>
+                    <span id="qvRatingBadge" class="qv-rating-badge-inline ${curRevCnt > 0 && curRating > 0 ? '' : 'is-empty'}">
+                        ${curRevCnt > 0 && curRating > 0 ? `<i class="fa-solid fa-star" style="color:#F59E0B;"></i> ${curRating.toFixed(1)} (${curRevCnt} Rating${curRevCnt === 1 ? '' : 's'})` : `<i class="fa-regular fa-star"></i> No ratings yet`}
+                    </span>
+                </div>
                 ${window.renderFoodTypeBadge ? window.renderFoodTypeBadge(product.food_type) : ''}
             </div>
             <h2 class="qv-title">${product.title}</h2>
@@ -10872,10 +11154,19 @@ function openQuickView(productId) {
                 </button>
             </div>
         </div>
+        <div id="qvRatingsSection" class="qv-ratings-section">
+            <div style="font-size:0.82rem; color:#64748B;">Loading customer ratings...</div>
+        </div>
     `;
 
     quickViewOverlay.classList.add('active');
     quickViewModal.classList.add('active');
+    window.loadProductRatings(product.id).then(() => {
+        if (opts && opts.focusRating) {
+            const sec = document.getElementById('qvRatingsSection');
+            if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    });
 }
 
 window.openAuthModal = function() {
@@ -13954,6 +14245,10 @@ function renderMyOrders() {
                             const q = item.qty || item.quantity || 1;
                             const p = parseFloat(item.price || 0);
                             const lineTotal = (p * q).toFixed(2);
+                            const rawPid = String(item.baseProductId || item.product_id || item.id || '').replace(/__v_.*$/, '');
+                            const isParchi = Boolean(item.is_parchi || item.parchi_image || rawPid.startsWith('parchi_'));
+                            const canRateItem = order.status !== 'Cancelled' && !isParchi && rawPid && state.products.some(pr => String(pr.id).replace(/__v_.*$/, '') === rawPid);
+                            const safeRatePid = rawPid.replace(/'/g, "\\'");
                             return `
                                 <div class="order-item-row" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #FFF; border: 1px solid #E2E8F0; border-radius: 8px;">
                                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -13963,7 +14258,10 @@ function renderMyOrders() {
                                             <span class="order-item-supplier" style="font-size: 0.72rem; color: #64748B;">Supplier: <strong>${sup}</strong> • ₹${p} × ${q}</span>
                                         </div>
                                     </div>
-                                    <strong style="font-size: 0.88rem; color: #0F172A; white-space: nowrap;">₹${lineTotal}</strong>
+                                    <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                                        ${canRateItem ? `<button type="button" class="order-rate-item-btn" onclick="openQuickView('${safeRatePid}', { focusRating: true })"><i class="fa-solid fa-star"></i> Rate</button>` : ''}
+                                        <strong style="font-size: 0.88rem; color: #0F172A; white-space: nowrap;">₹${lineTotal}</strong>
+                                    </div>
                                 </div>
                             `;
                         }).join('') + window._buildOrderParchiCardHtml(order, rawItems);
@@ -20118,7 +20416,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const isVeg = dish.is_veg !== false;
                 const price = Number(dish.price || 0);
                 const title = dish.title || 'Special Dish';
-                const rating = dish.rating || '4.8';
+                const ratingNum = Number(dish.rating || 0);
                 const rest = dish.restaurant || (dish.supplier_company_name || dish.supplier_name || 'Banjos Cafe');
 
                 carouselHtml += `
@@ -20128,7 +20426,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="ai-veg-badge">
                                 <div class="ai-veg-dot ${isVeg ? 'veg' : 'non-veg'}"></div>
                             </div>
-                            <div class="ai-dish-rating">★ ${rating}</div>
+                            ${ratingNum > 0 ? `<div class="ai-dish-rating">★ ${ratingNum.toFixed(1)}</div>` : ''}
                         </div>
                         <div class="ai-dish-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
                         <div class="ai-dish-category" style="font-weight: 700; color: #34D399; font-size: 0.72rem; display: flex; align-items: center; gap: 4px;"><i class="fa-solid fa-store" style="font-size: 0.65rem; opacity: 0.9;"></i><span>${escapeHtml(rest)}</span></div>

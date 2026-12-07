@@ -188,8 +188,8 @@ class ProductResponse(BaseModel):
     price: float
     original_price: float
     unit: str
-    rating: float = 4.8
-    reviews_count: int = 100
+    rating: float = 0.0
+    reviews_count: int = 0
     image: str
     badge: str = "Fresh"
     discount: str = "10% OFF"
@@ -509,3 +509,30 @@ class AnnouncementUpdate(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str
+
+
+class ProductRatingSubmit(BaseModel):
+    rating: float = Field(..., ge=1.0, le=5.0)
+    review: Optional[str] = ""
+
+
+class ProductRatingEntry(BaseModel):
+    id: str
+    product_id: str
+    user_id: str
+    username: Optional[str] = None
+    reviewer_name: str = "Customer"
+    rating: float
+    review: str = ""
+    verified_purchase: bool = False
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class ProductRatingsSummaryResponse(BaseModel):
+    product_id: str
+    average_rating: float = 0.0
+    reviews_count: int = 0
+    breakdown: Dict[str, int] = {"5": 0, "4": 0, "3": 0, "2": 0, "1": 0}
+    user_rating: Optional[ProductRatingEntry] = None
+    ratings: List[ProductRatingEntry] = []

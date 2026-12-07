@@ -7604,4 +7604,198 @@ body.grocery-mode-active .product-img {
     background: #FFFFFF;
 }
 
+/* Customer Product Ratings & Reviews System */
+#quickViewOverlay { z-index: 1680 !important; }
+#quickViewModal { z-index: 1700 !important; }
+
+.gs-rating-pill {
+    cursor: pointer;
+    z-index: 3;
+}
+.gs-rating-pill.is-unrated {
+    background: rgba(248, 250, 252, 0.94);
+    color: #475569;
+    border: 1px solid #CBD5E1;
+}
+.gs-rating-pill.is-unrated i {
+    color: #D97706;
+}
+
+.product-rating-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 3px 0 4px 0;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    width: fit-content;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    color: #475569;
+    transition: all 0.15s ease;
+}
+.product-rating-row:hover {
+    background: #ECFDF5;
+    border-color: #6EE7B7;
+    color: #065F46;
+}
+.product-rating-row.has-rating {
+    background: #FEFCE8;
+    border-color: #FDE047;
+    color: #854D0E;
+}
+.product-rating-row .rate-cta {
+    color: #059669;
+    font-weight: 800;
+    margin-left: 2px;
+}
+
+.qv-rating-badge-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.78rem;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #FEF9C3;
+    color: #854D0E;
+    border: 1px solid #FDE047;
+}
+.qv-rating-badge-inline.is-empty {
+    background: #F1F5F9;
+    color: #64748B;
+    border-color: #CBD5E1;
+}
+
+.qv-ratings-section {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+    padding-top: 16px;
+    border-top: 1.5px solid #E2E8F0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.qv-ratings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.qv-rating-score-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 10px 14px;
+    flex-wrap: wrap;
+}
+.qv-score-big {
+    font-size: 1.7rem;
+    font-weight: 900;
+    color: #0F172A;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+.qv-score-big i {
+    color: #F59E0B;
+    font-size: 1.35rem;
+}
+.qv-rate-box {
+    background: #F0FDF4;
+    border: 1.5px solid #A7F3D0;
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+.qv-star-picker {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0 8px;
+}
+.qv-star-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #CBD5E1;
+    font-size: 1.05rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.12s ease, background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.qv-star-btn.active,
+.qv-star-btn:hover {
+    color: #F59E0B;
+    background: #FEF9C3;
+    border-color: #FBBF24;
+    transform: translateY(-1px);
+}
+.qv-review-textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    resize: vertical;
+    min-height: 54px;
+    background: #FFFFFF;
+    font-family: inherit;
+    margin-bottom: 8px;
+}
+.qv-reviews-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 210px;
+    overflow-y: auto;
+}
+.qv-review-item {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 9px 12px;
+}
+.qv-verified-badge {
+    font-size: 0.68rem;
+    font-weight: 800;
+    background: #DCFCE7;
+    color: #065F46;
+    border: 1px solid #86EFAC;
+    padding: 1px 7px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+.order-rate-item-btn {
+    background: #FEF9C3;
+    color: #854D0E;
+    border: 1px solid #FDE047;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+.order-rate-item-btn:hover {
+    background: #FEF08A;
+}
+
 

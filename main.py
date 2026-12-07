@@ -790,7 +790,6 @@ def seed_initial_data(db: Session):
         if mandi_sup.id < 90000 and not db.query(models.User).filter(models.User.id == target_mandi_id).first():
             try:
                 old_mid = mandi_sup.id
-                from sqlalchemy import text
                 db.execute(text("UPDATE users SET id = :nid WHERE id = :oid"), {"nid": target_mandi_id, "oid": old_mid})
                 db.execute(text("UPDATE user_device_sessions SET user_id = :nid WHERE user_id = :oid"), {"nid": target_mandi_id, "oid": old_mid})
                 db.commit()
@@ -876,7 +875,7 @@ def seed_initial_data(db: Session):
         initial_products = [
             models.Product(
                 id="k1", title="Aashirvaad Shuddh Chakki Atta", category="staples", price=245.0, original_price=280.0,
-                unit="5 kg Pack", rating=4.9, reviews_count=1420,
+                unit="5 kg Pack", rating=0.0, reviews_count=0,
                 image="uploads/kirana/k_atta.jpg",
                 badge="100% Whole Wheat", discount="12% OFF",
                 description="Made from 100% pure whole wheat grains ground in traditional chakkis for soft, fluffy rotis.",
@@ -885,7 +884,7 @@ def seed_initial_data(db: Session):
             ),
             models.Product(
                 id="k2", title="Fortune Sunlite Sunflower Oil", category="oil", price=145.0, original_price=165.0,
-                unit="1 Litre Pouch", rating=4.8, reviews_count=890,
+                unit="1 Litre Pouch", rating=0.0, reviews_count=0,
                 image="uploads/kirana/k_oil.jpg",
                 badge="Light & Healthy", discount="12% OFF",
                 description="Light, healthy refined sunflower oil enriched with Vitamins A & D for daily Indian cooking.",
@@ -894,7 +893,7 @@ def seed_initial_data(db: Session):
             ),
             models.Product(
                 id="k3", title="Fortune Premium Toor / Arhar Dal", category="staples", price=160.0, original_price=185.0,
-                unit="1 kg Pack", rating=4.8, reviews_count=650,
+                unit="1 kg Pack", rating=0.0, reviews_count=0,
                 image="uploads/kirana/k_toor_dal.jpg",
                 badge="Unpolished", discount="13% OFF",
                 description="Unpolished premium yellow split pigeon peas (Toor Dal) with natural flavor and rich protein.",
@@ -903,7 +902,7 @@ def seed_initial_data(db: Session):
             ),
             models.Product(
                 id="k4", title="Daawat Rozana Super Basmati Rice", category="staples", price=380.0, original_price=450.0,
-                unit="5 kg Pack", rating=4.9, reviews_count=1100,
+                unit="5 kg Pack", rating=0.0, reviews_count=0,
                 image="uploads/kirana/k_basmati.jpg",
                 badge="Long Grain", discount="15% OFF",
                 description="Aged long-grain Basmati rice perfect for daily dal-rice, pulao, and biryani.",
@@ -912,7 +911,7 @@ def seed_initial_data(db: Session):
             ),
             models.Product(
                 id="k5", title="Amul Pasteurised Butter", category="dairy", price=275.0, original_price=290.0,
-                unit="500 g Pack", rating=5.0, reviews_count=2300,
+                unit="500 g Pack", rating=0.0, reviews_count=0,
                 image="uploads/kirana/k_butter.jpg",
                 badge="Taste of India", discount="5% OFF",
                 description="Iconic salted Amul butter made from pure cow and buffalo milk cream. Perfect for parathas & toast.",
@@ -921,7 +920,7 @@ def seed_initial_data(db: Session):
             ),
             models.Product(
                 id="k6", title="Tata Salt Vacuum Evaporated", category="staples", price=28.0, original_price=30.0,
-                unit="1 kg Pack", rating=4.9, reviews_count=1800,
+                unit="1 kg Pack", rating=0.0, reviews_count=0,
                 image="uploads/kirana/k_salt.jpg",
                 badge="Desh Ka Namak", discount="7% OFF",
                 description="India's favorite iodized salt ensuring mental development and daily health purity.",
@@ -929,7 +928,7 @@ def seed_initial_data(db: Session):
             ),
             models.Product(
                 id="k7", title="Maggi 2-Minute Masala Noodles", category="snacks", price=168.0, original_price=180.0,
-                unit="12 Packs Mega Saver", rating=4.9, reviews_count=3100,
+                unit="12 Packs Mega Saver", rating=0.0, reviews_count=0,
                 image="uploads/kirana/maggi_noodles.jpg",
                 badge="All Time Favorite", discount="7% OFF",
                 description="The classic 2-minute instant noodles with signature roasted spices tastemaker.",
@@ -937,7 +936,7 @@ def seed_initial_data(db: Session):
             ),
             models.Product(
                 id="k8", title="Fresh Ratnagiri Alphonso Mangoes", category="vegetables", price=650.0, original_price=800.0,
-                unit="1 Dozen Box (12 Pcs)", rating=4.9, reviews_count=780,
+                unit="1 Dozen Box (12 Pcs)", rating=0.0, reviews_count=0,
                 image="uploads/kirana/k_mango.jpg",
                 badge="Devgad Special", discount="18% OFF",
                 description="Authentic GI-tagged Ratnagiri Hapus mangoes naturally ripened in grass.",
@@ -945,7 +944,7 @@ def seed_initial_data(db: Session):
             ),
             models.Product(
                 id="k9", title="Fresh Nashik Red Onions (Kanda)", category="vegetables", price=35.0, original_price=45.0,
-                unit="1 kg Mesh Bag", rating=4.7, reviews_count=450,
+                unit="1 kg Mesh Bag", rating=0.0, reviews_count=0,
                 image="uploads/kirana/k_onion.jpg",
                 badge="Mandi Fresh", discount="22% OFF",
                 description="Hand-sorted crisp Nashik red onions essential for tadka, gravies, and salads.",
@@ -953,7 +952,7 @@ def seed_initial_data(db: Session):
             ),
             models.Product(
                 id="k10", title="Fresh Farm Potatoes (Aloo)", category="vegetables", price=28.0, original_price=35.0,
-                unit="1 kg Pack", rating=4.8, reviews_count=520,
+                unit="1 kg Pack", rating=0.0, reviews_count=0,
                 image="uploads/kirana/k_potato.jpg",
                 badge="Daily Need", discount="20% OFF",
                 description="Clean, firm potatoes perfect for aloo parathas, fries, and sabzi.",
@@ -961,7 +960,7 @@ def seed_initial_data(db: Session):
             ),
             models.Product(
                 id="k11", title="Brooke Bond Red Label Tea", category="tea", price=260.0, original_price=290.0,
-                unit="500 g Carton Pack", rating=4.9, reviews_count=1600,
+                unit="500 g Carton Pack", rating=0.0, reviews_count=0,
                 image="uploads/kirana/k_tea.jpg",
                 badge="Swad Apne Pan Ka", discount="10% OFF",
                 description="Rich, strong CTC black tea leaves blend crafted for perfect Indian Masala Chai.",
@@ -969,7 +968,7 @@ def seed_initial_data(db: Session):
             ),
             models.Product(
                 id="k12", title="Amul Taaza Toned Fresh Milk", category="dairy", price=54.0, original_price=56.0,
-                unit="1 Litre Pouch", rating=5.0, reviews_count=4200,
+                unit="1 Litre Pouch", rating=0.0, reviews_count=0,
                 image="uploads/kirana/k_milk.jpg",
                 badge="Daily Fresh", discount="4% OFF",
                 description="Homogenised toned milk packed under strict hygienic conditions. Ideal for chai and coffee.",
@@ -985,6 +984,32 @@ def seed_initial_data(db: Session):
         seed_kirana_107_catalog(db, mongo_db, mandi_user_id=mandi_sup.id if mandi_sup else None)
     except Exception as k107_err:
         print(f"[KIRANA 107 SEED WARNING]: {k107_err}")
+
+    # One-time migration: replace legacy fake seeded ratings (4.8/320) with real customer ratings (0 until rated)
+    try:
+        flag_row = db.execute(
+            text("SELECT flag_value FROM system_flags WHERE flag_key = 'real_customer_ratings_v1'")
+        ).fetchone()
+        if not (flag_row and flag_row[0] == "done"):
+            grouped_scores = {}
+            for r_row in db.query(models.ProductRating).all():
+                pid_norm = mongo_db._normalize_rating_product_id(r_row.product_id)
+                grouped_scores.setdefault(pid_norm, []).append(float(r_row.rating or 0))
+            for prod_row in db.query(models.Product).all():
+                scores = grouped_scores.get(mongo_db._normalize_rating_product_id(prod_row.id))
+                if scores:
+                    prod_row.rating = round(sum(scores) / len(scores), 1)
+                    prod_row.reviews_count = len(scores)
+                else:
+                    prod_row.rating = 0.0
+                    prod_row.reviews_count = 0
+            db.execute(text("INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES ('real_customer_ratings_v1', 'done')"))
+            db.commit()
+        if mongo_db.is_mongo_active():
+            mongo_db.mongo_sync_real_product_ratings()
+    except Exception as r_mig_err:
+        db.rollback()
+        print(f"[REAL RATINGS MIGRATION WARNING]: {r_mig_err}")
 
     # Seed Coupons
     if db.query(models.Coupon).count() == 0:
@@ -4496,8 +4521,8 @@ def get_products(
                     price=float(p.get("price", 0.0)),
                     original_price=float(p.get("original_price") or p.get("price", 0.0)),
                     unit=str(p.get("unit", "")),
-                    rating=float(p.get("rating", 4.8)),
-                    reviews_count=int(p.get("reviews_count", 100)),
+                    rating=float(p.get("rating") if p.get("rating") is not None else 0.0),
+                    reviews_count=int(p.get("reviews_count") if p.get("reviews_count") is not None else 0),
                     image=str(p.get("image", "")),
                     badge=str(p.get("badge", "Fresh")),
                     discount=str(p.get("discount", "10% OFF")),
@@ -4616,6 +4641,8 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
         price=product_data.price,
         original_price=product_data.original_price,
         unit=product_data.unit,
+        rating=0.0,
+        reviews_count=0,
         image=product_data.image,
         badge=product_data.badge or "Fresh",
         discount=product_data.discount or "10% OFF",
@@ -4650,6 +4677,8 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
                 "price": new_product.price,
                 "original_price": new_product.original_price,
                 "unit": new_product.unit,
+                "rating": 0.0,
+                "reviews_count": 0,
                 "image": new_product.image,
                 "badge": new_product.badge,
                 "discount": new_product.discount,
@@ -4781,6 +4810,16 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
             setattr(product, k, v)
         return product
 
+    existing_rating = float(
+        m_existing.get("rating")
+        if (isinstance(m_existing, dict) and m_existing.get("rating") is not None)
+        else 0.0
+    )
+    existing_rev_cnt = int(
+        m_existing.get("reviews_count")
+        if (isinstance(m_existing, dict) and m_existing.get("reviews_count") is not None)
+        else 0
+    )
     return schemas.ProductResponse(
         id=product_id,
         title=product_data.title,
@@ -4788,8 +4827,8 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         price=float(product_data.price),
         original_price=product_data.original_price,
         unit=product_data.unit,
-        rating=4.8,
-        reviews_count=100,
+        rating=existing_rating,
+        reviews_count=existing_rev_cnt,
         image=product_data.image,
         badge=product_data.badge or "Fresh",
         discount=product_data.discount or "10% OFF",
@@ -4867,14 +4906,220 @@ def delete_product(product_id: str, db: Session = Depends(get_db), _supplier: di
     if mongo_db.is_mongo_active():
         try:
             mongo_db.mongo_delete_product(product_id)
+            m_db = mongo_db.get_mongo_db()
+            if m_db is not None:
+                m_db.product_ratings.delete_many({"product_id": mongo_db._normalize_rating_product_id(product_id)})
         except Exception as m_err:
             print(f"[MONGODB DELETE WARNING]: {m_err}")
 
     product = db.query(models.Product).filter(models.Product.id == product_id).first()
     if product:
         db.delete(product)
-        db.commit()
+    db.query(models.ProductRating).filter(
+        models.ProductRating.product_id == mongo_db._normalize_rating_product_id(product_id)
+    ).delete(synchronize_session=False)
+    db.commit()
     return {"message": f"Product {product_id} deleted successfully"}
+
+
+# PRODUCT RATINGS & CUSTOMER REVIEWS ENDPOINTS (MongoDB Atlas + SQLite Sync)
+def _resolve_product_for_rating(product_id: str, db: Session) -> str:
+    """Normalize product ID and verify product exists in MongoDB or SQLite."""
+    clean_pid = mongo_db._normalize_rating_product_id(product_id)
+    if not clean_pid:
+        raise HTTPException(status_code=404, detail="Product not found.")
+    m_prod = mongo_db.mongo_get_product_by_id(clean_pid) if mongo_db.is_mongo_active() else None
+    s_prod = db.query(models.Product).filter(models.Product.id == clean_pid).first()
+    if not m_prod and not s_prod:
+        raise HTTPException(status_code=404, detail="Product not found.")
+    return clean_pid
+
+def _check_verified_buyer(clean_pid: str, caller: Optional[Dict[str, Any]], db: Session) -> bool:
+    """Return True if caller has at least one non-cancelled order containing this product."""
+    if not caller:
+        return False
+    identifiers = [
+        str(caller.get("sub") or "").strip(),
+        str(caller.get("user_id") or "").strip(),
+        str(caller.get("username") or "").strip(),
+    ]
+    identifiers = [x for x in identifiers if x]
+    if not identifiers:
+        return False
+    if mongo_db.is_mongo_active() and mongo_db.mongo_has_verified_purchase(clean_pid, identifiers):
+        return True
+    orders = db.query(models.Order).filter(models.Order.user_id.in_(identifiers)).all()
+    for ord_row in orders:
+        if str(ord_row.status or "").strip().lower() == "cancelled":
+            continue
+        try:
+            items = json.loads(ord_row.items_json or "[]")
+        except Exception:
+            items = []
+        for it in (items or []):
+            if not isinstance(it, dict):
+                continue
+            item_pid = mongo_db._normalize_rating_product_id(it.get("baseProductId") or it.get("product_id") or it.get("id") or "")
+            if item_pid == clean_pid:
+                return True
+    return False
+
+def _sqlite_rating_rows_to_dicts(rows: List[models.ProductRating]) -> List[Dict[str, Any]]:
+    return [
+        {
+            "id": str(r.id),
+            "product_id": r.product_id,
+            "user_id": r.user_id,
+            "username": r.username,
+            "reviewer_name": r.reviewer_name,
+            "rating": r.rating,
+            "review": r.review,
+            "verified_purchase": r.verified_purchase,
+            "created_at": r.created_at,
+            "updated_at": r.updated_at,
+        }
+        for r in rows
+    ]
+
+def _sqlite_recompute_product_rating(clean_pid: str, db: Session) -> tuple:
+    rows = db.query(models.ProductRating).filter(models.ProductRating.product_id == clean_pid).all()
+    summary = mongo_db.compute_product_rating_summary(clean_pid, _sqlite_rating_rows_to_dicts(rows))
+    avg = float(summary["average_rating"])
+    cnt = int(summary["reviews_count"])
+    prod = db.query(models.Product).filter(models.Product.id == clean_pid).first()
+    if prod:
+        prod.rating = avg
+        prod.reviews_count = cnt
+    db.commit()
+    return avg, cnt
+
+def _build_product_rating_summary(clean_pid: str, db: Session, caller: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    cur_uid = str(caller.get("sub") or caller.get("user_id") or "").strip() if caller else None
+    cur_uname = str(caller.get("username") or "").strip() if caller else None
+    if mongo_db.is_mongo_active():
+        entries = mongo_db.mongo_get_product_ratings(clean_pid)
+        return mongo_db.compute_product_rating_summary(clean_pid, entries, cur_uid, cur_uname)
+    rows = db.query(models.ProductRating).filter(models.ProductRating.product_id == clean_pid).all()
+    return mongo_db.compute_product_rating_summary(clean_pid, _sqlite_rating_rows_to_dicts(rows), cur_uid, cur_uname)
+
+@app.get("/api/products/{product_id}/ratings", response_model=schemas.ProductRatingsSummaryResponse)
+def get_product_ratings(
+    product_id: str,
+    db: Session = Depends(get_db),
+    caller: Optional[Dict[str, Any]] = Depends(get_current_user_token)
+):
+    clean_pid = _resolve_product_for_rating(product_id, db)
+    return _build_product_rating_summary(clean_pid, db, caller=caller)
+
+@app.post("/api/products/{product_id}/ratings", response_model=schemas.ProductRatingsSummaryResponse)
+def submit_product_rating(
+    product_id: str,
+    payload: schemas.ProductRatingSubmit,
+    db: Session = Depends(get_db),
+    caller: Dict[str, Any] = Depends(require_authenticated_user)
+):
+    clean_pid = _resolve_product_for_rating(product_id, db)
+    star_val = round(float(payload.rating), 1)
+    if star_val < 1.0 or star_val > 5.0:
+        raise HTTPException(status_code=400, detail="Rating must be between 1 and 5 stars.")
+    clean_review = str(payload.review or "").strip()[:400]
+    caller_uid = str(caller.get("sub") or caller.get("user_id") or caller.get("username") or "").strip()
+    caller_uname = str(caller.get("username") or "").strip() or None
+    reviewer_name = caller_uname or "Verified Shopper"
+    # Resolve full name cleanly from DB for display
+    user_row = db.query(models.User).filter(models.User.username.ilike(caller_uname or "")).first() if caller_uname else None
+    if user_row and user_row.full_name:
+        reviewer_name = user_row.full_name.strip()
+    elif mongo_db.is_mongo_active() and caller_uname:
+        mu = mongo_db.mongo_find_user(caller_uname)
+        if mu and mu.get("full_name"):
+            reviewer_name = str(mu["full_name"]).strip()
+
+    verified_buyer = _check_verified_buyer(clean_pid, caller, db)
+    now_str = datetime.datetime.utcnow().isoformat()
+
+    # Save / upsert in SQLite
+    existing = db.query(models.ProductRating).filter(
+        models.ProductRating.product_id == clean_pid,
+        models.ProductRating.user_id == caller_uid
+    ).first()
+    if existing:
+        existing.username = caller_uname
+        existing.reviewer_name = reviewer_name
+        existing.rating = star_val
+        existing.review = clean_review
+        existing.verified_purchase = verified_buyer or bool(existing.verified_purchase)
+        existing.updated_at = now_str
+    else:
+        existing = models.ProductRating(
+            product_id=clean_pid,
+            user_id=caller_uid,
+            username=caller_uname,
+            reviewer_name=reviewer_name,
+            rating=star_val,
+            review=clean_review,
+            verified_purchase=verified_buyer,
+            created_at=now_str,
+            updated_at=now_str,
+        )
+        db.add(existing)
+    db.commit()
+    _sqlite_recompute_product_rating(clean_pid, db)
+
+    # Persist to MongoDB Atlas (authoritative store)
+    if mongo_db.is_mongo_active():
+        mongo_db.mongo_upsert_product_rating({
+            "product_id": clean_pid,
+            "user_id": caller_uid,
+            "username": caller_uname,
+            "reviewer_name": reviewer_name,
+            "rating": star_val,
+            "review": clean_review,
+            "verified_purchase": bool(existing.verified_purchase),
+        })
+
+    return _build_product_rating_summary(clean_pid, db, caller=caller)
+
+@app.delete("/api/products/{product_id}/ratings", response_model=schemas.ProductRatingsSummaryResponse)
+def delete_product_rating(
+    product_id: str,
+    rating_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+    caller: Dict[str, Any] = Depends(require_authenticated_user)
+):
+    clean_pid = _resolve_product_for_rating(product_id, db)
+    caller_uid = str(caller.get("sub") or caller.get("user_id") or "").strip()
+    is_admin = _is_caller_admin(caller)
+
+    if rating_id and not is_admin:
+        # Non-admins may only delete their own rating entry
+        own_m = [r for r in (mongo_db.mongo_get_product_ratings(clean_pid) if mongo_db.is_mongo_active() else []) if str(r.get("id") or r.get("_id")) == str(rating_id)]
+        if own_m and str(own_m[0].get("user_id") or "") != caller_uid:
+            raise HTTPException(status_code=403, detail="Forbidden: You can only delete your own rating.")
+        own_s = db.query(models.ProductRating).filter(models.ProductRating.id == int(rating_id)).first() if str(rating_id).isdigit() else None
+        if own_s and str(own_s.user_id) != caller_uid:
+            raise HTTPException(status_code=403, detail="Forbidden: You can only delete your own rating.")
+
+    if mongo_db.is_mongo_active():
+        mongo_db.mongo_delete_product_rating(
+            clean_pid,
+            user_id=None if (rating_id and is_admin) else caller_uid,
+            rating_id=rating_id,
+        )
+
+    q = db.query(models.ProductRating).filter(models.ProductRating.product_id == clean_pid)
+    if rating_id and is_admin:
+        if str(rating_id).isdigit():
+            q.filter(models.ProductRating.id == int(rating_id)).delete(synchronize_session=False)
+        elif "::" in str(rating_id):
+            target_uid = str(rating_id).split("::", 1)[1]
+            q.filter(models.ProductRating.user_id == target_uid).delete(synchronize_session=False)
+    else:
+        q.filter(models.ProductRating.user_id == caller_uid).delete(synchronize_session=False)
+    db.commit()
+    _sqlite_recompute_product_rating(clean_pid, db)
+
+    return _build_product_rating_summary(clean_pid, db, caller=caller)
 
 # SUPPLIER API ENDPOINTS
 @app.get("/api/suppliers", response_model=List[schemas.SupplierResponse])

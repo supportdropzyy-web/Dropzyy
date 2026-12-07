@@ -1409,3 +1409,239 @@ def mongo_delete_push_subscription(endpoint: str) -> bool:
     except Exception as e:
         print(f"[MONGODB DELETE PUSH SUB ERR]: {e}")
         return False
+
+
+# ==============================================================================
+# 11. PRODUCT RATINGS & CUSTOMER REVIEWS (MONGODB ATLAS)
+# ==============================================================================
+_REAL_RATING_FLAG_KEY = "real_customer_ratings_v1"
+
+def _normalize_rating_product_id(product_id: str) -> str:
+    clean = str(product_id or "").strip()
+    return re.sub(r"__v_.*$", "", clean)
+
+def compute_product_rating_summary(
+    product_id: str,
+    entries: List[Dict[str, Any]],
+    current_user_id: Optional[str] = None,
+    current_username: Optional[str] = None
+) -> Dict[str, Any]:
+    """Compute true average rating, count, star breakdown, and caller's own rating."""
+    clean_pid = _normalize_rating_product_id(product_id)
+    breakdown = {"5": 0, "4": 0, "3": 0, "2": 0, "1": 0}
+    total_score = 0.0
+    normalized: List[Dict[str, Any]] = []
+    cur_uid = str(current_user_id or "").strip().lower()
+    cur_uname = str(current_username or "").strip().lower()
+    user_entry = None
+
+    for raw in (entries or []):
+        try:
+            r_val = float(raw.get("rating", 0))
+        except Exception:
+            continue
+        if r_val < 1.0 or r_val > 5.0:
+            continue
+        star_bucket = str(max(1, min(5, int(round(r_val)))))
+        breakdown[star_bucket] += 1
+        total_score += r_val
+        entry = {
+            "id": str(raw.get("id") or raw.get("_id") or f"{clean_pid}::{raw.get('user_id', '')}"),
+            "product_id": clean_pid,
+            "user_id": str(raw.get("user_id") or ""),
+            "username": str(raw.get("username") or "") or None,
+            "reviewer_name": str(raw.get("reviewer_name") or raw.get("username") or "Customer"),
+            "rating": round(r_val, 1),
+            "review": str(raw.get("review") or "").strip(),
+            "verified_purchase": bool(raw.get("verified_purchase", False)),
+            "created_at": str(raw.get("created_at") or ""),
+            "updated_at": str(raw.get("updated_at") or raw.get("created_at") or ""),
+        }
+        normalized.append(entry)
+        e_uid = entry["user_id"].strip().lower()
+        e_uname = str(entry["username"] or "").strip().lower()
+        if (cur_uid and e_uid == cur_uid) or (cur_uname and e_uname == cur_uname):
+            user_entry = entry
+
+    normalized.sort(key=lambda x: x.get("updated_at") or x.get("created_at") or "", reverse=True)
+    count = len(normalized)
+    avg = round(total_score / count, 1) if count > 0 else 0.0
+    return {
+        "product_id": clean_pid,
+        "average_rating": avg,
+        "reviews_count": count,
+        "breakdown": breakdown,
+        "user_rating": user_entry,
+        "ratings": normalized,
+    }
+
+def mongo_get_product_ratings(product_id: str) -> List[Dict[str, Any]]:
+    db = get_mongo_db()
+    if db is None:
+        return []
+    clean_pid = _normalize_rating_product_id(product_id)
+    try:
+        docs = list(db.product_ratings.find({"product_id": clean_pid}).sort("updated_at", -1))
+        for d in docs:
+            d["_id"] = str(d["_id"])
+            if not d.get("id"):
+                d["id"] = d["_id"]
+        return docs
+    except Exception as e:
+        print(f"[MONGODB GET PRODUCT RATINGS ERR]: {e}")
+        return []
+
+def mongo_recompute_and_apply_product_rating(product_id: str) -> tuple:
+    """Aggregate real ratings from MongoDB `product_ratings` and update `products`."""
+    db = get_mongo_db()
+    if db is None:
+        return 0.0, 0
+    clean_pid = _normalize_rating_product_id(product_id)
+    docs = mongo_get_product_ratings(clean_pid)
+    summary = compute_product_rating_summary(clean_pid, docs)
+    avg = float(summary["average_rating"])
+    cnt = int(summary["reviews_count"])
+    try:
+        db.products.update_many(
+            {"id": clean_pid},
+            {"$set": {"rating": avg, "reviews_count": cnt}}
+        )
+    except Exception as e:
+        print(f"[MONGODB UPDATE PRODUCT RATING ERR]: {e}")
+    return avg, cnt
+
+def mongo_upsert_product_rating(rating_doc: Dict[str, Any]) -> tuple:
+    db = get_mongo_db()
+    if db is None:
+        return rating_doc, 0.0, 0
+    clean_pid = _normalize_rating_product_id(rating_doc.get("product_id", ""))
+    uid = str(rating_doc.get("user_id") or "").strip()
+    now_str = datetime.datetime.utcnow().isoformat()
+    doc_id = f"{clean_pid}::{uid}"
+    try:
+        existing = db.product_ratings.find_one({"product_id": clean_pid, "user_id": uid})
+        created_at = (existing.get("created_at") if existing else None) or now_str
+        payload = {
+            "id": str(rating_doc.get("id") or (existing.get("id") if existing else None) or doc_id),
+            "product_id": clean_pid,
+            "user_id": uid,
+            "username": rating_doc.get("username"),
+            "reviewer_name": str(rating_doc.get("reviewer_name") or "Customer"),
+            "rating": float(rating_doc.get("rating", 5.0)),
+            "review": str(rating_doc.get("review") or "").strip(),
+            "verified_purchase": bool(rating_doc.get("verified_purchase", False)),
+            "created_at": created_at,
+            "updated_at": now_str,
+        }
+        db.product_ratings.update_one(
+            {"product_id": clean_pid, "user_id": uid},
+            {"$set": payload},
+            upsert=True
+        )
+        avg, cnt = mongo_recompute_and_apply_product_rating(clean_pid)
+        return payload, avg, cnt
+    except Exception as e:
+        print(f"[MONGODB UPSERT PRODUCT RATING ERR]: {e}")
+        return rating_doc, 0.0, 0
+
+def mongo_delete_product_rating(product_id: str, user_id: Optional[str] = None, rating_id: Optional[str] = None) -> tuple:
+    db = get_mongo_db()
+    if db is None:
+        return False, 0.0, 0
+    clean_pid = _normalize_rating_product_id(product_id)
+    try:
+        clauses: List[Dict[str, Any]] = []
+        if user_id:
+            clauses.append({"product_id": clean_pid, "user_id": str(user_id).strip()})
+        if rating_id:
+            clean_rid = str(rating_id).strip()
+            clauses.append({"product_id": clean_pid, "id": clean_rid})
+            try:
+                from bson import ObjectId
+                if ObjectId.is_valid(clean_rid):
+                    clauses.append({"product_id": clean_pid, "_id": ObjectId(clean_rid)})
+            except Exception:
+                pass
+        if not clauses:
+            return False, 0.0, 0
+        res = db.product_ratings.delete_many({"$or": clauses})
+        avg, cnt = mongo_recompute_and_apply_product_rating(clean_pid)
+        return res.deleted_count > 0, avg, cnt
+    except Exception as e:
+        print(f"[MONGODB DELETE PRODUCT RATING ERR]: {e}")
+        return False, 0.0, 0
+
+def mongo_has_verified_purchase(product_id: str, user_identifiers: List[str]) -> bool:
+    db = get_mongo_db()
+    if db is None:
+        return False
+    clean_pid = _normalize_rating_product_id(product_id)
+    clean_ids = [str(x).strip() for x in (user_identifiers or []) if str(x or "").strip()]
+    clean_ids_lower = {x.lower() for x in clean_ids}
+    if not clean_pid or not clean_ids_lower:
+        return False
+    try:
+        orders = list(db.orders.find({"user_id": {"$in": clean_ids}}, {"status": 1, "items": 1, "items_json": 1, "user_id": 1}))
+        for ord_doc in orders:
+            status_val = str(ord_doc.get("status") or "").strip().lower()
+            if status_val == "cancelled":
+                continue
+            raw_items = ord_doc.get("items")
+            if raw_items is None and ord_doc.get("items_json"):
+                try:
+                    import json
+                    raw_items = json.loads(ord_doc.get("items_json") or "[]")
+                except Exception:
+                    raw_items = []
+            for item in (raw_items or []):
+                if not isinstance(item, dict):
+                    continue
+                item_pid = _normalize_rating_product_id(item.get("baseProductId") or item.get("product_id") or item.get("id") or "")
+                if item_pid == clean_pid:
+                    return True
+    except Exception as e:
+        print(f"[MONGODB VERIFIED PURCHASE CHECK ERR]: {e}")
+    return False
+
+def mongo_sync_real_product_ratings() -> Dict[str, int]:
+    """One-time migration resetting legacy hardcoded product ratings to 0 unless backed by real reviews."""
+    db = get_mongo_db()
+    if db is None:
+        return {"updated": 0}
+    try:
+        flag = db.system_flags.find_one({"flag_key": _REAL_RATING_FLAG_KEY})
+        if flag and flag.get("flag_value") == "done":
+            return {"updated": 0}
+
+        grouped: Dict[str, List[float]] = {}
+        for r in db.product_ratings.find({}, {"product_id": 1, "rating": 1}):
+            pid = _normalize_rating_product_id(r.get("product_id", ""))
+            if not pid:
+                continue
+            try:
+                val = float(r.get("rating", 0))
+            except Exception:
+                continue
+            if 1.0 <= val <= 5.0:
+                grouped.setdefault(pid, []).append(val)
+
+        res_zero = db.products.update_many(
+            {"id": {"$nin": list(grouped.keys())}},
+            {"$set": {"rating": 0.0, "reviews_count": 0}}
+        )
+        updated = int(getattr(res_zero, "modified_count", 0) or 0)
+        for pid, vals in grouped.items():
+            avg = round(sum(vals) / len(vals), 1)
+            cnt = len(vals)
+            db.products.update_many({"id": pid}, {"$set": {"rating": avg, "reviews_count": cnt}})
+            updated += 1
+
+        db.system_flags.update_one(
+            {"flag_key": _REAL_RATING_FLAG_KEY},
+            {"$set": {"flag_key": _REAL_RATING_FLAG_KEY, "flag_value": "done", "updated_at": datetime.datetime.utcnow().isoformat()}},
+            upsert=True
+        )
+        return {"updated": updated}
+    except Exception as e:
+        print(f"[MONGODB REAL RATINGS MIGRATION ERR]: {e}")
+        return {"updated": 0}

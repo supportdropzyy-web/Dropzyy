@@ -71,8 +71,8 @@ class Product(Base):
     price = Column(Float, nullable=False)
     original_price = Column(Float, nullable=False)
     unit = Column(String, nullable=False)
-    rating = Column(Float, default=4.8)
-    reviews_count = Column(Integer, default=100)
+    rating = Column(Float, default=0.0)
+    reviews_count = Column(Integer, default=0)
     image = Column(String, nullable=False)
     badge = Column(String, default="Fresh")
     discount = Column(String, default="10% OFF")
@@ -247,3 +247,18 @@ class WebsiteAnnouncement(Base):
     display_type = Column(String, default="scrolling") # 'scrolling' or 'static'
     color_theme = Column(String, default="emerald")    # 'emerald', 'amber', 'rose', 'indigo'
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
+class ProductRating(Base):
+    __tablename__ = "product_ratings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_id = Column(String, index=True, nullable=False)
+    user_id = Column(String, index=True, nullable=False)
+    username = Column(String, nullable=True)
+    reviewer_name = Column(String, default="Customer")
+    rating = Column(Float, nullable=False)
+    review = Column(Text, default="")
+    verified_purchase = Column(Boolean, default=False)
+    created_at = Column(String, nullable=False)
+    updated_at = Column(String, nullable=False)
