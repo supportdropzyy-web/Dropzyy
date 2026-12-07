@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=5.9">
+    <link rel="stylesheet" href="style.css?v=6.0">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -480,6 +480,7 @@
                 <div class="grocery-shelf-jumps">
                     <button type="button" class="grocery-jump-chip" onclick="window.filterGroceryShelf('top_picks')"><i class="fa-solid fa-star"></i> Top Picks</button>
                     <button type="button" class="grocery-jump-chip" onclick="window.filterGroceryShelf('grab_or_gone')"><i class="fa-solid fa-fire"></i> Grab or Gone</button>
+                    <button type="button" class="grocery-jump-chip" onclick="window.openFlipkartCategoriesView()"><i class="fa-solid fa-grip"></i> Categories</button>
                 </div>
             </div>
         </div>
@@ -515,6 +516,11 @@
             </div>
         </div>
     </div>
+
+    <!-- Flipkart-Style Direct Categories Section Hub (Opened from Categories Tab / Button) -->
+    <section id="flipkartCategoriesView" class="fk-categories-view hidden" aria-label="Browse Categories">
+        <!-- Rendered dynamically by renderFlipkartCategoriesView() -->
+    </section>
 
     <!-- Storefront Main Flow Wrapper (Reordered automatically in Grocery Mode) -->
     <div id="storefrontFlowWrap" class="storefront-flow-wrap">
@@ -700,7 +706,12 @@
             <!-- Product Count & Active Filters -->
             <div class="results-info">
                 <span id="productCountText">Showing 12 Kirana items</span>
-                <button class="reset-filter-btn hidden" id="resetFilterBtn"><i class="fa-solid fa-rotate-left"></i> Reset Filters</button>
+                <div class="results-info-actions" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="reset-filter-btn hidden" id="backToFkCategoriesBtn" onclick="window.openFlipkartCategoriesView()" style="background:#EEF2FF; color:#4338CA; border-color:#C7D2FE;">
+                        <i class="fa-solid fa-grip"></i> All Categories
+                    </button>
+                    <button class="reset-filter-btn hidden" id="resetFilterBtn"><i class="fa-solid fa-rotate-left"></i> Reset Filters</button>
+                </div>
             </div>
 
             <!-- Product Grid Container -->
@@ -3985,11 +3996,11 @@
 
     <!-- Mobile Bottom Navigation Bar (Strict 4-to-5 Tab Role Layout, Zero Overflow) -->
     <nav class="mobile-bottom-nav mobile-only">
-        <a href="#productsSection" class="mobile-nav-item active" id="mobileHomeBtn">
+        <a href="#productsSection" class="mobile-nav-item active" id="mobileHomeBtn" onclick="window.handleMobileHomeNavClick(event)">
             <i class="fa-solid fa-house"></i>
             <span>Home</span>
         </a>
-        <a href="#categoriesSection" class="mobile-nav-item" id="mobileCategoriesNavItem">
+        <a href="#flipkartCategoriesView" class="mobile-nav-item" id="mobileCategoriesNavItem" onclick="window.handleMobileCategoriesNavClick(event)">
             <i class="fa-solid fa-grip"></i>
             <span>Categories</span>
         </a>
@@ -4203,7 +4214,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=7.5"></script>
+    <script src="app.js?v=7.6"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

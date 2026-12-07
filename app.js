@@ -646,13 +646,18 @@ window.syncGroceryModeBanner = function() {
     }
 };
 
-window.setStoreMode = function(mode) {
+window.setStoreMode = function(mode, opts = {}) {
     const cleanMode = (mode === 'food' || mode === 'kirana') ? mode : 'all';
     if (typeof state === 'undefined') return;
     state.storeMode = cleanMode;
     state.activeCategory = 'all';
     state.activeShelfFilter = null;
+    state.activeSubcategoryFilter = null;
     window._categoriesExpanded = false;
+
+    if (opts.closeCategories && typeof window.closeFlipkartCategoriesView === 'function') {
+        window.closeFlipkartCategoriesView(false);
+    }
 
     if (state.activeSupplierFilter) {
         const st = window.getStoreType(state.activeSupplierFilter);
@@ -674,6 +679,9 @@ window.setStoreMode = function(mode) {
     if (typeof renderRestaurants === 'function') renderRestaurants();
     if (typeof renderCategoryPills === 'function') renderCategoryPills();
     if (typeof renderProducts === 'function') renderProducts();
+    if (document.body.classList.contains('categories-hub-open') && typeof window.renderFlipkartCategoriesView === 'function') {
+        window.renderFlipkartCategoriesView();
+    }
     if (typeof renderSearchSuggestions === 'function' && state.searchQuery && state.searchQuery.trim()) {
         renderSearchSuggestions(state.searchQuery, window.innerWidth <= 768);
     }
@@ -1124,6 +1132,7 @@ let state = {
     blockedContacts: [],
     storeMode: 'kirana',
     activeCategory: 'all',
+    activeSubcategoryFilter: null,
     activeSupplierFilter: null,
     searchQuery: '',
     sortBy: 'popular',
@@ -1845,6 +1854,10 @@ window.selectCategoryFilter = function(catId) {
     if (typeof state === 'undefined') return;
     state.activeCategory = catId;
     state.activeShelfFilter = null;
+    state.activeSubcategoryFilter = null;
+    if (typeof window.closeFlipkartCategoriesView === 'function') {
+        window.closeFlipkartCategoriesView(false);
+    }
     if (typeof renderCategories === 'function') renderCategories();
     if (typeof renderCategoryPills === 'function') renderCategoryPills();
     if (typeof renderProducts === 'function') renderProducts();
@@ -1852,6 +1865,266 @@ window.selectCategoryFilter = function(catId) {
     if (prodSec) {
         prodSec.scrollIntoView({ behavior: 'smooth' });
     }
+};
+
+// Flipkart-Style Direct Categories Hub View
+const FLIPKART_CATEGORY_GROUPS = [
+    {
+        id: 'fk_cooking',
+        title: 'Cooking Essentials',
+        segment: 'kirana',
+        tiles: [
+            { id: 'fk_atta_wheat', name: 'Atta & Wheat', cats: ['staples'], pattern: /atta|wheat|sharbati|shingada|cornflour|chakki/i, imgs: ['uploads/kirana/k_atta.jpg', 'uploads/kirana/sharbati_wheat.jpg'] },
+            { id: 'fk_rice_dal', name: 'Rice & Dal', cats: ['staples'], pattern: /rice|basmati|kolam|indrayani|dal|toor|masoor|moong|chana/i, imgs: ['uploads/kirana/rajbhog_basmati.jpg', 'uploads/kirana/k_toor_dal.jpg'] },
+            { id: 'fk_oil_ghee', name: 'Oil & Ghee', cats: ['oil'], pattern: /oil|ghee|fortune|sunlite/i, imgs: ['uploads/kirana/k_oil.jpg'] },
+            { id: 'fk_dry_fruits', name: 'Dry Fruits', cats: ['snacks', 'staples'], pattern: /kaju|cashew|badam|almond|pista|walnut|raisin|manuka|dates|kimia|makhana|kharik/i, imgs: ['uploads/kirana/cashew_kaju.jpg', 'uploads/kirana/almond_badam.jpg'] },
+            { id: 'fk_sabzi_fruits', name: 'Sabzi & Fruits', cats: ['vegetables'], pattern: null, imgs: ['uploads/kirana/k_onion.jpg', 'uploads/kirana/k_potato.jpg'] },
+            { id: 'fk_dairy_butter', name: 'Dairy & Butter', cats: ['dairy'], pattern: null, imgs: ['uploads/kirana/k_butter.jpg', 'uploads/kirana/k_milk.jpg'] },
+            { id: 'fk_pickle_salt', name: 'Pickles, Salt & Spice', cats: ['oil', 'staples', 'snacks'], pattern: /pickle|achar|salt|papad|masala|spice/i, imgs: ['uploads/kirana/mango_pickle.jpg', 'uploads/kirana/k_salt.jpg'] }
+        ]
+    },
+    {
+        id: 'fk_snacks_bev',
+        title: 'Snacks & Beverages',
+        segment: 'kirana',
+        tiles: [
+            { id: 'fk_biscuits', name: 'Biscuits & Cookies', cats: ['snacks'], pattern: /biscuit|cookie|parle|bourbon|marie|nutrichoice|monaco|krackjack|maska|mom'?s magic/i, imgs: ['uploads/kirana/parle_g_gold.jpg', 'uploads/kirana/britannia_bourbon.jpg'] },
+            { id: 'fk_noodles_oats', name: 'Noodles & Breakfast', cats: ['snacks', 'staples'], pattern: /noodle|maggi|oats|kellogg|saffola|hakka/i, imgs: ['uploads/kirana/maggi_noodles.jpg', 'uploads/kirana/saffola_oats.jpg'] },
+            { id: 'fk_tea_drinks', name: 'Tea & Drinks', cats: ['tea'], pattern: null, imgs: ['uploads/kirana/k_tea.jpg'] },
+            { id: 'fk_honey_health', name: 'Honey & Immunity', cats: ['staples'], pattern: /honey|dabur.*honey|kharik/i, imgs: ['uploads/kirana/dabur_honey.jpg', 'uploads/kirana/kharik_powder.jpg'] },
+            { id: 'fk_papad_sweets', name: 'Papad & Sweets', cats: ['snacks', 'sweets'], pattern: /papad|sweet|gulab|laddu|barfi|kimia|dates/i, imgs: ['uploads/kirana/udad_papad.jpg', 'uploads/kirana/kimia_dates.jpg'] }
+        ]
+    },
+    {
+        id: 'fk_household',
+        title: 'Household Care',
+        segment: 'kirana',
+        tiles: [
+            { id: 'fk_detergents', name: 'Detergents & Laundry', cats: ['cleaning'], pattern: /detergent|rin|tide|surf|wheel|ariel|comfort|ala/i, imgs: ['uploads/kirana/surf_excel.jpg', 'uploads/kirana/tide_jasmine.jpg'] },
+            { id: 'fk_dishwash', name: 'Dishwash Liquid & Gel', cats: ['cleaning'], pattern: /vim|dishwash/i, imgs: ['uploads/kirana/vim_gel.jpg'] },
+            { id: 'fk_cleaners', name: 'Floor & Cleaners', cats: ['cleaning'], pattern: /floor|surface|cleaner/i, imgs: ['uploads/kirana/vim_floor.jpg', 'uploads/kirana/surface_cleaner.jpg'] },
+            { id: 'fk_repellents', name: 'Insecticides & Repellents', cats: ['cleaning'], pattern: /good knight|repellent|refill|machine/i, imgs: ['uploads/kirana/good_knight_machine.jpg', 'uploads/kirana/good_knight_refill.jpg'] },
+            { id: 'fk_pooja', name: 'Pooja Essentials', cats: ['pooja'], pattern: null, imgs: ['uploaded-rangoli.png'], icon: 'fa-solid fa-om' }
+        ]
+    },
+    {
+        id: 'fk_personal_care',
+        title: 'Personal & Daily Care',
+        segment: 'kirana',
+        tiles: [
+            { id: 'fk_soaps', name: 'Bath Soaps', cats: ['personal_care'], pattern: /soap|cleanser|santoor|pears|lux|cinthol|medimix|godrej|kanti/i, imgs: ['uploads/kirana/santoor_sandal_soap.jpg', 'uploads/kirana/pears_soap.jpg'] },
+            { id: 'fk_hair_care', name: 'Hair Oil & Shampoos', cats: ['personal_care'], pattern: /hair|shampoo|coconut|amla|clinic|sunsilk|parachute/i, imgs: ['uploads/kirana/clinic_plus_shampoo.jpg', 'uploads/kirana/parachute_coconut_oil.jpg'] },
+            { id: 'fk_oral_care', name: 'Toothpaste & Oral Care', cats: ['personal_care'], pattern: /toothpaste|colgate|sensodyne|dant kanti|babool/i, imgs: ['uploads/kirana/colgate_strong_teeth.jpg', 'uploads/kirana/patanjali_dant_kanti.jpg'] },
+            { id: 'fk_lotions', name: 'Lotions & Talc', cats: ['personal_care'], pattern: /lotion|vaseline|ponds|talc|joy/i, imgs: ['uploads/kirana/joy_honey_almond.jpg', 'uploads/kirana/vaseline_cocoa.jpg'] }
+        ]
+    },
+    {
+        id: 'fk_food_meals',
+        title: 'Meals & Restaurant Specials',
+        segment: 'food',
+        tiles: [
+            { id: 'fk_hotels', name: 'Hotels & Dishes', cats: ['food'], directCategory: 'food', icon: 'fa-solid fa-utensils', isFood: true },
+            { id: 'fk_biryani', name: 'Biryani & Rice', cats: ['biryani'], directCategory: 'biryani', icon: 'fa-solid fa-bowl-rice', isFood: true },
+            { id: 'fk_sweets_food', name: 'Sweets & Desserts', cats: ['sweets'], directCategory: 'sweets', icon: 'fa-solid fa-cake-candles', isFood: true }
+        ]
+    },
+    {
+        id: 'fk_food_fast',
+        title: 'Fast Food, Snacks & Beverages',
+        segment: 'food',
+        tiles: [
+            { id: 'fk_pizza', name: 'Pizza & Fast Food', cats: ['pizza'], directCategory: 'pizza', icon: 'fa-solid fa-pizza-slice', isFood: true },
+            { id: 'fk_burgers', name: 'Burgers', cats: ['burgers'], directCategory: 'burgers', icon: 'fa-solid fa-burger', isFood: true },
+            { id: 'fk_banjos', name: 'Banjos & Sandwich', cats: ['banjos'], directCategory: 'banjos', icon: 'fa-solid fa-bread-slice', isFood: true },
+            { id: 'fk_rolls', name: 'Rolls & Wraps', cats: ['rolls'], directCategory: 'rolls', icon: 'fa-solid fa-hotdog', isFood: true },
+            { id: 'fk_momos', name: 'Momos & Desserts', cats: ['momos_desserts'], directCategory: 'momos_desserts', icon: 'fa-solid fa-cookie-bite', isFood: true },
+            { id: 'fk_tea_food', name: 'Tea & Cold Drinks', cats: ['tea'], directCategory: 'tea', icon: 'fa-solid fa-mug-hot', isFood: true }
+        ]
+    }
+];
+
+window._doesProductMatchFkTile = function(product, tile, mode) {
+    if (!product || !tile) return false;
+    if (typeof isProductOnline === 'function' && !isProductOnline(product)) return false;
+    if (typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(product)) return false;
+    const prodSeg = typeof window.getProductStoreSegment === 'function' ? window.getProductStoreSegment(product) : 'kirana';
+    if (mode === 'kirana' && prodSeg !== 'kirana') return false;
+    if (mode === 'food' && prodSeg !== 'food') return false;
+    const pCat = String(product.category || '').trim().toLowerCase();
+    if (Array.isArray(tile.cats) && tile.cats.length > 0 && !tile.cats.includes(pCat)) return false;
+    if (tile.pattern) {
+        const hay = `${product.title || ''} ${product.description || ''} ${product.badge || ''} ${product.category || ''}`;
+        return tile.pattern.test(hay);
+    }
+    return true;
+};
+
+window.renderFlipkartCategoriesView = function() {
+    const view = document.getElementById('flipkartCategoriesView');
+    if (!view || typeof state === 'undefined') return;
+    const mode = state.storeMode || 'kirana';
+    const prods = Array.isArray(state.products) && state.products.length > 0 ? state.products : DEFAULT_PRODUCTS;
+    const visibleGroups = FLIPKART_CATEGORY_GROUPS.filter(g => mode === 'all' || g.segment === mode);
+
+    window._fkActiveCategoryTilesMap = {};
+    const groupData = visibleGroups.map(g => {
+        const tilesWithCounts = g.tiles.map(t => {
+            const count = prods.filter(p => window._doesProductMatchFkTile(p, t, g.segment)).length;
+            window._fkActiveCategoryTilesMap[t.id] = { ...t, count, segment: g.segment };
+            return { ...t, count, segment: g.segment };
+        });
+        const nonEmpty = tilesWithCounts.filter(t => t.count > 0);
+        return { ...g, allTiles: tilesWithCounts, activeTiles: nonEmpty };
+    });
+
+    const totalMatchedAcrossGroups = groupData.reduce((acc, g) => acc + g.activeTiles.length, 0);
+    const groupsToRender = groupData
+        .map(g => ({ ...g, tiles: totalMatchedAcrossGroups > 0 ? g.activeTiles : g.allTiles }))
+        .filter(g => g.tiles.length > 0);
+
+    const headingTitle = mode === 'kirana'
+        ? 'Grocery &amp; Kirana Categories'
+        : (mode === 'food' ? 'Food &amp; Restaurant Categories' : 'All Dropzyy Categories');
+
+    const renderTileMedia = (tile) => {
+        if (Array.isArray(tile.imgs) && tile.imgs.length >= 2) {
+            return `
+                <img class="fk-cat-img-pair" src="${tile.imgs[0]}" alt="" loading="lazy">
+                <img class="fk-cat-img-pair" src="${tile.imgs[1]}" alt="" loading="lazy">
+            `;
+        }
+        if (Array.isArray(tile.imgs) && tile.imgs.length === 1) {
+            return `<img class="fk-cat-img-single" src="${tile.imgs[0]}" alt="" loading="lazy">`;
+        }
+        return `<div class="fk-cat-icon-circle"><i class="${tile.icon || 'fa-solid fa-layer-group'}"></i></div>`;
+    };
+
+    view.innerHTML = `
+        <div class="container">
+            <div class="fk-cat-topbar">
+                <div class="fk-cat-title-wrap">
+                    <button type="button" class="fk-cat-back-btn" onclick="window.closeFlipkartCategoriesView(false)" aria-label="Back to Storefront">
+                        <i class="fa-solid fa-arrow-left"></i>
+                    </button>
+                    <div>
+                        <h2 class="fk-cat-title">${headingTitle}</h2>
+                        <p class="fk-cat-subtitle">Tap any category to open items directly</p>
+                    </div>
+                </div>
+                <div class="fk-cat-mode-actions">
+                    <button type="button" class="fk-mode-chip ${mode === 'kirana' ? 'active' : ''}" onclick="window.setStoreMode('kirana')">
+                        <i class="fa-solid fa-basket-shopping"></i> Grocery
+                    </button>
+                    <button type="button" class="fk-mode-chip ${mode === 'food' ? 'active' : ''}" onclick="window.setStoreMode('food')">
+                        <i class="fa-solid fa-utensils"></i> Food
+                    </button>
+                    <button type="button" class="fk-mode-chip" onclick="window.closeFlipkartCategoriesView(true)">
+                        <i class="fa-solid fa-border-all"></i> Shop All
+                    </button>
+                </div>
+            </div>
+            ${groupsToRender.map(group => `
+                <div class="fk-cat-group" data-fk-group="${group.id}">
+                    <h3 class="fk-cat-group-title">${group.title}</h3>
+                    <div class="fk-cat-grid">
+                        ${group.tiles.map(tile => `
+                            <button type="button" class="fk-cat-tile ${tile.isFood ? 'is-food-tile' : ''}" data-fk-tile="${tile.id}" onclick="window.selectFlipkartCategoryTile('${tile.id}')">
+                                <div class="fk-cat-thumb-box">
+                                    ${renderTileMedia(tile)}
+                                </div>
+                                <span class="fk-cat-name">${tile.name}</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('')}
+        </div>
+    `;
+};
+
+window.syncBottomNavActiveTab = function(activeTab) {
+    const homeBtn = document.getElementById('mobileHomeBtn');
+    const catBtn = document.getElementById('mobileCategoriesNavItem');
+    if (homeBtn) homeBtn.classList.toggle('active', activeTab !== 'categories');
+    if (catBtn) catBtn.classList.toggle('active', activeTab === 'categories');
+};
+
+window.openFlipkartCategoriesView = function() {
+    if (typeof state === 'undefined') return;
+    if (typeof window.renderFlipkartCategoriesView === 'function') {
+        window.renderFlipkartCategoriesView();
+    }
+    document.body.classList.add('categories-hub-open');
+    const view = document.getElementById('flipkartCategoriesView');
+    if (view) view.classList.remove('hidden');
+    window.syncBottomNavActiveTab('categories');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+};
+
+window.closeFlipkartCategoriesView = function(resetToAll = false) {
+    document.body.classList.remove('categories-hub-open');
+    const view = document.getElementById('flipkartCategoriesView');
+    if (view) view.classList.add('hidden');
+    window.syncBottomNavActiveTab('home');
+    if (resetToAll && typeof state !== 'undefined') {
+        state.activeCategory = 'all';
+        state.activeSubcategoryFilter = null;
+        state.activeShelfFilter = null;
+        state.activeSupplierFilter = null;
+        if (typeof renderCategories === 'function') renderCategories();
+        if (typeof renderCategoryPills === 'function') renderCategoryPills();
+        if (typeof renderProducts === 'function') renderProducts();
+    }
+};
+
+window.selectFlipkartCategoryTile = function(tileId) {
+    const tile = (window._fkActiveCategoryTilesMap || {})[tileId];
+    if (!tile || typeof state === 'undefined') return;
+    if (state.storeMode !== 'all' && tile.segment && state.storeMode !== tile.segment) {
+        window.setStoreMode(tile.segment);
+    }
+    state.activeShelfFilter = null;
+    state.activeSupplierFilter = null;
+    state.searchQuery = '';
+    if (document.getElementById('searchInput')) document.getElementById('searchInput').value = '';
+    if (document.getElementById('mobileSearchInput')) document.getElementById('mobileSearchInput').value = '';
+
+    if (tile.directCategory || (!tile.pattern && Array.isArray(tile.cats) && tile.cats.length === 1)) {
+        state.activeCategory = tile.directCategory || tile.cats[0];
+        state.activeSubcategoryFilter = null;
+    } else {
+        state.activeCategory = 'all';
+        state.activeSubcategoryFilter = {
+            id: tile.id,
+            label: tile.name,
+            categories: tile.cats || [],
+            pattern: tile.pattern || null
+        };
+    }
+
+    window.closeFlipkartCategoriesView(false);
+    if (typeof renderCategories === 'function') renderCategories();
+    if (typeof renderCategoryPills === 'function') renderCategoryPills();
+    if (typeof renderProducts === 'function') renderProducts();
+
+    const prodSec = document.getElementById('productsSection');
+    if (prodSec) {
+        const hdr = document.getElementById('mainHeader');
+        const offset = (hdr ? hdr.offsetHeight : 64) + 8;
+        const targetY = Math.max(0, prodSec.getBoundingClientRect().top + window.scrollY - offset);
+        window.scrollTo({ top: targetY, behavior: 'instant' });
+    }
+};
+
+window.handleMobileCategoriesNavClick = function(event) {
+    if (event) event.preventDefault();
+    window.openFlipkartCategoriesView();
+};
+
+window.handleMobileHomeNavClick = function(event) {
+    if (event) event.preventDefault();
+    window.closeFlipkartCategoriesView(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 
 // Time parsing & conversion helpers (supporting 12-hour AM/PM and 24-hour formats)
@@ -3533,8 +3806,12 @@ window.filterGroceryShelf = function(shelfKey) {
     if (state.storeMode !== 'kirana') {
         window.setStoreMode('kirana');
     }
+    if (typeof window.closeFlipkartCategoriesView === 'function') {
+        window.closeFlipkartCategoriesView(false);
+    }
     state.activeShelfFilter = (shelfKey === 'top_picks' || shelfKey === 'grab_or_gone') ? shelfKey : null;
     state.activeCategory = 'all';
+    state.activeSubcategoryFilter = null;
     renderProducts();
     const grid = document.getElementById('productGrid');
     if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3543,6 +3820,7 @@ window.filterGroceryShelf = function(shelfKey) {
 window.clearGroceryShelfFilter = function() {
     if (typeof state === 'undefined') return;
     state.activeShelfFilter = null;
+    state.activeSubcategoryFilter = null;
     renderProducts();
 };
 
@@ -3556,6 +3834,7 @@ window.renderGroceryShowcases = function() {
         !state.activeSupplierFilter &&
         !state.searchQuery.trim() &&
         state.activeCategory === 'all' &&
+        !state.activeSubcategoryFilter &&
         !state.activeShelfFilter
     );
     if (!shouldShow) {
@@ -3677,6 +3956,18 @@ function renderProducts() {
         }
 
         const matchesCategory = state.activeCategory === 'all' || (String(p.category || '').trim().toLowerCase() === String(state.activeCategory || '').trim().toLowerCase());
+        let matchesSubcategory = true;
+        const subF = state.activeSubcategoryFilter;
+        if (subF) {
+            const subCats = Array.isArray(subF.categories) ? subF.categories : [];
+            const pCatLower = String(p.category || '').trim().toLowerCase();
+            if (subCats.length > 0 && !subCats.includes(pCatLower)) {
+                matchesSubcategory = false;
+            } else if (subF.pattern) {
+                const hay = `${p.title || ''} ${p.description || ''} ${p.badge || ''} ${p.category || ''}`;
+                matchesSubcategory = subF.pattern.test(hay);
+            }
+        }
         const shelfFilter = state.activeShelfFilter || null;
         let matchesShelf = true;
         if (shelfFilter) {
@@ -3690,7 +3981,7 @@ function renderProducts() {
             (p.description && p.description.toLowerCase().includes(search)) ||
             (p.supplierName && p.supplierName.toLowerCase().includes(search));
         
-        if (!matchesCategory || !matchesShelf || !matchesSearch) return false;
+        if (!matchesCategory || !matchesSubcategory || !matchesShelf || !matchesSearch) return false;
 
         // Pure VEG Filter Check
         if (state.vegOnlyFilter) {
@@ -3781,11 +4072,19 @@ function renderProducts() {
     } else if (state.activeShelfFilter) {
         const sLbl = state.activeShelfFilter === 'top_picks' ? 'Top Picks for You' : 'Grab or Gone';
         productCountText.textContent = `${sLbl}: Showing ${filtered.length} Grocery item${filtered.length === 1 ? '' : 's'}`;
+    } else if (state.activeSubcategoryFilter) {
+        const modeLbl = state.storeMode === 'kirana' ? 'Grocery' : (state.storeMode === 'food' ? 'Food' : 'Store');
+        productCountText.textContent = `${state.activeSubcategoryFilter.label}: Showing ${filtered.length} ${modeLbl} item${filtered.length === 1 ? '' : 's'}`;
     } else {
         productCountText.textContent = `Showing ${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
     }
 
-    if (state.activeCategory !== 'all' || state.searchQuery.trim() !== '' || state.activeSupplierFilter || state.activeShelfFilter) {
+    const backCatBtn = document.getElementById('backToFkCategoriesBtn');
+    if (backCatBtn) {
+        backCatBtn.classList.toggle('hidden', !(state.activeCategory !== 'all' || state.activeSubcategoryFilter));
+    }
+
+    if (state.activeCategory !== 'all' || state.searchQuery.trim() !== '' || state.activeSupplierFilter || state.activeShelfFilter || state.activeSubcategoryFilter) {
         resetFilterBtn.classList.remove('hidden');
     } else {
         resetFilterBtn.classList.add('hidden');
@@ -11270,6 +11569,9 @@ function setupEventListeners() {
         if (searchInput) searchInput.value = state.searchQuery;
         if (mobileSearchInput) mobileSearchInput.value = state.searchQuery;
         if (clearSearchBtn) clearSearchBtn.classList.toggle('hidden', state.searchQuery === '');
+        if (state.searchQuery.trim() !== '' && typeof window.closeFlipkartCategoriesView === 'function') {
+            window.closeFlipkartCategoriesView(false);
+        }
         renderProducts();
         renderSearchSuggestions(state.searchQuery, e.target.id === 'mobileSearchInput');
     };
@@ -11311,6 +11613,7 @@ function setupEventListeners() {
                 e.target.classList.add('active');
                 state.activeCategory = e.target.dataset.category;
                 state.activeShelfFilter = null;
+                state.activeSubcategoryFilter = null;
                 renderCategories();
                 renderProducts();
             }
@@ -11323,6 +11626,7 @@ function setupEventListeners() {
             if (card) {
                 state.activeCategory = card.dataset.category;
                 state.activeShelfFilter = null;
+                state.activeSubcategoryFilter = null;
                 document.querySelectorAll('.pill-btn').forEach(btn => {
                     btn.classList.toggle('active', btn.dataset.category === state.activeCategory);
                 });
@@ -11347,6 +11651,7 @@ function setupEventListeners() {
     function resetFilters() {
         state.activeCategory = 'all';
         state.activeShelfFilter = null;
+        state.activeSubcategoryFilter = null;
         state.searchQuery = '';
         state.sortBy = 'popular';
         if (searchInput) searchInput.value = '';
