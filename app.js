@@ -610,15 +610,6 @@ window.syncGroceryModeBanner = function() {
     }
     const addrBar = document.getElementById('groceryModeAddressBar');
     if (addrBar) addrBar.classList.toggle('hidden', !isGrocery);
-    const cityLabel = document.getElementById('groceryBannerCity');
-    if (cityLabel && typeof window.getSelectedCityLocation === 'function') {
-        const selLoc = window.getSelectedCityLocation();
-        if (selLoc) {
-            const cName = selLoc.area || selLoc.city || 'Savda';
-            const cPin = selLoc.pincode ? ` (${selLoc.pincode})` : '';
-            cityLabel.textContent = `${cName}${cPin}`;
-        }
-    }
     const catTitle = document.querySelector('#categoriesSection .section-title');
     const catSub = document.querySelector('#categoriesSection .section-subtitle');
     if (catTitle) {

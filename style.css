@@ -7229,38 +7229,10 @@ body.grocery-mode-active #modeBtnKirana.active {
 .grocery-mode-address-bar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 8px;
     flex-wrap: wrap;
-    padding: 8px 2px 2px;
-}
-.grocery-addr-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    border: none;
-    background: transparent;
-    color: #451A03;
-    font-size: 0.78rem;
-    font-weight: 700;
-    cursor: pointer;
-    padding: 2px 0;
-    max-width: 100%;
-}
-.grocery-addr-label {
-    background: #78350F;
-    color: #FEF3C7;
-    font-size: 0.64rem;
-    font-weight: 800;
-    padding: 2px 6px;
-    border-radius: 5px;
-    letter-spacing: 0.3px;
-}
-.grocery-addr-city {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 170px;
+    padding: 6px 2px 2px;
 }
 .grocery-shelf-jumps {
     display: inline-flex;
