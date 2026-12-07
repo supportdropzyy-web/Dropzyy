@@ -8881,9 +8881,14 @@ def _parse_firebase_service_account(raw_val: str) -> Tuple[Optional[dict], str]:
 
     parsed = None
     last_err = None
-    candidates = [text]
+    normalized = text.replace("\u201c", '"').replace("\u201d", '"')
+    candidates = [text, normalized]
     if not text.startswith("{") and len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
         candidates.append(text[1:-1].strip())
+    if "{" in normalized and "}" in normalized:
+        brace_slice = normalized[normalized.find("{"):normalized.rfind("}") + 1]
+        if brace_slice not in candidates:
+            candidates.append(brace_slice)
     if not text.startswith("{") and re.match(r"^[A-Za-z0-9+/=\s]+$", text):
         try:
             decoded = base64.b64decode(text).decode("utf-8", errors="ignore").strip()

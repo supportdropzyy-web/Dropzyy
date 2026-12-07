@@ -21442,7 +21442,9 @@ window.refreshPushSubscribersCount = async function() {
         if (res && res.ok) {
             const data = await res.json();
             if (badge) {
-                const fcmTag = data.fcm_configured ? ' • FCM Ready' : ' • ⚠️ FCM Offline';
+                const fcmTag = data.fcm_configured
+                    ? ' • FCM Ready'
+                    : ` • ⚠️ FCM Offline (${data.fcm_status || 'Check server env'})`;
                 badge.textContent = `${data.total || 0} Connected (${data.customers || 0} Customers, ${data.suppliers || 0} Suppliers, ${data.admins || 0} Admins)${fcmTag}`;
             }
         } else {
