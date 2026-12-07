@@ -19067,8 +19067,10 @@ function _classifyNativeGeoError(err) {
     const code = String(err && err.code ? err.code : '').toUpperCase();
     const msg = String(err && err.message ? err.message : err || '').toLowerCase();
     const isPermDenied = code === 'OS-PLUG-GLOC-0003'
+        || code === 'OS-PLUG-GLOC-0008'
         || code === 'PERMISSION_DENIED'
-        || (msg.includes('permission') && (msg.includes('denied') || msg.includes('not granted')));
+        || (msg.includes('permission') && (msg.includes('denied') || msg.includes('not granted') || msg.includes('restricted')))
+        || msg.includes('location services was restricted');
     const isSettingsDeclined = code === 'OS-PLUG-GLOC-0009'
         || msg.includes('request to enable location');
     const isLocationDisabled = code === 'OS-PLUG-GLOC-0007'
@@ -19399,9 +19401,16 @@ window.detectCustomerLiveLocation = async function(source = 'header', event) {
         } else if (err && err.gpsDisabled) {
             msg = 'Phone GPS / Location is turned OFF. Please switch on Location in Quick Settings or choose your village manually.';
         } else if (err && err.code === 1) {
-            msg = window._isNativeCapacitorApp()
-                ? 'Location permission denied. Allow Location in Phone Settings → Apps → Dropzyy → Permissions, or pick your village manually.'
-                : 'Location permission denied. Please allow location access or choose your village manually.';
+            const capPlatform = (window.Capacitor && typeof window.Capacitor.getPlatform === 'function')
+                ? String(window.Capacitor.getPlatform() || '').toLowerCase()
+                : '';
+            if (window._isNativeCapacitorApp()) {
+                msg = capPlatform === 'ios'
+                    ? 'Location permission denied. Allow Location in iPhone Settings → Dropzyy → Location, or pick your village manually.'
+                    : 'Location permission denied. Allow Location in Phone Settings → Apps → Dropzyy → Permissions, or pick your village manually.';
+            } else {
+                msg = 'Location permission denied. Please allow location access or choose your village manually.';
+            }
         } else if (err && err.code === 3) {
             msg = 'GPS request timed out. Please try again or pick your village manually.';
         }

@@ -3797,7 +3797,7 @@ input:checked + .slider-veg:before {
 @media (max-width: 768px) {
     .mobile-search-wrapper {
         background: #FFFFFF !important;
-        padding: 10px 12px 12px 12px !important;
+        padding: max(10px, env(safe-area-inset-top, 10px)) 12px 12px 12px !important;
         border-bottom: 1.5px solid #E2E8F0 !important;
         border-bottom-left-radius: 20px !important;
         border-bottom-right-radius: 20px !important;

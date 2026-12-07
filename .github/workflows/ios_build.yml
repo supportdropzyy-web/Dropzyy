@@ -11,11 +11,21 @@ on:
         options:
           - Release
           - Debug
+      export_method:
+        description: 'Signing / Export Mode (use unsigned-ci unless Apple secrets are configured)'
+        required: true
+        default: 'unsigned-ci'
+        type: choice
+        options:
+          - unsigned-ci
+          - ad-hoc
+          - app-store
+          - development
 
 jobs:
   build-ios:
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,7 +43,79 @@ jobs:
       - name: Show Xcode & Swift versions
         run: xcodebuild -version
 
-      - name: Build Unsigned iOS Device Archive Verification
+      - name: Build Signed IPA (when Apple signing secrets are configured)
+        if: ${{ inputs.export_method != 'unsigned-ci' }}
+        env:
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$IOS_P12_BASE64" ] || [ -z "$IOS_PROVISION_PROFILE_BASE64" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::error::Signed IPA requested (${{ inputs.export_method }}), but IOS_P12_BASE64 / IOS_PROVISION_PROFILE_BASE64 / APPLE_TEAM_ID secrets are missing."
+            exit 1
+          fi
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          KEYCHAIN_PASSWORD="temp-ci-keychain-password"
+          PROFILE_PATH="$RUNNER_TEMP/profile.mobileprovision"
+          CERT_PATH="$RUNNER_TEMP/cert.p12"
+
+          echo "$IOS_P12_BASE64" | base64 --decode > "$CERT_PATH"
+          echo "$IOS_PROVISION_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$IOS_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>${{ inputs.export_method }}</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>com.dropzyy.app</key>
+              <string>${PROFILE_NAME}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration ${{ inputs.configuration }} \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Dropzyy.xcarchive \
+            DEVELOPMENT_TEAM="${APPLE_TEAM_ID}" \
+            CODE_SIGN_STYLE=Manual \
+            PROVISIONING_PROFILE_SPECIFIER="${PROFILE_UUID}" \
+            archive
+
+          mkdir -p dist/ios
+          xcodebuild \
+            -exportArchive \
+            -archivePath build/Dropzyy.xcarchive \
+            -exportPath dist/ios \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+
+      - name: Build Unsigned iOS Device & Simulator Bundles (CI Verification)
+        if: ${{ inputs.export_method == 'unsigned-ci' }}
         run: |
           xcodebuild \
             -project ios/App/App.xcodeproj \
@@ -45,8 +127,6 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             build
 
-      - name: Build iOS Simulator App
-        run: |
           xcodebuild \
             -project ios/App/App.xcodeproj \
             -scheme App \
@@ -55,6 +135,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/ios-sim \
             build
+
           mkdir -p dist/ios
           cp -R build/ios-device/Build/Products/${{ inputs.configuration }}-iphoneos/App.app dist/ios/Dropzyy-unsigned.app
           cp -R build/ios-sim/Build/Products/Debug-iphonesimulator/App.app dist/ios/Dropzyy-simulator.app
