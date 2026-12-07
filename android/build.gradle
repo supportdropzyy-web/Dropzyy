@@ -38,5 +38,18 @@ subprojects {
                 }
             }
         }
+        def javaExt = project.extensions.findByName("java")
+        if (javaExt != null && javaExt.hasProperty("toolchain")) {
+            javaExt.toolchain.languageVersion.set(JavaLanguageVersion.of(17))
+        }
+        def kotlinExt = project.extensions.findByName("kotlin")
+        if (kotlinExt != null && kotlinExt.metaClass.respondsTo(kotlinExt, "jvmToolchain", Integer)) {
+            kotlinExt.jvmToolchain(17)
+        }
+        project.tasks.matching { it.name.contains("Kotlin") }.configureEach {
+            if (it.hasProperty("kotlinOptions") && it.kotlinOptions.hasProperty("jvmTarget")) {
+                it.kotlinOptions.jvmTarget = "17"
+            }
+        }
     }
 }

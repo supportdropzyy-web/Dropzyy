@@ -18713,10 +18713,7 @@ window.selectDeliveryLocation = function(locIdOrPin, areaName, pincode) {
         const newRegion = window.getLocationRegion(loc);
         window._headerLocationRegion.desktop = newRegion;
         window._headerLocationRegion.mobile = newRegion;
-        try {
-            sessionStorage.setItem("dropzyy_selected_location", JSON.stringify(loc));
-            sessionStorage.setItem("dropzyy_location_confirmed", "1");
-        } catch(e) {}
+        window._persistConfirmedDeliveryLocation(loc);
         window.renderHeaderLocationSelector();
         refreshStorefrontForRegionChange(prevRegion, newRegion, true);
         if (typeof updateCartUI === 'function') updateCartUI();
@@ -18941,10 +18938,7 @@ window.selectCartPromptVillage = function(locId, areaName, pincode) {
         window._headerLocationRegion.mobile = newRegion;
         window._cartPromptRegion = newRegion;
 
-        try {
-            sessionStorage.setItem("dropzyy_selected_location", JSON.stringify(loc));
-            sessionStorage.setItem("dropzyy_location_confirmed", "1");
-        } catch(e) {}
+        window._persistConfirmedDeliveryLocation(loc);
 
         // Also sync checkout inputs if present
         const cityEl = document.getElementById('city');
@@ -18974,20 +18968,174 @@ window.selectCartPromptVillage = function(locId, areaName, pincode) {
 };
 
 // ============================================================
-// 📡 CUSTOMER LIVE GPS LOCATION DETECTION + RIDER MAP PIN
+// 📡 CUSTOMER LIVE GPS LOCATION DETECTION + NATIVE ANDROID CAPABILITIES
 // ============================================================
-window.detectCustomerLiveLocation = function(source = 'header', event) {
-    if (event) event.stopPropagation();
+window._isNativeCapacitorApp = function() {
+    return Boolean(typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+};
+
+window._persistConfirmedDeliveryLocation = function(loc) {
+    if (!loc) return;
+    try {
+        sessionStorage.setItem("dropzyy_selected_location", JSON.stringify(loc));
+        sessionStorage.setItem("dropzyy_location_confirmed", "1");
+        if (window._isNativeCapacitorApp()) {
+            localStorage.setItem("dropzyy_native_saved_location", JSON.stringify(loc));
+            localStorage.setItem("dropzyy_native_loc_prompted", "1");
+        }
+    } catch (e) {}
+};
+
+window._restoreNativeLocationIfNeeded = function() {
+    if (!window._isNativeCapacitorApp()) return false;
+    try {
+        if (sessionStorage.getItem('dropzyy_location_confirmed') === '1') return true;
+        const rawSaved = localStorage.getItem('dropzyy_native_saved_location');
+        if (!rawSaved) return false;
+        const parsed = JSON.parse(rawSaved);
+        const locations = typeof window.getActiveServiceableLocations === 'function'
+            ? window.getActiveServiceableLocations()
+            : DEFAULT_LOCATIONS;
+        const matched = (parsed && typeof window.findMatchingLocation === 'function')
+            ? window.findMatchingLocation(locations, parsed.area || parsed.city, parsed.pincode, parsed.id)
+            : null;
+        if (matched && typeof window.getLocationRegion === 'function') {
+            const reg = window.getLocationRegion(matched);
+            if (window._headerLocationRegion) {
+                window._headerLocationRegion.desktop = reg;
+                window._headerLocationRegion.mobile = reg;
+            }
+            sessionStorage.setItem("dropzyy_selected_location", JSON.stringify(matched));
+            sessionStorage.setItem("dropzyy_location_confirmed", "1");
+            return true;
+        }
+    } catch (e) {}
+    return false;
+};
+
+window.openNativeLocationOnboarding = function() {
+    const overlay = document.getElementById('nativeLocationOnboardingOverlay');
+    const modal = document.getElementById('nativeLocationOnboardingModal');
+    const stEl = document.getElementById('nativeLocOnboardingStatus');
+    if (!overlay || !modal) return;
+    if (stEl) { stEl.classList.add('hidden'); stEl.textContent = ''; }
+    overlay.classList.add('active');
+    modal.classList.add('active');
+};
+
+window.closeNativeLocationOnboarding = function(markPrompted = true) {
+    const overlay = document.getElementById('nativeLocationOnboardingOverlay');
+    const modal = document.getElementById('nativeLocationOnboardingModal');
+    if (overlay) overlay.classList.remove('active');
+    if (modal) modal.classList.remove('active');
+    if (markPrompted) {
+        try { localStorage.setItem('dropzyy_native_loc_prompted', '1'); } catch (e) {}
+    }
+};
+
+window._handleNativeLocationOnboardingAllow = function(event) {
+    try { localStorage.setItem('dropzyy_native_loc_prompted', '1'); } catch (e) {}
+    window.detectCustomerLiveLocation('onboarding', event);
+};
+
+window._handleNativeLocationOnboardingManual = function() {
+    window.closeNativeLocationOnboarding(true);
+    if (typeof window.openCartAddressPromptModal === 'function') {
+        window.openCartAddressPromptModal(null, true);
+    }
+};
+
+window.maybePromptNativeLocationOnboarding = function() {
+    if (!window._isNativeCapacitorApp()) return false;
+    try {
+        if (sessionStorage.getItem('dropzyy_location_confirmed') === '1') return false;
+        if (localStorage.getItem('dropzyy_native_loc_prompted') === '1') return false;
+    } catch (e) {}
+    if (document.querySelector('.modal-overlay.active, .admin-modal.active, .auth-modal.active')) return false;
+    window.openNativeLocationOnboarding();
+    return true;
+};
+
+window._fetchDeviceCoordinates = async function() {
+    const isNative = window._isNativeCapacitorApp();
+    const NativeGeo = (isNative && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation)
+        ? window.Capacitor.Plugins.Geolocation
+        : null;
+
+    if (NativeGeo) {
+        let perm = null;
+        try {
+            perm = await NativeGeo.checkPermissions();
+        } catch (e) {}
+        const locState = String(perm?.location || '').toLowerCase();
+        const coarseState = String(perm?.coarseLocation || '').toLowerCase();
+        if (locState !== 'granted' && coarseState !== 'granted') {
+            try {
+                perm = await NativeGeo.requestPermissions({ permissions: ['location'] });
+            } catch (reqErr) {
+                const errMsg = String(reqErr?.message || '').toLowerCase();
+                if (errMsg.includes('disabled') || errMsg.includes('location services')) {
+                    throw { code: 2, gpsDisabled: true, message: reqErr.message };
+                }
+                throw { code: 1, nativeDenied: true, message: reqErr?.message || 'Permission denied' };
+            }
+            const nextLoc = String(perm?.location || '').toLowerCase();
+            const nextCoarse = String(perm?.coarseLocation || '').toLowerCase();
+            if (nextLoc !== 'granted' && nextCoarse !== 'granted') {
+                throw { code: 1, nativeDenied: true, isPermanent: nextLoc === 'denied' && nextCoarse === 'denied' };
+            }
+        }
+        try {
+            const pos = await NativeGeo.getCurrentPosition({ enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 });
+            return { latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy || 0 };
+        } catch (highErr) {
+            const lowMsg = String(highErr?.message || '').toLowerCase();
+            if (lowMsg.includes('permission') || lowMsg.includes('denied')) {
+                throw { code: 1, nativeDenied: true, message: highErr.message };
+            }
+            if (lowMsg.includes('disabled') || lowMsg.includes('not enabled') || lowMsg.includes('provider')) {
+                throw { code: 2, gpsDisabled: true, message: highErr.message };
+            }
+            // Retry with network/coarse location if high-accuracy GPS timed out indoors
+            try {
+                const pos2 = await NativeGeo.getCurrentPosition({ enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+                return { latitude: pos2.coords.latitude, longitude: pos2.coords.longitude, accuracy: pos2.coords.accuracy || 0 };
+            } catch (fallbackErr) {
+                const fMsg = String(fallbackErr?.message || '').toLowerCase();
+                if (fMsg.includes('disabled') || fMsg.includes('not enabled')) {
+                    throw { code: 2, gpsDisabled: true, message: fallbackErr.message };
+                }
+                throw { code: 3, message: fallbackErr?.message || 'GPS timeout' };
+            }
+        }
+    }
 
     if (!navigator.geolocation) {
-        if (typeof showToast === 'function') {
-            showToast('Live GPS is not supported on this browser. Please select your village manually.', 'info');
-        }
-        return;
+        throw { code: 0, unsupported: true, message: 'Geolocation not supported' };
     }
+    const getWebPos = (highAcc, timeoutMs) => new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+            p => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy || 0 }),
+            e => reject(e),
+            { enableHighAccuracy: highAcc, timeout: timeoutMs, maximumAge: highAcc ? 15000 : 60000 }
+        );
+    });
+    try {
+        return await getWebPos(true, 10000);
+    } catch (err) {
+        if (err && err.code === 3) {
+            return await getWebPos(false, 8000);
+        }
+        throw err;
+    }
+};
+
+window.detectCustomerLiveLocation = async function(source = 'header', event) {
+    if (event) event.stopPropagation();
 
     const checkoutStatusEl = document.getElementById('checkoutGpsStatusText');
     const cartPromptStatusEl = document.getElementById('cartPromptGpsStatus');
+    const onboardingStatusEl = document.getElementById('nativeLocOnboardingStatus');
     if (source === 'checkout' && checkoutStatusEl) {
         checkoutStatusEl.textContent = 'Detecting your live GPS location...';
     }
@@ -18995,116 +19143,133 @@ window.detectCustomerLiveLocation = function(source = 'header', event) {
         cartPromptStatusEl.classList.remove('hidden');
         cartPromptStatusEl.textContent = '📡 Detecting your live GPS coordinates...';
     }
+    if (source === 'onboarding' && onboardingStatusEl) {
+        onboardingStatusEl.classList.remove('hidden');
+        onboardingStatusEl.textContent = '📡 Requesting GPS permission & detecting your village...';
+    }
     if (typeof showToast === 'function') {
         showToast('📡 Detecting your live GPS location...', 'info');
     }
 
-    navigator.geolocation.getCurrentPosition(
-        (pos) => {
-            const lat = Number(pos.coords.latitude.toFixed(6));
-            const lng = Number(pos.coords.longitude.toFixed(6));
-            const acc = Math.round(pos.coords.accuracy || 0);
+    try {
+        const coords = await window._fetchDeviceCoordinates();
+        const lat = Number(Number(coords.latitude).toFixed(6));
+        const lng = Number(Number(coords.longitude).toFixed(6));
+        const acc = Math.round(coords.accuracy || 0);
 
-            const locations = typeof window.getActiveServiceableLocations === 'function'
-                ? window.getActiveServiceableLocations()
-                : DEFAULT_LOCATIONS;
+        const locations = typeof window.getActiveServiceableLocations === 'function'
+            ? window.getActiveServiceableLocations()
+            : DEFAULT_LOCATIONS;
 
-            let nearest = null;
-            let nearestDist = Infinity;
-            locations.forEach(loc => {
-                const lLat = parseFloat(loc.latitude);
-                const lLng = parseFloat(loc.longitude);
-                if (!isNaN(lLat) && !isNaN(lLng)) {
-                    const d = haversineDistanceKm(lat, lng, lLat, lLng);
-                    if (d < nearestDist) {
-                        nearestDist = d;
-                        nearest = loc;
-                    }
+        let nearest = null;
+        let nearestDist = Infinity;
+        locations.forEach(loc => {
+            const lLat = parseFloat(loc.latitude);
+            const lLng = parseFloat(loc.longitude);
+            if (!isNaN(lLat) && !isNaN(lLng)) {
+                const d = haversineDistanceKm(lat, lng, lLat, lLng);
+                if (d < nearestDist) {
+                    nearestDist = d;
+                    nearest = loc;
                 }
-            });
-
-            // Save GPS coordinates so checkout & rider Telegram alert get exact pin
-            try {
-                sessionStorage.setItem('dropzyy_customer_gps', JSON.stringify({
-                    latitude: lat,
-                    longitude: lng,
-                    accuracy: acc,
-                    capturedAt: Date.now(),
-                    nearestArea: nearest ? (nearest.area || nearest.city) : null
-                }));
-            } catch (e) {}
-
-            if (source === 'checkout' && checkoutStatusEl) {
-                checkoutStatusEl.innerHTML = `✅ Live GPS Pin attached (${lat.toFixed(4)}, ${lng.toFixed(4)}${acc ? ', ±' + acc + 'm' : ''})`;
             }
+        });
 
-            if (nearest && nearestDist <= 25) {
-                const prevRegion = window.getSelectedRegion() || '';
-                if (!window.confirmRegionSwitchIfNeeded(nearest)) {
-                    if (cartPromptStatusEl && source === 'cartPrompt') {
-                        cartPromptStatusEl.textContent = `📍 GPS pinned (${lat.toFixed(4)}, ${lng.toFixed(4)}), kept existing region.`;
-                    }
-                    return;
-                }
-                const nName = nearest.area || nearest.city;
-                const nRegion = window.getLocationRegion(nearest);
-                const fee = getEffectiveVillageFee(nearest);
+        try {
+            sessionStorage.setItem('dropzyy_customer_gps', JSON.stringify({
+                latitude: lat,
+                longitude: lng,
+                accuracy: acc,
+                capturedAt: Date.now(),
+                nearestArea: nearest ? (nearest.area || nearest.city) : null
+            }));
+        } catch (e) {}
 
-                window._headerLocationRegion.desktop = nRegion;
-                window._headerLocationRegion.mobile = nRegion;
-                window._cartPromptRegion = nRegion;
-                try {
-                    sessionStorage.setItem("dropzyy_selected_location", JSON.stringify(nearest));
-                    sessionStorage.setItem("dropzyy_location_confirmed", "1");
-                } catch (e) {}
+        if (source === 'checkout' && checkoutStatusEl) {
+            checkoutStatusEl.innerHTML = `✅ Live GPS Pin attached (${lat.toFixed(4)}, ${lng.toFixed(4)}${acc ? ', ±' + acc + 'm' : ''})`;
+        }
 
-                const cityEl = document.getElementById('city');
-                const pinEl = document.getElementById('pincode');
-                if (cityEl) cityEl.value = nName;
-                if (pinEl) pinEl.value = nearest.pincode;
-
-                if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
-                if (typeof window.renderCartAddressPromptList === 'function') window.renderCartAddressPromptList();
-                refreshStorefrontForRegionChange(prevRegion, nRegion);
-                if (typeof updateCartUI === 'function') updateCartUI();
-
-                const accNote = acc > 3000 ? ' (coarse Wi-Fi GPS — please verify village)' : '';
+        if (nearest && nearestDist <= 25) {
+            const prevRegion = window.getSelectedRegion() || '';
+            if (!window.confirmRegionSwitchIfNeeded(nearest)) {
                 if (cartPromptStatusEl && source === 'cartPrompt') {
-                    cartPromptStatusEl.classList.remove('hidden');
-                    cartPromptStatusEl.textContent = `📍 GPS matched: ${nName} (${nearest.pincode}) • ₹${fee} Fee${accNote}`;
+                    cartPromptStatusEl.textContent = `📍 GPS pinned (${lat.toFixed(4)}, ${lng.toFixed(4)}), kept existing region.`;
                 }
-                if (source === 'header' || source === 'mobile') {
-                    if (typeof window.closeAllLocationDropdowns === 'function') window.closeAllLocationDropdowns();
-                }
-                if (typeof showToast === 'function') {
-                    const feePart = (source === 'cartPrompt' || source === 'checkout') ? ` • Delivery Fee: <strong>₹${fee}</strong>` : '';
-                    showToast(`📍 GPS detected near <strong>${nName}</strong> [${nRegion}]${feePart}${accNote}`, 'success');
-                }
-            } else {
-                if (cartPromptStatusEl && source === 'cartPrompt') {
-                    cartPromptStatusEl.classList.remove('hidden');
-                    cartPromptStatusEl.textContent = `⚠️ Current GPS location is outside our active delivery hubs. Please pick a village below.`;
-                }
-                if (typeof showToast === 'function') {
-                    showToast(`📍 Current GPS location appears outside serviceable villages. Please select your delivery village manually from the list.`, 'info');
-                }
+                return;
             }
-        },
-        (err) => {
-            let msg = 'Unable to fetch live GPS location. Please pick your village manually.';
-            if (err && err.code === 1) msg = 'Location permission denied. Please allow location access or choose your village manually.';
-            else if (err && err.code === 3) msg = 'GPS request timed out. Please try again or pick your village manually.';
-            if (source === 'checkout' && checkoutStatusEl) {
-                checkoutStatusEl.textContent = '⚠️ ' + msg;
-            }
-            if (source === 'cartPrompt' && cartPromptStatusEl) {
+            const nName = nearest.area || nearest.city;
+            const nRegion = window.getLocationRegion(nearest);
+            const fee = getEffectiveVillageFee(nearest);
+
+            window._headerLocationRegion.desktop = nRegion;
+            window._headerLocationRegion.mobile = nRegion;
+            window._cartPromptRegion = nRegion;
+            window._persistConfirmedDeliveryLocation(nearest);
+
+            const cityEl = document.getElementById('city');
+            const pinEl = document.getElementById('pincode');
+            if (cityEl) cityEl.value = nName;
+            if (pinEl) pinEl.value = nearest.pincode;
+
+            if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
+            if (typeof window.renderCartAddressPromptList === 'function') window.renderCartAddressPromptList();
+            refreshStorefrontForRegionChange(prevRegion, nRegion);
+            if (typeof updateCartUI === 'function') updateCartUI();
+
+            const accNote = acc > 3000 ? ' (coarse Wi-Fi GPS — please verify village)' : '';
+            if (cartPromptStatusEl && source === 'cartPrompt') {
                 cartPromptStatusEl.classList.remove('hidden');
-                cartPromptStatusEl.textContent = '⚠️ ' + msg;
+                cartPromptStatusEl.textContent = `📍 GPS matched: ${nName} (${nearest.pincode}) • ₹${fee} Fee${accNote}`;
             }
-            if (typeof showToast === 'function') showToast(msg, 'info');
-        },
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
-    );
+            if (source === 'onboarding') {
+                window.closeNativeLocationOnboarding(true);
+            }
+            if (source === 'header' || source === 'mobile') {
+                if (typeof window.closeAllLocationDropdowns === 'function') window.closeAllLocationDropdowns();
+            }
+            if (typeof showToast === 'function') {
+                const feePart = (source === 'cartPrompt' || source === 'checkout') ? ` • Delivery Fee: <strong>₹${fee}</strong>` : '';
+                showToast(`📍 GPS detected near <strong>${nName}</strong> [${nRegion}]${feePart}${accNote}`, 'success');
+            }
+        } else {
+            if (source === 'onboarding') {
+                window.closeNativeLocationOnboarding(true);
+                if (typeof window.openCartAddressPromptModal === 'function') window.openCartAddressPromptModal(null, true);
+            }
+            if (cartPromptStatusEl && source === 'cartPrompt') {
+                cartPromptStatusEl.classList.remove('hidden');
+                cartPromptStatusEl.textContent = `⚠️ Current GPS location is outside our active delivery hubs. Please pick a village below.`;
+            }
+            if (typeof showToast === 'function') {
+                showToast(`📍 Current GPS location appears outside serviceable villages. Please select your delivery village manually from the list.`, 'info');
+            }
+        }
+    } catch (err) {
+        let msg = 'Unable to fetch live GPS location. Please pick your village manually.';
+        if (err && err.unsupported) {
+            msg = 'Live GPS is not supported on this device. Please select your village manually.';
+        } else if (err && err.gpsDisabled) {
+            msg = 'Phone GPS / Location is turned OFF. Please switch on Location in Quick Settings or choose your village manually.';
+        } else if (err && err.code === 1) {
+            msg = window._isNativeCapacitorApp()
+                ? 'Location permission denied. Allow Location in Phone Settings → Apps → Dropzyy → Permissions, or pick your village manually.'
+                : 'Location permission denied. Please allow location access or choose your village manually.';
+        } else if (err && err.code === 3) {
+            msg = 'GPS request timed out. Please try again or pick your village manually.';
+        }
+        if (source === 'checkout' && checkoutStatusEl) {
+            checkoutStatusEl.textContent = '⚠️ ' + msg;
+        }
+        if (source === 'cartPrompt' && cartPromptStatusEl) {
+            cartPromptStatusEl.classList.remove('hidden');
+            cartPromptStatusEl.textContent = '⚠️ ' + msg;
+        }
+        if (source === 'onboarding' && onboardingStatusEl) {
+            onboardingStatusEl.classList.remove('hidden');
+            onboardingStatusEl.textContent = '⚠️ ' + msg;
+        }
+        if (typeof showToast === 'function') showToast(msg, 'info');
+    }
 };
 
 window.closeAllLocationDropdowns = function() {
@@ -19210,11 +19375,26 @@ window.startVoiceSearch = function(inputId) {
     }
 };
 
-// Initialize location selector once DOM is ready
+// Initialize location selector & native onboarding once DOM is ready
+function _initDropzyyLocationLifecycle() {
+    if (typeof window._restoreNativeLocationIfNeeded === 'function') {
+        window._restoreNativeLocationIfNeeded();
+    }
+    if (typeof window.renderHeaderLocationSelector === 'function') {
+        window.renderHeaderLocationSelector();
+    }
+    if (window._isNativeCapacitorApp && window._isNativeCapacitorApp()) {
+        setTimeout(() => {
+            if (typeof window.maybePromptNativeLocationOnboarding === 'function') {
+                window.maybePromptNativeLocationOnboarding();
+            }
+        }, 1600);
+    }
+}
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', window.renderHeaderLocationSelector);
+    document.addEventListener('DOMContentLoaded', _initDropzyyLocationLifecycle);
 } else {
-    setTimeout(window.renderHeaderLocationSelector, 500);
+    setTimeout(_initDropzyyLocationLifecycle, 500);
 }
 
 

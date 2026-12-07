@@ -22,9 +22,10 @@ window.dismissMobileCartBar = function() {
    Dropzyy Instant Delivery Logic & FastAPI Integration
    ========================================== */
 
-// Dynamically use localhost:8000 when developing locally (e.g. Live Server on 5500/3000 or file://) or origin when deployed on Render
-const API_BASE_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || !window.location.origin || window.location.origin.includes('file://')) 
-    ? 'http://127.0.0.1:8000/api' 
+// Dynamically use localhost:8000 only when served from static dev ports (5500/3000/5173) or file://, else use same origin
+const _isStaticDevServer = !window.location.origin || window.location.origin.includes('file://') || ['5500', '3000', '5173'].includes(String(window.location.port || ''));
+const API_BASE_URL = _isStaticDevServer
+    ? 'http://127.0.0.1:8000/api'
     : `${window.location.origin}/api`;
 
 // ── JWT BEARER TOKEN AUTO-INJECTOR ────────────────────────────────────────────
@@ -310,131 +311,525 @@ async function sendBillViaEmailJS(toEmail, toName, orderObj) {
 const DEFAULT_PRODUCTS = [
     {
         id: 'k1', title: 'Aashirvaad Shuddh Chakki Atta', category: 'staples', price: 245, originalPrice: 280,
-        unit: '5 kg Pack', rating: 4.9, reviewsCount: 1420,
-        image: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=500&q=80',
+        unit: '5 kg Pack', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/k_atta.jpg',
         badge: '100% Whole Wheat', discount: '12% OFF',
         description: 'Made from 100% pure whole wheat grains ground in traditional chakkis for soft, fluffy rotis.',
         nutrition: 'High Dietary Fiber, Natural Proteins, Zero Maida.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy',
+        grocery_shelf: 'top_picks',
+        shelf_priority: 1
     },
     {
         id: 'k2', title: 'Fortune Sunlite Sunflower Oil', category: 'oil', price: 145, originalPrice: 165,
-        unit: '1 Litre Pouch', rating: 4.8, reviewsCount: 890,
-        image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=500&q=80',
+        unit: '1 Litre Pouch', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/k_oil.jpg',
         badge: 'Light & Healthy', discount: '12% OFF',
         description: 'Light, healthy refined sunflower oil enriched with Vitamins A & D for daily Indian cooking.',
         nutrition: 'Enriched with Omega-6, Vitamin A & Vitamin D.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy',
+        grocery_shelf: 'top_picks',
+        shelf_priority: 2
     },
     {
         id: 'k3', title: 'Fortune Premium Toor / Arhar Dal', category: 'staples', price: 160, originalPrice: 185,
-        unit: '1 kg Pack', rating: 4.8, reviewsCount: 650,
-        image: 'https://images.unsplash.com/photo-1585994191611-724212502ef0?auto=format&fit=crop&w=500&q=80',
+        unit: '1 kg Pack', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/k_toor_dal.jpg',
         badge: 'Unpolished', discount: '13% OFF',
         description: 'Unpolished premium yellow split pigeon peas (Toor Dal) with natural flavor and rich protein.',
         nutrition: 'High Protein, Iron, Potassium & Folic Acid.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k4', title: 'Daawat Rozana Super Basmati Rice', category: 'staples', price: 380, originalPrice: 450,
-        unit: '5 kg Pack', rating: 4.9, reviewsCount: 1100,
-        image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=500&q=80',
+        unit: '5 kg Pack', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/k_basmati.jpg',
         badge: 'Long Grain', discount: '15% OFF',
         description: 'Aged long-grain Basmati rice perfect for daily dal-rice, pulao, and biryani.',
         nutrition: 'Gluten-Free, Low Fat, Rich Aroma & Fluffy Texture.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k5', title: 'Amul Pasteurised Butter', category: 'dairy', price: 275, originalPrice: 290,
-        unit: '500 g Pack', rating: 5.0, reviewsCount: 2300,
-        image: 'https://images.unsplash.com/photo-1589985270826-4b7bb135bc9d?auto=format&fit=crop&w=500&q=80',
+        unit: '500 g Pack', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/k_butter.jpg',
         badge: 'Taste of India', discount: '5% OFF',
         description: 'Iconic salted Amul butter made from pure cow and buffalo milk cream. Perfect for parathas & toast.',
         nutrition: 'Rich Milk Fat, Vitamin A & Natural Flavor.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k6', title: 'Tata Salt Vacuum Evaporated', category: 'staples', price: 28, originalPrice: 30,
-        unit: '1 kg Pack', rating: 4.9, reviewsCount: 1800,
-        image: 'https://images.unsplash.com/photo-1518110168401-f2877ee2c085?auto=format&fit=crop&w=500&q=80',
+        unit: '1 kg Pack', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/k_salt.jpg',
         badge: 'Desh Ka Namak', discount: '7% OFF',
         description: 'India\'s favorite iodized salt ensuring mental development and daily health purity.',
         nutrition: 'Iodine Fortified, Hygienic Vacuum Evaporated.',
-        supplierName: 'Dropzyy Direct'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k7', title: 'Maggi 2-Minute Masala Noodles', category: 'snacks', price: 168, originalPrice: 180,
-        unit: '12 Packs Mega Saver', rating: 4.9, reviewsCount: 3100,
-        image: 'https://images.unsplash.com/photo-1612927601601-6638404737ce?auto=format&fit=crop&w=500&q=80',
+        unit: '12 Packs Mega Saver', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/maggi_noodles.jpg',
         badge: 'All Time Favorite', discount: '7% OFF',
         description: 'The classic 2-minute instant noodles with signature roasted spices tastemaker.',
         nutrition: 'Fortified with Iron & Wheat Goodness.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k8', title: 'Fresh Ratnagiri Alphonso Mangoes', category: 'vegetables', price: 650, originalPrice: 800,
-        unit: '1 Dozen Box (12 Pcs)', rating: 4.9, reviewsCount: 780,
-        image: 'https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&fit=crop&w=500&q=80',
+        unit: '1 Dozen Box (12 Pcs)', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/k_mango.jpg',
         badge: 'Devgad Special', discount: '18% OFF',
         description: 'Authentic GI-tagged Ratnagiri Hapus mangoes naturally ripened in grass.',
         nutrition: 'Rich in Vitamin C, Carotenoids & Fiber.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k9', title: 'Fresh Nashik Red Onions (Kanda)', category: 'vegetables', price: 35, originalPrice: 45,
-        unit: '1 kg Mesh Bag', rating: 4.7, reviewsCount: 450,
-        image: 'https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?auto=format&fit=crop&w=500&q=80',
-        badge: 'Mandi Fresh', discount: '22% OFF',
+        unit: '1 kg Mesh Bag', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/k_onion.jpg',
+        badge: 'Farm Fresh', discount: '22% OFF',
         description: 'Hand-sorted crisp Nashik red onions essential for tadka, gravies, and salads.',
         nutrition: 'Quercetin Antioxidants, Vitamin C & Sulfur Compounds.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy',
+        grocery_shelf: 'top_picks',
+        shelf_priority: 3
     },
     {
         id: 'k10', title: 'Fresh Farm Potatoes (Aloo)', category: 'vegetables', price: 28, originalPrice: 35,
-        unit: '1 kg Pack', rating: 4.8, reviewsCount: 520,
-        image: 'https://images.unsplash.com/photo-1518977676601-b53f82aba655?auto=format&fit=crop&w=500&q=80',
+        unit: '1 kg Pack', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/k_potato.jpg',
         badge: 'Daily Need', discount: '20% OFF',
         description: 'Clean, firm potatoes perfect for aloo parathas, fries, and sabzi.',
         nutrition: 'Carbohydrates, Potassium & Vitamin B6.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy',
+        grocery_shelf: 'grab_or_gone',
+        shelf_priority: 2
     },
     {
         id: 'k11', title: 'Brooke Bond Red Label Tea', category: 'tea', price: 260, originalPrice: 290,
-        unit: '500 g Carton Pack', rating: 4.9, reviewsCount: 1600,
-        image: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=500&q=80',
+        unit: '500 g Carton Pack', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/k_tea.jpg',
         badge: 'Swad Apne Pan Ka', discount: '10% OFF',
         description: 'Rich, strong CTC black tea leaves blend crafted for perfect Indian Masala Chai.',
         nutrition: 'Natural Flavonoids, Immunity Booster.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     },
     {
         id: 'k12', title: 'Amul Taaza Toned Fresh Milk', category: 'dairy', price: 54, originalPrice: 56,
-        unit: '1 Litre Pouch', rating: 5.0, reviewsCount: 4200,
-        image: 'https://images.unsplash.com/photo-1563636619-e9143da7973b?auto=format&fit=crop&w=500&q=80',
+        unit: '1 Litre Pouch', rating: 0, reviewsCount: 0,
+        image: 'uploads/kirana/k_milk.jpg',
         badge: 'Daily Fresh', discount: '4% OFF',
         description: 'Homogenised toned milk packed under strict hygienic conditions. Ideal for chai and coffee.',
         nutrition: '3.0% Fat, 8.5% SNF, High Calcium & Protein.',
-        supplierName: 'Dropzyy Direct Mandi'
+        supplierName: 'Dropzyy'
     }
 ];
 
 const DEFAULT_CATEGORIES = [
-    { id: 'all', name: 'All Categories', icon: 'fa-solid fa-border-all', count: 16 },
-    { id: 'food', name: 'Hotels & Dishes', icon: 'fa-solid fa-utensils', count: 12 },
-    { id: 'pizza', name: 'Pizza & Fast Food', icon: 'fa-solid fa-pizza-slice', count: 8 },
-    { id: 'banjos', name: 'Banjos', icon: 'fa-solid fa-bread-slice', count: 6 },
-    { id: 'burgers', name: 'Burgers', icon: 'fa-solid fa-burger', count: 4 },
-    { id: 'rolls', name: 'Rolls', icon: 'fa-solid fa-hotdog', count: 7 },
-    { id: 'momos_desserts', name: 'Momos & Desserts', icon: 'fa-solid fa-cookie-bite', count: 5 },
-    { id: 'biryani', name: 'Biryani & Rice', icon: 'fa-solid fa-bowl-rice', count: 6 },
-    { id: 'staples', name: 'Atta, Rice & Dal', icon: 'fa-solid fa-wheat-awn', count: 6 },
-    { id: 'oil', name: 'Oil & Ghee', icon: 'fa-solid fa-bottle-droplet', count: 2 },
-    { id: 'dairy', name: 'Dairy & Butter', icon: 'fa-solid fa-cow', count: 4 },
-    { id: 'vegetables', name: 'Sabzi & Fruits', icon: 'fa-solid fa-carrot', count: 5 },
-    { id: 'tea', name: 'Tea & Drinks', icon: 'fa-solid fa-mug-hot', count: 3 },
-    { id: 'snacks', name: 'Snacks & Munchies', icon: 'fa-solid fa-cookie-bite', count: 5 },
-    { id: 'sweets', name: 'Sweets & Desserts', icon: 'fa-solid fa-cake-candles', count: 4 }
+    { id: 'all', name: 'All Categories', icon: 'fa-solid fa-border-all', count: 16, segment: 'all' },
+    { id: 'food', name: 'Hotels & Dishes', icon: 'fa-solid fa-utensils', count: 12, segment: 'food' },
+    { id: 'pizza', name: 'Pizza & Fast Food', icon: 'fa-solid fa-pizza-slice', count: 8, segment: 'food' },
+    { id: 'banjos', name: 'Banjos', icon: 'fa-solid fa-bread-slice', count: 6, segment: 'food' },
+    { id: 'burgers', name: 'Burgers', icon: 'fa-solid fa-burger', count: 4, segment: 'food' },
+    { id: 'rolls', name: 'Rolls', icon: 'fa-solid fa-hotdog', count: 7, segment: 'food' },
+    { id: 'momos_desserts', name: 'Momos & Desserts', icon: 'fa-solid fa-cookie-bite', count: 5, segment: 'food' },
+    { id: 'biryani', name: 'Biryani & Rice', icon: 'fa-solid fa-bowl-rice', count: 6, segment: 'food' },
+    { id: 'staples', name: 'Atta, Rice & Dal', icon: 'fa-solid fa-wheat-awn', count: 6, segment: 'kirana' },
+    { id: 'oil', name: 'Oil & Masala', icon: 'fa-solid fa-bottle-droplet', count: 4, segment: 'kirana' },
+    { id: 'dairy', name: 'Dairy & Butter', icon: 'fa-solid fa-cow', count: 4, segment: 'kirana' },
+    { id: 'vegetables', name: 'Sabzi & Fruits', icon: 'fa-solid fa-carrot', count: 5, segment: 'kirana' },
+    { id: 'cleaning', name: 'Cleaning & Household', icon: 'fa-solid fa-pump-soap', count: 4, segment: 'kirana' },
+    { id: 'personal_care', name: 'Personal Care & Baby', icon: 'fa-solid fa-soap', count: 4, segment: 'kirana' },
+    { id: 'pooja', name: 'Pooja & Festive', icon: 'fa-solid fa-om', count: 4, segment: 'kirana' },
+    { id: 'tea', name: 'Tea & Drinks', icon: 'fa-solid fa-mug-hot', count: 3, segment: 'both' },
+    { id: 'snacks', name: 'Snacks & Biscuits', icon: 'fa-solid fa-cookie-bite', count: 5, segment: 'both' },
+    { id: 'sweets', name: 'Sweets & Desserts', icon: 'fa-solid fa-cake-candles', count: 4, segment: 'both' }
 ];
+
+const KIRANA_CAT_SET = new Set(['staples', 'oil', 'dairy', 'vegetables', 'cleaning', 'personal_care', 'pooja', 'grocery', 'kirana', 'beverages', 'household', 'spices', 'masala']);
+const FOOD_CAT_SET = new Set(['food', 'pizza', 'banjos', 'burgers', 'rolls', 'momos_desserts', 'biryani', 'thali', 'fastfood', 'chinese', 'cafe']);
+const PLATFORM_DIRECT_KEYWORDS = ['dropzyymandi', 'dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 'freshkart mandi', 'direct mandi', 'itc agro', 'fresh farm', 'ramesh kirana', 'amul anand dairy', 'amul dairy', 'maharashtra farmers', 'desi kirana'];
+
+window.isPlatformDirectName = function(name) {
+    const clean = String(name || '').trim().toLowerCase();
+    if (!clean) return false;
+    if (clean === 'dropzyy') return true;
+    return PLATFORM_DIRECT_KEYWORDS.some(k => clean === k || clean.includes(k));
+};
+
+window.isMandiAccountUser = function(user) {
+    if (!user || typeof user !== 'object') return false;
+    const rawId = String(user.id || '').trim().toLowerCase();
+    const uname = String(user.username || '').trim().toLowerCase();
+    const comp = String(user.supplier_company_name || '').trim().toLowerCase();
+    if (rawId === 'dropzyy_direct' || uname === 'dropzyymandi' || uname === 'dropzyy_direct') return true;
+    return Boolean(comp && (comp === 'dropzyy direct mandi' || comp === 'dropzyy direct' || comp === 'dropzyy'));
+};
+
+window.formatDisplayStoreName = function(rawName, objOrUser = null) {
+    if (objOrUser && typeof objOrUser === 'object' && objOrUser.username && window.isMandiAccountUser(objOrUser)) {
+        return 'Dropzyy';
+    }
+    const s = String(rawName || '').trim();
+    if (!s || window.isPlatformDirectName(s)) {
+        return 'Dropzyy';
+    }
+    return s;
+};
+
+window.formatGroceryDateDisplay = function(dateStr) {
+    const raw = String(dateStr || '').trim();
+    if (!raw) return '';
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+    if (!m) return raw;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const mon = months[Math.max(0, Math.min(11, parseInt(m[2], 10) - 1))] || m[2];
+    return `${m[3]} ${mon} ${m[1]}`;
+};
+
+window._isKiranaProductModalContext = function(catVal = null) {
+    const clean = String(catVal !== null && catVal !== undefined ? catVal : (document.getElementById('prodCategory')?.value || '')).trim().toLowerCase();
+    if (clean) return !FOOD_CAT_SET.has(clean);
+    return Boolean(typeof state !== 'undefined' && state.currentUser && state.currentUser.role === 'supplier'
+        && (window.isMandiAccountUser(state.currentUser) || (window.getStoreType && window.getStoreType(state.currentUser) === 'kirana')));
+};
+
+window.syncVariantModalLabels = function(catVal = null) {
+    const isKiranaCtx = window._isKiranaProductModalContext(catVal);
+    const lbl = document.getElementById('prodVariantsToggleLabel');
+    const tag = document.getElementById('prodVariantsHelperTag');
+    if (lbl) {
+        lbl.innerHTML = isKiranaCtx
+            ? '<i class="fa-solid fa-layer-group text-primary"></i> Enable Pack Sizes / Price Options (e.g. 500 g, 1 kg, 5 kg)'
+            : '<i class="fa-solid fa-layer-group text-primary"></i> Enable Item Variations / Add-ons (e.g., Regular vs + Cheese)';
+    }
+    if (tag) {
+        tag.textContent = isKiranaCtx ? '1 Item • Multi-Pack Options' : 'Banjos, Burgers, Pizza, Rolls etc.';
+        tag.style.background = isKiranaCtx ? '#DCFCE7' : '#E2E8F0';
+        tag.style.color = isKiranaCtx ? '#065F46' : '#64748B';
+    }
+};
+
+window._getActiveProductVariant = function(product, explicitIndex = null) {
+    if (!product) {
+        return { hasVariants: false, idx: 0, variant: null, price: 0, originalPrice: 0, unit: '', cartItemId: '', discountPct: 0, discountText: '' };
+    }
+    const hasVariants = Array.isArray(product.variants) && product.variants.length > 0;
+    let idx = 0;
+    if (hasVariants) {
+        if (explicitIndex !== null && explicitIndex !== undefined && product.variants[explicitIndex]) {
+            idx = Number(explicitIndex);
+        } else if (product._selectedVariantIndex !== undefined && product._selectedVariantIndex !== null && product.variants[product._selectedVariantIndex]) {
+            idx = Number(product._selectedVariantIndex);
+        } else {
+            const baseUnit = String(product.unit || '').trim().toLowerCase();
+            const matchedIdx = baseUnit ? product.variants.findIndex(v => String(v?.name || '').trim().toLowerCase() === baseUnit) : -1;
+            idx = matchedIdx >= 0 ? matchedIdx : 0;
+        }
+    }
+    const variant = hasVariants ? (product.variants[idx] || product.variants[0]) : null;
+    const price = variant ? Number(variant.price) : Number(product.price || 0);
+    const baseOrig = Number(product.originalPrice || product.original_price || price);
+    let originalPrice = price;
+    if (variant) {
+        const vMrp = Number(variant.original_price || variant.mrp || 0);
+        if (vMrp > price) {
+            originalPrice = vMrp;
+        } else if (baseOrig > price && Math.abs(price - Number(product.price || 0)) < 0.01) {
+            originalPrice = baseOrig;
+        }
+    } else if (baseOrig > price) {
+        originalPrice = baseOrig;
+    }
+    const discountPct = (originalPrice > price && originalPrice > 0) ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
+    const unit = (variant && variant.name) ? String(variant.name) : String(product.unit || '');
+    const cartItemId = (variant && variant.name) ? `${product.id}__v_${variant.name.replace(/\s+/g, '_')}` : String(product.id);
+    const discountText = discountPct > 0 ? `${discountPct}% OFF` : (product.discount || '');
+    return { hasVariants, idx, variant, price, originalPrice, unit, cartItemId, discountPct, discountText };
+};
+
+window.toggleProductDatesGroup = function(catVal) {
+    window.syncVariantModalLabels(catVal);
+    const grp = document.getElementById('prodDatesGroup');
+    if (!grp) return;
+    const isKiranaSup = typeof state !== 'undefined' && state.currentUser && state.currentUser.role === 'supplier'
+        && (window.isMandiAccountUser(state.currentUser) || (window.getStoreType && window.getStoreType(state.currentUser) === 'kirana'));
+    if (isKiranaSup) {
+        grp.classList.remove('hidden');
+        return;
+    }
+    const clean = String(catVal || '').trim().toLowerCase();
+    const isFoodOnly = FOOD_CAT_SET.has(clean);
+    grp.classList.toggle('hidden', isFoodOnly);
+};
+
+window.syncProductDateClearButtons = function() {
+    const mfgEl = document.getElementById('prodMfgDate');
+    const expEl = document.getElementById('prodExpiryDate');
+    const mfgBtn = document.getElementById('clearProdMfgDateBtn');
+    const expBtn = document.getElementById('clearProdExpiryDateBtn');
+    const allBtn = document.getElementById('clearAllProdDatesBtn');
+    const hasMfg = Boolean(mfgEl && String(mfgEl.value || '').trim());
+    const hasExp = Boolean(expEl && String(expEl.value || '').trim());
+    if (mfgBtn) mfgBtn.classList.toggle('hidden', !hasMfg);
+    if (expBtn) expBtn.classList.toggle('hidden', !hasExp);
+    if (allBtn) allBtn.classList.toggle('hidden', !(hasMfg || hasExp));
+};
+
+window.clearProductDateField = function(target) {
+    const mfgEl = document.getElementById('prodMfgDate');
+    const expEl = document.getElementById('prodExpiryDate');
+    if ((target === 'mfg' || target === 'both') && mfgEl) {
+        mfgEl.value = '';
+    }
+    if ((target === 'expiry' || target === 'both') && expEl) {
+        expEl.value = '';
+    }
+    window.syncProductDateClearButtons();
+};
+
+window._buildProductDatesHtml = function(p, mode = 'card') {
+    if (!p) return '';
+    const mfg = window.formatGroceryDateDisplay(p.mfg_date);
+    const exp = window.formatGroceryDateDisplay(p.expiry_date);
+    if (!mfg && !exp) return '';
+    if (mode === 'qv') {
+        return `
+            <div class="qv-dates-box" id="qvProductDatesBox">
+                ${mfg ? `<span><i class="fa-regular fa-calendar-check"></i> Mfg Date: <strong>${window._escapeRatingText ? window._escapeRatingText(mfg) : mfg}</strong></span>` : ''}
+                ${exp ? `<span class="qv-exp-chip"><i class="fa-regular fa-clock"></i> Expiry Date: <strong>${window._escapeRatingText ? window._escapeRatingText(exp) : exp}</strong></span>` : ''}
+            </div>
+        `;
+    }
+    return `
+        <div class="product-dates-line">
+            ${mfg ? `<span><i class="fa-regular fa-calendar"></i> Mfg: ${window._escapeRatingText ? window._escapeRatingText(mfg) : mfg}</span>` : ''}
+            ${exp ? `<span class="exp-part"><i class="fa-regular fa-clock"></i> Exp: ${window._escapeRatingText ? window._escapeRatingText(exp) : exp}</span>` : ''}
+        </div>
+    `;
+};
+
+window.getSelectedCityLocation = function() {
+    const locations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
+        : ((typeof state !== 'undefined' && Array.isArray(state.serviceableLocations)) ? state.serviceableLocations : []);
+    let rawSel = null;
+    try { rawSel = JSON.parse(sessionStorage.getItem('dropzyy_selected_location') || 'null'); } catch (e) {}
+    if (rawSel && typeof window.findMatchingLocation === 'function') {
+        const m = window.findMatchingLocation(locations, rawSel.area || rawSel.city, rawSel.pincode, rawSel.id);
+        if (m) return m;
+    }
+    return rawSel || null;
+};
+
+window.isDirectMandiOnlineForLocation = function(loc = null) {
+    if (typeof state !== 'undefined' && state && state.deliverySettings) {
+        const v = state.deliverySettings.direct_mandi_open;
+        if (v === false || v === 0 || v === 'false' || v === '0') return false;
+    }
+    const targetLoc = loc || (typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null);
+    if (targetLoc && (targetLoc.kirana_enabled === false || targetLoc.kirana_enabled === 0 || targetLoc.kirana_enabled === 'false')) {
+        return false;
+    }
+    return true;
+};
+
+window.isParchiEnabledForLocation = function(loc = null) {
+    if (typeof state !== 'undefined' && state && state.deliverySettings) {
+        const v = state.deliverySettings.parchi_enabled;
+        if (v === false || v === 0 || v === 'false' || v === '0') return false;
+    }
+    const targetLoc = loc || (typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null);
+    if (targetLoc && (targetLoc.parchi_enabled === false || targetLoc.parchi_enabled === 0 || targetLoc.parchi_enabled === 'false')) {
+        return false;
+    }
+    return true;
+};
+
+window.isDirectMandiOnline = function() {
+    return window.isDirectMandiOnlineForLocation(null);
+};
+
+window.isParchiFeatureEnabled = function() {
+    return window.isParchiEnabledForLocation(null);
+};
+
+window.isProductAvailableForLocation = function(product) {
+    if (!product) return true;
+    const isAdminOrSupplier = typeof state !== 'undefined' && state && state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || state.currentUser.role === 'supplier');
+    if (isAdminOrSupplier) return true;
+
+    const pReg = String(product.service_region || 'All').trim();
+    const selLoc = window.getSelectedCityLocation();
+    const selRegion = selLoc ? window.getLocationRegion(selLoc) : (typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null);
+
+    if (pReg && pReg.toLowerCase() !== 'all' && selRegion) {
+        if (pReg.toLowerCase() !== selRegion.toLowerCase()) return false;
+    }
+
+    const rawCities = String(product.service_cities || '').trim();
+    if (rawCities && selLoc) {
+        const cityList = rawCities.split(',').map(c => c.trim().toLowerCase()).filter(Boolean);
+        const selCity = String(selLoc.area || selLoc.city || '').trim().toLowerCase();
+        if (cityList.length > 0 && selCity) {
+            if (!cityList.includes(selCity) && !cityList.some(c => selCity.includes(c) || c.includes(selCity))) {
+                return false;
+            }
+        }
+    }
+    return true;
+};
+
+window.syncParchiVisibilityUI = function() {
+    const parchiOn = window.isParchiFeatureEnabled();
+    const quickBtn = document.getElementById('openParchiQuickBtn');
+    if (quickBtn) {
+        quickBtn.classList.toggle('hidden', !parchiOn);
+    }
+};
+
+window.getStoreType = function(sup) {
+    if (!sup) return 'direct';
+    const rawId = String(sup.id || sup.username || '').trim().toLowerCase();
+    const rawName = String(sup.supplier_company_name || sup.full_name || '').trim().toLowerCase();
+    if (rawId === 'dropzyy_direct' || window.isPlatformDirectName(rawName)) {
+        return 'direct';
+    }
+    const explicit = String(sup.store_type || '').trim().toLowerCase();
+    if (explicit === 'kirana' || explicit === 'restaurant' || explicit === 'both') {
+        return explicit;
+    }
+    if (/(kirana|grocery|supermarket|mart|provision|general store)/.test(rawName)) {
+        return 'kirana';
+    }
+    return 'restaurant';
+};
+
+window.getProductStoreSegment = function(product) {
+    if (!product) return 'kirana';
+    const sName = String(product.supplier_company_name || product.supplier_name || product.supplierName || '').trim();
+    const pid = String(product.id || '');
+    if (window.isPlatformDirectName(sName)) return 'kirana';
+    if (!sName && (pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid))) return 'kirana';
+    const sup = typeof getSupplierForProduct === 'function' ? getSupplierForProduct(product) : null;
+    if (sup) {
+        const st = window.getStoreType(sup);
+        if (st === 'kirana' || st === 'direct') return 'kirana';
+        if (st === 'restaurant') return 'food';
+    }
+    const cat = String(product.category || '').trim().toLowerCase();
+    if (KIRANA_CAT_SET.has(cat)) return 'kirana';
+    if (FOOD_CAT_SET.has(cat)) return 'food';
+    const supLook = sName.toLowerCase();
+    if (/(kirana|grocery|mart|provision|dairy|mandi|fresh farm)/.test(supLook)) return 'kirana';
+    const unitLook = String(product.unit || '').toLowerCase();
+    if (/\b(kg|gm|gms|g|ml|l|litre|litres|ltr|pack|pouch|sachet|bottle)\b/.test(unitLook) && !sup) return 'kirana';
+    return 'food';
+};
+
+window.getCanonicalStoreKey = function(productOrStore) {
+    if (!productOrStore) return 'dropzyy_direct';
+    const sName = String(productOrStore.supplier_company_name || productOrStore.supplier_name || productOrStore.supplierName || productOrStore.full_name || '').trim();
+    if (String(productOrStore.id || '').toLowerCase() === 'dropzyy_direct' || window.isPlatformDirectName(sName)) {
+        return 'dropzyy_direct';
+    }
+    const sup = productOrStore.username ? productOrStore : (typeof getSupplierForProduct === 'function' ? getSupplierForProduct(productOrStore) : null);
+    if (sup && !window.isPlatformDirectName(sup.supplier_company_name || sup.username)) {
+        return String(sup.username || sup.supplier_company_name || sName).trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    }
+    return sName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'dropzyy_direct';
+};
+
+window.syncGroceryModeBanner = function() {
+    if (typeof state === 'undefined') return;
+    const isGrocery = state.storeMode === 'kirana';
+    const isFood = state.storeMode === 'food';
+    document.body.classList.toggle('grocery-mode-active', isGrocery);
+    if (isGrocery && state.vegOnlyFilter) {
+        state.vegOnlyFilter = false;
+        const vegChk = document.getElementById('vegOnlyToggle');
+        if (vegChk) vegChk.checked = false;
+    }
+    const addrBar = document.getElementById('groceryModeAddressBar');
+    if (addrBar) addrBar.classList.toggle('hidden', !isGrocery);
+    const catTitle = document.querySelector('#categoriesSection .section-title');
+    const catSub = document.querySelector('#categoriesSection .section-subtitle');
+    if (catTitle) {
+        catTitle.textContent = isGrocery
+            ? 'Grocery & Household Categories'
+            : (isFood ? 'Hotels, Restaurants & Dishes' : 'Hotels, Groceries & Daily Essentials');
+    }
+    if (catSub) {
+        catSub.textContent = isGrocery
+            ? 'Atta, rice, oil, dal, dairy, soaps, biscuits & daily needs'
+            : (isFood ? 'Fresh pizzas, biryanis, burgers, rolls, thalis & snacks' : 'Fresh hotel food, dairy, groceries & daily essentials');
+    }
+    const chipUnder250 = document.getElementById('chipMealsUnder250');
+    if (chipUnder250) {
+        chipUnder250.innerHTML = isGrocery
+            ? '<i class="fa-solid fa-tag text-danger"></i> Items Under ₹250'
+            : '<i class="fa-solid fa-tag text-danger"></i> Meals Under ₹250';
+    }
+    const cartTitleEl = document.querySelector('#cartDrawer .cart-title-group h2');
+    if (cartTitleEl) {
+        cartTitleEl.textContent = isGrocery ? 'Grocery Basket' : (isFood ? 'Food Cart' : 'Your Cart');
+    }
+    const sInp = document.getElementById('searchInput');
+    const mInp = document.getElementById('mobileSearchInput');
+    if (sInp) {
+        sInp.placeholder = isGrocery
+            ? 'Search "atta, oil, soap, dal, biscuits..."'
+            : (isFood ? 'Search "biryani, pizza, burger, hotels..."' : 'Search "comfort food", groceries, biryani, milk...');
+    }
+    if (mInp) {
+        mInp.placeholder = isGrocery
+            ? 'Search "atta, oil, soap, kaju..."'
+            : (isFood ? 'Search biryani, pizza, burgers...' : 'Search biryani, pizza, groceries...');
+    }
+};
+
+window.setStoreMode = function(mode, opts = {}) {
+    const cleanMode = (mode === 'food' || mode === 'kirana') ? mode : 'all';
+    if (typeof state === 'undefined') return;
+    state.storeMode = cleanMode;
+    state.activeCategory = 'all';
+    state.activeShelfFilter = null;
+    state.activeSubcategoryFilter = null;
+    window._categoriesExpanded = false;
+
+    if (opts.closeCategories && typeof window.closeFlipkartCategoriesView === 'function') {
+        window.closeFlipkartCategoriesView(false);
+    }
+
+    if (state.activeSupplierFilter) {
+        const st = window.getStoreType(state.activeSupplierFilter);
+        if (cleanMode === 'food' && (st === 'kirana' || st === 'direct')) {
+            state.activeSupplierFilter = null;
+        } else if (cleanMode === 'kirana' && st === 'restaurant') {
+            state.activeSupplierFilter = null;
+        }
+    }
+
+    document.querySelectorAll('.store-mode-pill').forEach(btn => {
+        const active = btn.dataset.mode === cleanMode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+
+    window.syncGroceryModeBanner();
+    if (typeof renderCategories === 'function') renderCategories();
+    if (typeof renderRestaurants === 'function') renderRestaurants();
+    if (typeof renderCategoryPills === 'function') renderCategoryPills();
+    if (typeof renderProducts === 'function') renderProducts();
+    if (document.body.classList.contains('categories-hub-open') && typeof window.renderFlipkartCategoriesView === 'function') {
+        window.renderFlipkartCategoriesView();
+    }
+    if (typeof renderSearchSuggestions === 'function' && state.searchQuery && state.searchQuery.trim()) {
+        renderSearchSuggestions(state.searchQuery, window.innerWidth <= 768);
+    }
+};
 
 const PURGED_UNUSED_CATS = new Set(['rangoli', 'hotel_dishes', 'hotelndish', 'foofsd', 'foofsdsdsd', 'bakery_items']);
 let customCategories = (JSON.parse(localStorage.getItem('dropzyy_custom_categories')) || []).filter(c => !PURGED_UNUSED_CATS.has(c.id));
@@ -608,66 +1003,15 @@ window.setSavedUserAddress = function(username, addressObj) {
     }
 };
 
-const DEFAULT_REGISTERED_USERS = [
-    { id: 9, username: 'arnav', email: 'arnav@dropzyy.com', full_name: 'Arnav Patil', role: 'supplier', supplier_company_name: 'Urban Tadka', restaurant_name: 'Urban Tadka', city: 'Faizpur', location: 'Faizpur', tagline: 'Good Food • Quick Bites • Great Vibes', store_open: true, open_time: '08:00 AM', close_time: '11:00 PM', banner_image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80' },
-    { id: 6, username: 'pranav', email: 'pranav@dropzyy.com', full_name: 'Pranav Firake', role: 'supplier', supplier_company_name: 'Katta Biryani and Tandoor', restaurant_name: 'Katta Biryani and Tandoor', city: 'Faizpur', location: 'Faizpur', tagline: 'Good Food • Great Vibes', store_open: true, open_time: '11:00 AM', close_time: '11:00 PM', banner_image: 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=1200&q=80' },
-    { id: 35, username: 'yash', email: 'yash@dropzyy.com', full_name: 'Yash Patil (System Admin)', role: 'admin', city: 'Savda' },
-    { id: 1, username: 'yashpatil', email: 'yashpatil@dropzyy.com', full_name: 'Yash Patil (System Admin)', role: 'admin', city: 'Savda' },
-    { id: 2, username: 'admin', email: 'admin@dropzyy.com', full_name: 'System Administrator', role: 'admin', city: 'Savda' },
-    { id: 22, username: 'banjos', email: 'banjos@dropzyy.com', full_name: 'Banjos Cafe', role: 'supplier', supplier_company_name: 'Banjos Cafe', city: 'Savda-Faizpur', store_open: true, open_time: '08:00 AM', close_time: '10:00 PM', menu_card_image: 'uploads/banjos_menu_card_page_1.jpg' },
-    { id: 54, username: 'ketan', email: 'ketan@hotelamrai.com', full_name: 'Ketan Patil (Hotel Amrai)', role: 'supplier', supplier_company_name: 'Hotel Amrai', restaurant_name: 'Hotel Amrai', city: 'Dropzyy City', location: 'Amrai Garden', tagline: 'Authentic Pure Veg Multi-Cuisine Family Restaurant', store_open: false, open_time: '10:00 AM', close_time: '11:30 PM', banner_image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80' }
-];
+const DEFAULT_REGISTERED_USERS = [];
 
-let registeredUsers = [...DEFAULT_REGISTERED_USERS];
+let registeredUsers = [];
 try {
     localStorage.removeItem('dropzyy_registered_users');
     localStorage.removeItem('dropzyy_announcement_notice');
     localStorage.removeItem('dropzyy_deleted_restaurants');
+    localStorage.removeItem('dropzyy_blocked_contacts');
 } catch (e) {}
-
-// Always ensure banjos has the valid menu_card_image attached
-const bUser = registeredUsers.find(u => u && (u.username === 'banjos' || String(u.supplier_company_name || '').toLowerCase().includes('banjo')));
-if (bUser) {
-    bUser.menu_card_image = 'uploads/banjos_menu_card_page_1.jpg';
-    try { persistRegisteredUsers(); } catch(e){}
-}
-
-// Ensure core partner restaurants are NEVER blacklisted in deleted restaurants
-try {
-    let delRest = JSON.parse(localStorage.getItem('dropzyy_deleted_restaurants') || '[]');
-    if (Array.isArray(delRest) && delRest.length > 0) {
-        const protectedRest = ['banjo', 'urban', 'tadka', 'arnav', 'katta', 'biryani', 'pranav'];
-        delRest = delRest.filter(r => !protectedRest.some(pk => String(r).toLowerCase().includes(pk)));
-        // delRest kept in memory only
-    }
-} catch (e) {}
-
-DEFAULT_REGISTERED_USERS.forEach(defaultUser => {
-    const existing = registeredUsers.find(u => u.username.toLowerCase() === defaultUser.username.toLowerCase());
-    if (!existing) {
-        registeredUsers.unshift(defaultUser);
-    } else {
-        // Core partner accounts (arnav, pranav, banjos) ALWAYS maintain supplier role and company name
-        if (defaultUser.role === 'supplier') {
-            existing.role = 'supplier';
-            existing.supplier_company_name = defaultUser.supplier_company_name;
-            existing.restaurant_name = defaultUser.restaurant_name;
-            if (defaultUser.telegram_chat_id && !existing.telegram_chat_id) {
-                existing.telegram_chat_id = defaultUser.telegram_chat_id;
-            }
-        }
-        if (defaultUser.city && (!existing.city || existing.city === 'Mumbai')) {
-            existing.city = defaultUser.city;
-        }
-    }
-});
-// Ensure any suppliers without city get Savda as sensible default
-registeredUsers.forEach(u => {
-    if (u && (u.role === 'supplier' || u.supplier_company_name) && (!u.city || u.city === 'Mumbai')) {
-        u.city = 'Savda';
-    }
-});
-persistRegisteredUsers();
 
 const DEFAULT_COUPONS = [
     { id: 'c1', code: 'KIRANA10', discount_type: 'percent', discount_value: 10, discount: 10, min_order: 0, usage_limit: 'unlimited', used_by: [], target: 'everyone', targetUser: '', description: '10% OFF on all orders' },
@@ -675,34 +1019,34 @@ const DEFAULT_COUPONS = [
 ];
 
 const DEFAULT_LOCATIONS = [
-    { id: '1', area: 'Savda', city: 'Savda', pincode: '425502', delivery_charge: 29.0, distance_km: 0.0, delivery_time: 'Standard Delivery' },
-    { id: '2', area: 'Waghode Kh.', city: 'Waghode Kh.', pincode: '425502', delivery_charge: 29.0, distance_km: 2.0, delivery_time: 'Standard Delivery' },
-    { id: '3', area: 'Faizpur', city: 'Faizpur', pincode: '425503', delivery_charge: 29.0, distance_km: 4.0, delivery_time: 'Standard Delivery' },
-    { id: '4', area: 'Maskawad Bk.', city: 'Maskawad Bk.', pincode: '425502', delivery_charge: 29.0, distance_km: 4.0, delivery_time: 'Standard Delivery' },
-    { id: '5', area: 'Maskawad Kh.', city: 'Maskawad Kh.', pincode: '425502', delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
-    { id: '6', area: 'Maskawad Sim', city: 'Maskawad Sim', pincode: '425502', delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
-    { id: '7', area: 'Waghode Bk.', city: 'Waghode Bk.', pincode: '425502', delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
-    { id: '8', area: 'Kochur Bk.', city: 'Kochur Bk.', pincode: '425502', delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
-    { id: '9', area: 'Kochur Kh.', city: 'Kochur Kh.', pincode: '425502', delivery_charge: 35.0, distance_km: 6.0, delivery_time: 'Standard Delivery' },
-    { id: '10', area: 'Thorgavhan', city: 'Thorgavhan', pincode: '425501', delivery_charge: 35.0, distance_km: 6.0, delivery_time: 'Standard Delivery' },
-    { id: '11', area: 'Sunode', city: 'Sunode', pincode: '425502', delivery_charge: 41.0, distance_km: 7.0, delivery_time: 'Standard Delivery' },
-    { id: '12', area: 'Hambardi', city: 'Hambardi', pincode: '425503', delivery_charge: 41.0, distance_km: 7.0, delivery_time: 'Standard Delivery' },
-    { id: '13', area: 'Virode / Viroda', city: 'Virode / Viroda', pincode: '425524', delivery_charge: 47.0, distance_km: 8.0, delivery_time: 'Standard Delivery' },
-    { id: '14', area: 'Amode / Amoda', city: 'Amode / Amoda', pincode: '425524', delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
-    { id: '15', area: 'Pimprud', city: 'Pimprud', pincode: '425524', delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
-    { id: '16', area: 'Bamnod', city: 'Bamnod', pincode: '425503', delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
-    { id: '17', area: 'Wadhode Pr. Savda', city: 'Wadhode Pr. Savda', pincode: '425524', delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
-    { id: '18', area: 'Vanoli', city: 'Vanoli', pincode: '425503', delivery_charge: 59.0, distance_km: 10.0, delivery_time: 'Standard Delivery' },
-    { id: '19', area: 'Karanji', city: 'Karanji', pincode: '425503', delivery_charge: 59.0, distance_km: 10.0, delivery_time: 'Standard Delivery' },
-    { id: '20', area: 'Andalwadi', city: 'Andalwadi', pincode: '425502', delivery_charge: 65.0, distance_km: 11.0, delivery_time: 'Standard Delivery' },
-    { id: '21', area: 'Mhaiswadi', city: 'Mhaiswadi', pincode: '425503', delivery_charge: 65.0, distance_km: 11.0, delivery_time: 'Standard Delivery' },
-    { id: '22', area: 'Tandalwadi', city: 'Tandalwadi', pincode: '425502', delivery_charge: 71.0, distance_km: 12.0, delivery_time: 'Standard Delivery' },
-    { id: '23', area: 'Dasanur', city: 'Dasanur', pincode: '425506', delivery_charge: 77.0, distance_km: 13.0, delivery_time: 'Standard Delivery' },
-    { id: '24', area: 'Padalse', city: 'Padalse', pincode: '425519', delivery_charge: 77.0, distance_km: 13.0, delivery_time: 'Standard Delivery' },
-    { id: '25', area: 'Singanur', city: 'Singanur', pincode: '425506', delivery_charge: 83.0, distance_km: 14.0, delivery_time: 'Standard Delivery' },
-    { id: '26', area: 'Chinawal', city: 'Chinawal', pincode: '425505', delivery_charge: 83.0, distance_km: 14.0, delivery_time: 'Standard Delivery' },
-    { id: '27', area: 'Bhalod', city: 'Bhalod', pincode: '425304', delivery_charge: 89.0, distance_km: 15.0, delivery_time: 'Standard Delivery' },
-    { id: '28', area: 'Marul', city: 'Marul', pincode: '425524', delivery_charge: 89.0, distance_km: 15.0, delivery_time: 'Standard Delivery' }
+    { id: '1', region: 'Jalgaon', area: 'Savda', city: 'Savda', pincode: '425502', latitude: 21.1500, longitude: 75.8800, delivery_charge: 29.0, distance_km: 0.0, delivery_time: 'Standard Delivery' },
+    { id: '2', region: 'Jalgaon', area: 'Waghode Kh.', city: 'Waghode Kh.', pincode: '425502', latitude: 21.1420, longitude: 75.8640, delivery_charge: 29.0, distance_km: 2.0, delivery_time: 'Standard Delivery' },
+    { id: '3', region: 'Jalgaon', area: 'Faizpur', city: 'Faizpur', pincode: '425503', latitude: 21.1700, longitude: 75.8500, delivery_charge: 29.0, distance_km: 4.0, delivery_time: 'Standard Delivery' },
+    { id: '4', region: 'Jalgaon', area: 'Maskawad Bk.', city: 'Maskawad Bk.', pincode: '425502', latitude: 21.1450, longitude: 75.9150, delivery_charge: 29.0, distance_km: 4.0, delivery_time: 'Standard Delivery' },
+    { id: '5', region: 'Jalgaon', area: 'Maskawad Kh.', city: 'Maskawad Kh.', pincode: '425502', latitude: 21.1454, longitude: 75.9208, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
+    { id: '6', region: 'Jalgaon', area: 'Maskawad Sim', city: 'Maskawad Sim', pincode: '425502', latitude: 21.1458, longitude: 75.9085, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
+    { id: '7', region: 'Jalgaon', area: 'Waghode Bk.', city: 'Waghode Bk.', pincode: '425502', latitude: 21.1350, longitude: 75.8500, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
+    { id: '8', region: 'Jalgaon', area: 'Kochur Bk.', city: 'Kochur Bk.', pincode: '425502', latitude: 21.1813, longitude: 75.8898, delivery_charge: 29.0, distance_km: 5.0, delivery_time: 'Standard Delivery' },
+    { id: '9', region: 'Jalgaon', area: 'Kochur Kh.', city: 'Kochur Kh.', pincode: '425502', latitude: 21.1860, longitude: 75.8960, delivery_charge: 35.0, distance_km: 6.0, delivery_time: 'Standard Delivery' },
+    { id: '10', region: 'Jalgaon', area: 'Thorgavhan', city: 'Thorgavhan', pincode: '425501', latitude: 21.1101, longitude: 75.8868, delivery_charge: 35.0, distance_km: 6.0, delivery_time: 'Standard Delivery' },
+    { id: '11', region: 'Jalgaon', area: 'Sunode', city: 'Sunode', pincode: '425502', latitude: 21.1189, longitude: 75.9365, delivery_charge: 41.0, distance_km: 7.0, delivery_time: 'Standard Delivery' },
+    { id: '12', region: 'Jalgaon', area: 'Hambardi', city: 'Hambardi', pincode: '425503', latitude: 21.1833, longitude: 75.8083, delivery_charge: 41.0, distance_km: 7.0, delivery_time: 'Standard Delivery' },
+    { id: '13', region: 'Jalgaon', area: 'Virode / Viroda', city: 'Virode / Viroda', pincode: '425524', latitude: 21.1314, longitude: 75.8461, delivery_charge: 47.0, distance_km: 8.0, delivery_time: 'Standard Delivery' },
+    { id: '14', region: 'Jalgaon', area: 'Amode / Amoda', city: 'Amode / Amoda', pincode: '425524', latitude: 21.1486, longitude: 75.8283, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
+    { id: '15', region: 'Jalgaon', area: 'Pimprud', city: 'Pimprud', pincode: '425524', latitude: 21.1240, longitude: 75.8250, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
+    { id: '16', region: 'Jalgaon', area: 'Bamnod', city: 'Bamnod', pincode: '425503', latitude: 21.1345, longitude: 75.8025, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
+    { id: '17', region: 'Jalgaon', area: 'Wadhode Pr. Savda', city: 'Wadhode Pr. Savda', pincode: '425524', latitude: 21.1520, longitude: 75.8150, delivery_charge: 53.0, distance_km: 9.0, delivery_time: 'Standard Delivery' },
+    { id: '18', region: 'Jalgaon', area: 'Vanoli', city: 'Vanoli', pincode: '425503', latitude: 21.1760, longitude: 75.7920, delivery_charge: 59.0, distance_km: 10.0, delivery_time: 'Standard Delivery' },
+    { id: '19', region: 'Jalgaon', area: 'Karanji', city: 'Karanji', pincode: '425503', latitude: 21.1920, longitude: 75.8600, delivery_charge: 59.0, distance_km: 10.0, delivery_time: 'Standard Delivery' },
+    { id: '20', region: 'Jalgaon', area: 'Andalwadi', city: 'Andalwadi', pincode: '425502', latitude: 21.1398, longitude: 75.9445, delivery_charge: 65.0, distance_km: 11.0, delivery_time: 'Standard Delivery' },
+    { id: '21', region: 'Jalgaon', area: 'Mhaiswadi', city: 'Mhaiswadi', pincode: '425503', latitude: 21.1680, longitude: 75.9350, delivery_charge: 65.0, distance_km: 11.0, delivery_time: 'Standard Delivery' },
+    { id: '22', region: 'Jalgaon', area: 'Tandalwadi', city: 'Tandalwadi', pincode: '425502', latitude: 21.1096, longitude: 75.9565, delivery_charge: 71.0, distance_km: 12.0, delivery_time: 'Standard Delivery' },
+    { id: '23', region: 'Jalgaon', area: 'Dasanur', city: 'Dasanur', pincode: '425506', latitude: 21.1450, longitude: 75.9390, delivery_charge: 77.0, distance_km: 13.0, delivery_time: 'Standard Delivery' },
+    { id: '24', region: 'Jalgaon', area: 'Padalse', city: 'Padalse', pincode: '425519', latitude: 21.1090, longitude: 75.7987, delivery_charge: 77.0, distance_km: 13.0, delivery_time: 'Standard Delivery' },
+    { id: '25', region: 'Jalgaon', area: 'Singanur', city: 'Singanur', pincode: '425506', latitude: 21.1472, longitude: 75.9539, delivery_charge: 83.0, distance_km: 14.0, delivery_time: 'Standard Delivery' },
+    { id: '26', region: 'Jalgaon', area: 'Chinawal', city: 'Chinawal', pincode: '425505', latitude: 21.1958, longitude: 75.9269, delivery_charge: 83.0, distance_km: 14.0, delivery_time: 'Standard Delivery' },
+    { id: '27', region: 'Jalgaon', area: 'Bhalod', city: 'Bhalod', pincode: '425304', latitude: 21.1638, longitude: 75.7706, delivery_charge: 89.0, distance_km: 15.0, delivery_time: 'Standard Delivery' },
+    { id: '28', region: 'Jalgaon', area: 'Marul', city: 'Marul', pincode: '425524', latitude: 21.2119, longitude: 75.8040, delivery_charge: 89.0, distance_km: 15.0, delivery_time: 'Standard Delivery' }
 ];
 
 let storeCoupons = DEFAULT_COUPONS;
@@ -802,62 +1146,56 @@ let state = {
                 } catch (e) {}
             }
 
-            // If no token or no username, user is not logged in
-            if (!sessionToken && !storedUsername) {
+            // Strictly require a valid JWT token (never trust unauthenticated localStorage usernames/roles)
+            if (!sessionToken) {
                 localStorage.removeItem('dropzyy_user');
+                localStorage.removeItem('dropzyy_auth_token');
                 sessionStorage.removeItem('dropzyy_auth_token');
                 return null;
             }
 
-            // Extract verified identity strictly from cryptographically signed JWT token
+            // Extract verified identity strictly from signed JWT token payload
             let tokenUsername = null;
             let tokenRole = 'customer';
             let tokenId = null;
 
-            if (sessionToken) {
-                try {
-                    const parts = sessionToken.split('.');
-                    if (parts.length === 3) {
-                        const payload = JSON.parse(atob(parts[1]));
-                        if (payload) {
-                            // sub is usually user_id (number); payload.username is the actual username string
-                            tokenUsername = (payload.username && typeof payload.username === 'string' && isNaN(payload.username))
-                                ? payload.username
-                                : (payload.sub && isNaN(payload.sub) ? payload.sub : payload.username || null);
-                            tokenRole = payload.role || 'customer';
-                            tokenId = payload.user_id || payload.sub_id || (payload.sub && !isNaN(payload.sub) ? parseInt(payload.sub, 10) : null);
-                        }
-                    }
-                } catch(e) {}
+            try {
+                const parts = sessionToken.split('.');
+                if (parts.length !== 3) {
+                    throw new Error('Malformed token');
+                }
+                const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+                const payload = JSON.parse(atob(b64));
+                if (!payload || (payload.exp && Date.now() / 1000 >= payload.exp)) {
+                    throw new Error('Expired token');
+                }
+                tokenUsername = (payload.username && typeof payload.username === 'string' && isNaN(payload.username))
+                    ? payload.username
+                    : (payload.sub && isNaN(payload.sub) ? payload.sub : payload.username || null);
+                tokenRole = String(payload.role || 'customer').toLowerCase();
+                tokenId = payload.user_id || payload.sub_id || (payload.sub && !isNaN(payload.sub) ? parseInt(payload.sub, 10) : null);
+            } catch (e) {
+                localStorage.removeItem('dropzyy_user');
+                localStorage.removeItem('dropzyy_auth_token');
+                sessionStorage.removeItem('dropzyy_auth_token');
+                return null;
             }
 
             const activeUsername = tokenUsername || storedUsername;
             if (!activeUsername) return null;
 
-            // Check registeredUsers (including custom suppliers created by admin) or DEFAULT_REGISTERED_USERS
-            let verifiedRole = tokenRole || 'customer';
-            const regUser = (typeof registeredUsers !== 'undefined' && Array.isArray(registeredUsers))
-                ? registeredUsers.find(u => (u.username || '').toLowerCase() === activeUsername.toLowerCase())
-                : ((typeof DEFAULT_REGISTERED_USERS !== 'undefined' && Array.isArray(DEFAULT_REGISTERED_USERS))
-                    ? DEFAULT_REGISTERED_USERS.find(u => (u.username || '').toLowerCase() === activeUsername.toLowerCase())
-                    : null);
-
-            if (tokenRole && tokenRole !== 'customer') {
-                verifiedRole = tokenRole;
-            } else if (regUser && regUser.role) {
-                verifiedRole = regUser.role;
-            }
+            const verifiedRole = tokenRole || 'customer';
 
             // Ensure localStorage strictly only contains { username: activeUsername }
             localStorage.setItem('dropzyy_user', JSON.stringify({ username: activeUsername }));
 
             // Retrieve any persisted delivery address for this user
-            const savedAddr = (typeof getSavedUserAddress === 'function' ? getSavedUserAddress(activeUsername) : null) || (regUser ? regUser.address : null) || {};
-            const userPhone = (regUser ? regUser.phone : '') || savedAddr.phone || '';
-            const userStreet = (regUser ? regUser.street_address : '') || savedAddr.streetAddress || savedAddr.street_address || '';
-            const userCity = (regUser ? regUser.city : '') || savedAddr.city || '';
-            const userPincode = (regUser ? regUser.pincode : '') || savedAddr.pincode || '';
-            const userFullName = (regUser ? regUser.full_name : '') || savedAddr.fullName || activeUsername;
+            const savedAddr = (typeof getSavedUserAddress === 'function' ? getSavedUserAddress(activeUsername) : null) || {};
+            const userPhone = savedAddr.phone || '';
+            const userStreet = savedAddr.streetAddress || savedAddr.street_address || '';
+            const userCity = savedAddr.city || '';
+            const userPincode = savedAddr.pincode || '';
+            const userFullName = savedAddr.fullName || activeUsername;
 
             const initialAddress = {
                 fullName: userFullName,
@@ -868,32 +1206,37 @@ let state = {
             };
 
             const inMemoryUser = {
-                id: tokenId || (regUser ? regUser.id : ''),
+                id: tokenId || '',
                 username: activeUsername,
                 role: verifiedRole,
                 full_name: userFullName,
-                email: (regUser ? regUser.email : `${activeUsername}@dropzyy.com`),
+                email: `${activeUsername}@dropzyy.com`,
                 phone: userPhone,
                 street_address: userStreet,
                 city: userCity,
                 pincode: userPincode,
                 address: initialAddress,
-                supplier_company_name: (regUser ? regUser.supplier_company_name : ''),
-                store_open: regUser ? regUser.store_open !== false : true,
+                supplier_company_name: '',
+                store_open: true,
                 token: sessionToken || ''
             };
 
-            // Asynchronously fetch fresh verified profile from backend /api/auth/me
-            const effectiveToken = sessionToken || localStorage.getItem('dropzyy_auth_token');
+            // Verify live server identity & role from /api/auth/me (forces logout on 401/403)
+            const effectiveToken = sessionToken;
             if (effectiveToken && typeof fetch === 'function') {
                 setTimeout(async () => {
                     try {
                         const res = await fetch(`${API_BASE_URL}/auth/me`, {
                             headers: { 'Authorization': `Bearer ${effectiveToken}` }
                         });
+                        if (res.status === 401 || res.status === 403) {
+                            if (typeof logoutUser === 'function') logoutUser();
+                            return;
+                        }
                         if (res.ok) {
                             const me = await res.json();
                             if (me && state && state.currentUser) {
+                                state.currentUser.id = me.id || state.currentUser.id;
                                 state.currentUser.full_name = me.full_name || state.currentUser.full_name;
                                 state.currentUser.email = me.email || state.currentUser.email;
                                 state.currentUser.city = me.city || state.currentUser.city;
@@ -919,7 +1262,7 @@ let state = {
                                 if (typeof updateUserAuthUI === 'function') updateUserAuthUI();
                             }
                         }
-                    } catch(err) {}
+                    } catch (err) {}
                 }, 100);
             }
 
@@ -930,8 +1273,10 @@ let state = {
     })(),
     coupons: storeCoupons,
     serviceableLocations: serviceableLocations,
-    blockedContacts: JSON.parse(localStorage.getItem('dropzyy_blocked_contacts') || '[]'),
+    blockedContacts: [],
+    storeMode: 'kirana',
     activeCategory: 'all',
+    activeSubcategoryFilter: null,
     activeSupplierFilter: null,
     searchQuery: '',
     sortBy: 'popular',
@@ -942,7 +1287,9 @@ let state = {
         standard_delivery_fee: 30,
         is_free_delivery_enabled: true,
         charge_type: 'threshold', // 'threshold' (waived above), 'fixed' (mandatory for all), 'free' (always 0)
-        min_order_value: 50
+        min_order_value: 50,
+        direct_mandi_open: true,
+        parchi_enabled: true
     },
     analyticsDateRange: '7d',
     analyticsCustomStartDate: null,
@@ -1110,17 +1457,22 @@ const wishlistContainer = document.getElementById('wishlistContainer');
 // 4. INITIALIZATION
 document.addEventListener('DOMContentLoaded', async () => {
     updateUserAuthUI();
-    await Promise.allSettled([
+    if (typeof window.syncGroceryModeBanner === 'function') window.syncGroceryModeBanner();
+    if (typeof renderCategoryPills === 'function') renderCategoryPills();
+    const isAdminSession = Boolean(state.currentUser && ['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase()));
+    const startupTasks = [
         fetchProductsFromAPI(),
         fetchRestaurantsFromAPI(),
         fetchCouponsFromAPI(),
         fetchLocationsFromAPI(),
         fetchCategoriesFromAPI(),
-        syncUsersWithAPI(),
         fetchAvailabilityFromAPI(),
-        fetchBlockedContactsFromAPI(),
         fetchWebsiteAnnouncement()
-    ]);
+    ];
+    if (isAdminSession) {
+        startupTasks.push(syncUsersWithAPI(), fetchBlockedContactsFromAPI());
+    }
+    await Promise.allSettled(startupTasks);
     renderCategories();
     renderRestaurants();
     renderProducts();
@@ -1179,6 +1531,8 @@ async function fetchRestaurantsFromAPI() {
                         if (r.banner_image) registeredUsers[existingIdx].banner_image = r.banner_image;
                         if (r.menu_card_image) registeredUsers[existingIdx].menu_card_image = r.menu_card_image;
                         if (r.city) registeredUsers[existingIdx].city = r.city;
+                        if (r.region) registeredUsers[existingIdx].region = r.region;
+                        if (r.store_type) registeredUsers[existingIdx].store_type = r.store_type;
                     } else {
                         registeredUsers.push({
                             id: r.id || `sup_${uName}`,
@@ -1186,7 +1540,9 @@ async function fetchRestaurantsFromAPI() {
                             full_name: r.full_name || r.supplier_company_name,
                             supplier_company_name: r.supplier_company_name,
                             role: 'supplier',
+                            store_type: r.store_type || 'restaurant',
                             city: r.city || 'Savda',
+                            region: r.region || '',
                             open_time: r.open_time || '08:00 AM',
                             close_time: r.close_time || '10:00 PM',
                             store_open: r.store_open !== false,
@@ -1314,16 +1670,17 @@ async function fetchProductsFromAPI() {
                         price: p.price,
                         originalPrice: p.original_price || p.price * 1.15,
                         unit: p.unit,
-                        rating: p.rating || 4.8,
-                        reviewsCount: p.reviews_count || 100,
+                        rating: (p.rating !== undefined && p.rating !== null) ? Number(p.rating) : 0,
+                        reviewsCount: (p.reviews_count !== undefined && p.reviews_count !== null) ? Number(p.reviews_count) : 0,
+                        reviews_count: (p.reviews_count !== undefined && p.reviews_count !== null) ? Number(p.reviews_count) : 0,
                         image: p.image,
-                        badge: p.badge || 'Fresh Produce',
+                        badge: (String(p.badge || '').toLowerCase() === 'mandi saver' ? 'Super Saver' : (String(p.badge || '').toLowerCase() === 'mandi best' ? 'Top Pick' : (String(p.badge || '').toLowerCase() === 'mandi pack' ? 'Family Pack' : (String(p.badge || '').toLowerCase() === 'mandi fresh' ? 'Farm Fresh' : (p.badge || 'Fresh Produce'))))),
                         discount: p.discount || '10% OFF',
-                        description: p.description || '',
+                        description: String(p.description || '').replace(/Fresh Mandi stock/gi, 'Dropzyy assured quality'),
                         nutrition: p.nutrition || '',
-                        supplierName: p.supplier_name || 'Dropzyy Direct',
-                        supplier_name: p.supplier_name || 'Dropzyy Direct',
-                        supplier_company_name: p.supplier_company_name || null,
+                        supplierName: window.formatDisplayStoreName(p.supplier_company_name || p.supplier_name),
+                        supplier_name: window.formatDisplayStoreName(p.supplier_name),
+                        supplier_company_name: p.supplier_company_name ? window.formatDisplayStoreName(p.supplier_company_name) : null,
                         supplier_user_id: p.supplier_user_id || null,
                         supplier_id: p.supplier_id || null,
                         isOnline: (p.is_online !== undefined) ? Boolean(p.is_online) : true,
@@ -1332,7 +1689,17 @@ async function fetchProductsFromAPI() {
                         stock_quantity: (p.stock_quantity !== undefined && p.stock_quantity !== null) ? p.stock_quantity : 50,
                         show_stock_to_customer: p.show_stock_to_customer !== false,
                         variants: p.variants || null,
-                        food_type: p.food_type || null
+                        food_type: p.food_type || null,
+                        service_region: p.service_region || 'All',
+                        service_cities: p.service_cities || '',
+                        is_deal_item: Boolean(p.is_deal_item),
+                        deal_min_order: (p.deal_min_order !== undefined && p.deal_min_order !== null) ? Number(p.deal_min_order) : 200,
+                        max_qty_per_order: (p.max_qty_per_order !== undefined && p.max_qty_per_order !== null) ? Number(p.max_qty_per_order) : 1,
+                        deal_frequency: p.deal_frequency || 'daily',
+                        grocery_shelf: p.grocery_shelf || '',
+                        shelf_priority: (p.shelf_priority !== undefined && p.shelf_priority !== null) ? Number(p.shelf_priority) : 100,
+                        mfg_date: p.mfg_date || '',
+                        expiry_date: p.expiry_date || ''
                     }));
 
                 state.products = apiProducts;
@@ -1385,20 +1752,32 @@ async function fetchLocationsFromAPI() {
         if (response && response.ok) {
             const data = await response.json();
             if (Array.isArray(data)) {
-                state.serviceableLocations = data.map(l => ({
-                    id: String(l.id),
-                    area: l.city || l.area || 'Savda',
-                    city: l.city || l.area || 'Savda',
-                    pincode: String(l.pincode),
-                    delivery_time: l.delivery_time || 'Standard Delivery',
-                    delivery_charge: (l.delivery_charge !== undefined && l.delivery_charge !== null && l.delivery_charge !== '') ? parseFloat(l.delivery_charge) : null,
-                    distance_km: (l.distance_km !== undefined && l.distance_km !== null && l.distance_km !== '') ? parseFloat(l.distance_km) : null,
-                    min_order_value: (l.min_order_value !== undefined && l.min_order_value !== null && l.min_order_value !== '') ? parseFloat(l.min_order_value) : null,
-                    is_active: l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false'
-                }));
+                state.serviceableLocations = data.map(l => {
+                    const rawReg = (l.region && String(l.region).trim()) ? String(l.region).trim() : '';
+                    const cleanReg = (!rawReg || rawReg.toLowerCase() === 'savda') ? 'Jalgaon' : rawReg;
+                    return {
+                        id: String(l.id),
+                        region: cleanReg,
+                        area: l.city || l.area || 'Savda',
+                        city: l.city || l.area || 'Savda',
+                        pincode: String(l.pincode),
+                        latitude: (l.latitude !== undefined && l.latitude !== null && l.latitude !== '') ? parseFloat(l.latitude) : null,
+                        longitude: (l.longitude !== undefined && l.longitude !== null && l.longitude !== '') ? parseFloat(l.longitude) : null,
+                        delivery_time: l.delivery_time || 'Standard Delivery',
+                        delivery_charge: (l.delivery_charge !== undefined && l.delivery_charge !== null && l.delivery_charge !== '') ? parseFloat(l.delivery_charge) : null,
+                        distance_km: (l.distance_km !== undefined && l.distance_km !== null && l.distance_km !== '') ? parseFloat(l.distance_km) : null,
+                        min_order_value: (l.min_order_value !== undefined && l.min_order_value !== null && l.min_order_value !== '') ? parseFloat(l.min_order_value) : null,
+                        is_active: l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false',
+                        kirana_enabled: l.kirana_enabled !== false && l.kirana_enabled !== 0 && l.kirana_enabled !== 'false',
+                        parchi_enabled: l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false'
+                    };
+                });
+                if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
                 if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
                 if (typeof renderAdminLocationsList === 'function') renderAdminLocationsList();
                 if (typeof renderHeaderLocationSelector === 'function') renderHeaderLocationSelector();
+                if (typeof renderRestaurants === 'function') renderRestaurants();
+                if (typeof renderProducts === 'function') renderProducts();
                 if (typeof updateCartUI === 'function') updateCartUI();
             }
         }
@@ -1446,43 +1825,158 @@ async function syncUserDataFromDB() {
     await fetchOrdersFromAPI();
 }
 
+window.getCategorySegment = function(cat) {
+    if (!cat) return 'food';
+    const cid = String(cat.id || '').toLowerCase();
+    if (cid === 'all') return 'all';
+    if (cat.segment) {
+        return String(cat.segment).toLowerCase();
+    }
+    const cname = String(cat.name || '').toLowerCase();
+    const matchDef = DEFAULT_CATEGORIES.find(dc => dc.id === cid);
+    if (matchDef && matchDef.segment) {
+        return String(matchDef.segment).toLowerCase();
+    }
+    if (KIRANA_CAT_SET.has(cid) || /(atta|rice|dal|oil|masala|dairy|milk|butter|sabzi|fruit|clean|detergent|household|personal care|baby|pooja|kirana|grocery|staple)/.test(cname)) {
+        return 'kirana';
+    }
+    if (FOOD_CAT_SET.has(cid)) {
+        return 'food';
+    }
+    if (cat.created_by_supplier) {
+        if (window.isPlatformDirectName(cat.created_by_supplier)) return 'kirana';
+        const sup = (Array.isArray(registeredUsers) ? registeredUsers : []).find(u =>
+            String(u.supplier_company_name || u.username || '').toLowerCase() === String(cat.created_by_supplier).toLowerCase()
+        );
+        if (sup) {
+            const st = window.getStoreType(sup);
+            if (st === 'kirana' || st === 'direct') return 'kirana';
+            if (st === 'both') return 'both';
+            return 'food';
+        }
+    }
+    return 'food';
+};
+
+window.getCategoryForMode = function(cat) {
+    if (!cat) return false;
+    const mode = (typeof state !== 'undefined' && state.storeMode) ? state.storeMode : 'all';
+    const seg = window.getCategorySegment(cat);
+    if (mode === 'all' || seg === 'all' || seg === 'both') return true;
+    return seg === mode;
+};
+
 // Helper to dynamically count online items in a category
 window.getCategoryItemCount = function(catId) {
     const prods = (state && Array.isArray(state.products) && state.products.length > 0) ? state.products : DEFAULT_PRODUCTS;
+    const mode = (state && state.storeMode) ? state.storeMode : 'all';
+    const modeFiltered = mode === 'all' ? prods : prods.filter(p => window.getProductStoreSegment(p) === mode);
     if (catId === 'all') {
-        return prods.filter(p => isProductOnline(p)).length;
+        return modeFiltered.filter(p => isProductOnline(p)).length;
     }
     const target = String(catId || '').toLowerCase().trim();
-    return prods.filter(p => {
+    return modeFiltered.filter(p => {
         if (!isProductOnline(p)) return false;
         const pCat = String(p.category || '').toLowerCase().trim();
         return pCat === target;
     }).length;
 };
 
+window.getOrderedCategoriesForMode = function() {
+    const segOrder = { all: 0, food: 1, kirana: 2, both: 3 };
+    return CATEGORIES
+        .filter(c => window.getCategoryForMode(c))
+        .map((cat, idx) => ({
+            ...cat,
+            _count: (typeof window.getCategoryItemCount === 'function') ? window.getCategoryItemCount(cat.id) : (cat.count || 0),
+            _segment: window.getCategorySegment(cat),
+            _origIdx: idx
+        }))
+        .sort((a, b) => {
+            if (String(a.id).toLowerCase() === 'all') return -1;
+            if (String(b.id).toLowerCase() === 'all') return 1;
+            const aActive = a._count > 0 ? 1 : 0;
+            const bActive = b._count > 0 ? 1 : 0;
+            if (aActive !== bActive) return bActive - aActive;
+            if (aActive && bActive && a._count !== b._count) {
+                return b._count - a._count;
+            }
+            const segDiff = (segOrder[a._segment] ?? 9) - (segOrder[b._segment] ?? 9);
+            if (segDiff !== 0) return segDiff;
+            return a._origIdx - b._origIdx;
+        });
+};
+
+window.toggleCategoriesExpanded = function() {
+    window._categoriesExpanded = !window._categoriesExpanded;
+    if (typeof renderCategories === 'function') renderCategories();
+};
+
 // 6. RENDER CATEGORIES
 function renderCategories() {
-    // 1. Render in main categoryGrid
+    const orderedCategories = window.getOrderedCategoriesForMode();
+    const isMobileViewport = window.innerWidth <= 768;
+    const activeOnlyCount = orderedCategories.filter(c => String(c.id).toLowerCase() === 'all' || c._count > 0).length;
+    const collapseLimit = isMobileViewport
+        ? 8
+        : Math.max(Math.min(activeOnlyCount, 12), Math.min(8, orderedCategories.length));
+    const activeCatLower = String(state.activeCategory || 'all').toLowerCase();
+    const activeIdx = orderedCategories.findIndex(c => String(c.id).toLowerCase() === activeCatLower);
+    const hasMoreThanLimit = orderedCategories.length > collapseLimit;
+    const isExpanded = Boolean(window._categoriesExpanded) || (activeIdx >= collapseLimit);
+    let gridCategories = (hasMoreThanLimit && !isExpanded)
+        ? orderedCategories.slice(0, collapseLimit)
+        : orderedCategories;
+
+    // Ensure at least 1 active Kirana category stays visible in compact 'all' mobile view when available
+    const activeMode = (typeof state !== 'undefined' && state.storeMode) ? state.storeMode : 'all';
+    const lastVisible = gridCategories[collapseLimit - 1];
+    if (!isExpanded && isMobileViewport && activeMode === 'all' && gridCategories.length === collapseLimit && lastVisible && String(lastVisible.id).toLowerCase() !== activeCatLower) {
+        const hasKiranaInSlice = gridCategories.some(c => c._segment === 'kirana' && c._count > 0);
+        if (!hasKiranaInSlice) {
+            const topKirana = orderedCategories.find((c, idx) => idx >= collapseLimit && c._segment === 'kirana' && c._count > 0);
+            if (topKirana) {
+                gridCategories = [...gridCategories.slice(0, collapseLimit - 1), topKirana];
+            }
+        }
+    }
+
+    const expandBtn = document.getElementById('toggleCategoriesExpandBtn');
+    if (expandBtn) {
+        if (hasMoreThanLimit) {
+            expandBtn.classList.remove('hidden');
+            expandBtn.classList.toggle('expanded', isExpanded);
+            expandBtn.innerHTML = isExpanded
+                ? 'Show Less <i class="fa-solid fa-chevron-up"></i>'
+                : `View All (${orderedCategories.length}) <i class="fa-solid fa-chevron-down"></i>`;
+        } else {
+            expandBtn.classList.add('hidden');
+            expandBtn.classList.remove('expanded');
+        }
+    }
+
+    // 1. Render in main categoryGrid (compact & cleanly arranged)
     if (categoryGrid) {
-        categoryGrid.innerHTML = CATEGORIES.map(cat => {
-            const count = (typeof window.getCategoryItemCount === 'function') ? window.getCategoryItemCount(cat.id) : (cat.count || 0);
+        categoryGrid.innerHTML = gridCategories.map(cat => {
+            const count = cat._count;
+            const countText = count > 0 ? (count === 1 ? '1 Item' : `${count} Items`) : 'Browse';
             return `
-                <div class="category-card ${String(state.activeCategory).toLowerCase() === String(cat.id).toLowerCase() ? 'active' : ''}" data-category="${cat.id}" onclick="selectCategoryFilter('${cat.id}')">
+                <div class="category-card ${activeCatLower === String(cat.id).toLowerCase() ? 'active' : ''} ${count === 0 ? 'is-browse-empty' : ''}" data-category="${cat.id}" onclick="selectCategoryFilter('${cat.id}')">
                     <div class="category-icon-box">
                         <i class="${cat.icon || 'fa-solid fa-layer-group'}"></i>
                     </div>
                     <div class="category-name">${cat.name}</div>
-                    <div class="category-count">${count > 0 ? `${count} Items` : 'Browse'}</div>
+                    <div class="category-count">${countText}</div>
                 </div>
             `;
         }).join('');
     }
 
-    // 2. Render in mobile horizontal categories quick strip
+    // 2. Render in mobile horizontal categories quick strip (same clean order)
     const mobileStrip = document.getElementById('mobileCategoriesStrip');
     if (mobileStrip) {
-        mobileStrip.innerHTML = CATEGORIES.map(cat => `
-            <button type="button" class="mobile-cat-pill ${String(state.activeCategory).toLowerCase() === String(cat.id).toLowerCase() ? 'active' : ''}" onclick="selectCategoryFilter('${cat.id}')">
+        mobileStrip.innerHTML = orderedCategories.map(cat => `
+            <button type="button" class="mobile-cat-pill ${activeCatLower === String(cat.id).toLowerCase() ? 'active' : ''}" onclick="selectCategoryFilter('${cat.id}')">
                 <i class="${cat.icon || 'fa-solid fa-layer-group'}"></i>
                 <span>${cat.name}</span>
             </button>
@@ -1490,9 +1984,26 @@ function renderCategories() {
     }
 }
 
+if (!window.__catResizeListenerBound) {
+    window.__catResizeListenerBound = true;
+    let _lastWasMobile = window.innerWidth <= 768;
+    window.addEventListener('resize', () => {
+        const nowMobile = window.innerWidth <= 768;
+        if (nowMobile !== _lastWasMobile) {
+            _lastWasMobile = nowMobile;
+            if (typeof renderCategories === 'function') renderCategories();
+        }
+    });
+}
+
 window.selectCategoryFilter = function(catId) {
     if (typeof state === 'undefined') return;
     state.activeCategory = catId;
+    state.activeShelfFilter = null;
+    state.activeSubcategoryFilter = null;
+    if (typeof window.closeFlipkartCategoriesView === 'function') {
+        window.closeFlipkartCategoriesView(false);
+    }
     if (typeof renderCategories === 'function') renderCategories();
     if (typeof renderCategoryPills === 'function') renderCategoryPills();
     if (typeof renderProducts === 'function') renderProducts();
@@ -1500,6 +2011,276 @@ window.selectCategoryFilter = function(catId) {
     if (prodSec) {
         prodSec.scrollIntoView({ behavior: 'smooth' });
     }
+};
+
+// Flipkart-Style Direct Categories Hub View
+const FLIPKART_CATEGORY_GROUPS = [
+    {
+        id: 'fk_cooking',
+        title: 'Cooking Essentials',
+        segment: 'kirana',
+        tiles: [
+            { id: 'fk_atta_wheat', name: 'Atta & Wheat', cats: ['staples'], pattern: /atta|wheat|sharbati|shingada|cornflour|chakki/i, imgs: ['uploads/kirana/k_atta.jpg', 'uploads/kirana/sharbati_wheat.jpg'] },
+            { id: 'fk_rice_dal', name: 'Rice & Dal', cats: ['staples'], pattern: /rice|basmati|kolam|indrayani|dal|toor|masoor|moong|chana/i, imgs: ['uploads/kirana/rajbhog_basmati.jpg', 'uploads/kirana/k_toor_dal.jpg'] },
+            { id: 'fk_oil_ghee', name: 'Oil & Ghee', cats: ['oil'], pattern: /oil|ghee|fortune|sunlite/i, imgs: ['uploads/kirana/k_oil.jpg'] },
+            { id: 'fk_dry_fruits', name: 'Dry Fruits', cats: ['snacks', 'staples'], pattern: /kaju|cashew|badam|almond|pista|walnut|raisin|manuka|dates|kimia|makhana|kharik/i, imgs: ['uploads/kirana/cashew_kaju.jpg', 'uploads/kirana/almond_badam.jpg'] },
+            { id: 'fk_sabzi_fruits', name: 'Sabzi & Fruits', cats: ['vegetables'], pattern: null, imgs: ['uploads/kirana/k_onion.jpg', 'uploads/kirana/k_potato.jpg'] },
+            { id: 'fk_dairy_butter', name: 'Dairy & Butter', cats: ['dairy'], pattern: null, imgs: ['uploads/kirana/k_butter.jpg', 'uploads/kirana/k_milk.jpg'] },
+            { id: 'fk_pickle_salt', name: 'Pickles, Salt & Spice', cats: ['oil', 'staples', 'snacks'], pattern: /pickle|achar|salt|papad|masala|spice/i, imgs: ['uploads/kirana/mango_pickle.jpg', 'uploads/kirana/k_salt.jpg'] }
+        ]
+    },
+    {
+        id: 'fk_snacks_bev',
+        title: 'Snacks & Beverages',
+        segment: 'kirana',
+        tiles: [
+            { id: 'fk_biscuits', name: 'Biscuits & Cookies', cats: ['snacks'], pattern: /biscuit|cookie|parle|bourbon|marie|nutrichoice|monaco|krackjack|maska|mom'?s magic/i, imgs: ['uploads/kirana/parle_g_gold.jpg', 'uploads/kirana/britannia_bourbon.jpg'] },
+            { id: 'fk_noodles_oats', name: 'Noodles & Breakfast', cats: ['snacks', 'staples'], pattern: /noodle|maggi|oats|kellogg|saffola|hakka/i, imgs: ['uploads/kirana/maggi_noodles.jpg', 'uploads/kirana/saffola_oats.jpg'] },
+            { id: 'fk_tea_drinks', name: 'Tea & Drinks', cats: ['tea'], pattern: null, imgs: ['uploads/kirana/k_tea.jpg'] },
+            { id: 'fk_honey_health', name: 'Honey & Immunity', cats: ['staples'], pattern: /honey|dabur.*honey|kharik/i, imgs: ['uploads/kirana/dabur_honey.jpg', 'uploads/kirana/kharik_powder.jpg'] },
+            { id: 'fk_papad_sweets', name: 'Papad & Sweets', cats: ['snacks', 'sweets'], pattern: /papad|sweet|gulab|laddu|barfi|kimia|dates/i, imgs: ['uploads/kirana/udad_papad.jpg', 'uploads/kirana/kimia_dates.jpg'] }
+        ]
+    },
+    {
+        id: 'fk_household',
+        title: 'Household Care',
+        segment: 'kirana',
+        tiles: [
+            { id: 'fk_detergents', name: 'Detergents & Laundry', cats: ['cleaning'], pattern: /detergent|rin|tide|surf|wheel|ariel|comfort|ala/i, imgs: ['uploads/kirana/surf_excel.jpg', 'uploads/kirana/tide_jasmine.jpg'] },
+            { id: 'fk_dishwash', name: 'Dishwash Liquid & Gel', cats: ['cleaning'], pattern: /vim|dishwash/i, imgs: ['uploads/kirana/vim_gel.jpg'] },
+            { id: 'fk_cleaners', name: 'Floor & Cleaners', cats: ['cleaning'], pattern: /floor|surface|cleaner/i, imgs: ['uploads/kirana/vim_floor.jpg', 'uploads/kirana/surface_cleaner.jpg'] },
+            { id: 'fk_repellents', name: 'Insecticides & Repellents', cats: ['cleaning'], pattern: /good knight|repellent|refill|machine/i, imgs: ['uploads/kirana/good_knight_machine.jpg', 'uploads/kirana/good_knight_refill.jpg'] },
+            { id: 'fk_pooja', name: 'Pooja Essentials', cats: ['pooja'], pattern: null, imgs: ['uploaded-rangoli.png'], icon: 'fa-solid fa-om' }
+        ]
+    },
+    {
+        id: 'fk_personal_care',
+        title: 'Personal & Daily Care',
+        segment: 'kirana',
+        tiles: [
+            { id: 'fk_soaps', name: 'Bath Soaps', cats: ['personal_care'], pattern: /soap|cleanser|santoor|pears|lux|cinthol|medimix|godrej|kanti/i, imgs: ['uploads/kirana/santoor_sandal_soap.jpg', 'uploads/kirana/pears_soap.jpg'] },
+            { id: 'fk_hair_care', name: 'Hair Oil & Shampoos', cats: ['personal_care'], pattern: /hair|shampoo|coconut|amla|clinic|sunsilk|parachute/i, imgs: ['uploads/kirana/clinic_plus_shampoo.jpg', 'uploads/kirana/parachute_coconut_oil.jpg'] },
+            { id: 'fk_oral_care', name: 'Toothpaste & Oral Care', cats: ['personal_care'], pattern: /toothpaste|colgate|sensodyne|dant kanti|babool/i, imgs: ['uploads/kirana/colgate_strong_teeth.jpg', 'uploads/kirana/patanjali_dant_kanti.jpg'] },
+            { id: 'fk_lotions', name: 'Lotions & Talc', cats: ['personal_care'], pattern: /lotion|vaseline|ponds|talc|joy/i, imgs: ['uploads/kirana/joy_honey_almond.jpg', 'uploads/kirana/vaseline_cocoa.jpg'] }
+        ]
+    },
+    {
+        id: 'fk_food_meals',
+        title: 'Meals & Restaurant Specials',
+        segment: 'food',
+        tiles: [
+            { id: 'fk_hotels', name: 'Hotels & Dishes', cats: ['food'], directCategory: 'food', icon: 'fa-solid fa-utensils', isFood: true },
+            { id: 'fk_biryani', name: 'Biryani & Rice', cats: ['biryani'], directCategory: 'biryani', icon: 'fa-solid fa-bowl-rice', isFood: true },
+            { id: 'fk_sweets_food', name: 'Sweets & Desserts', cats: ['sweets'], directCategory: 'sweets', icon: 'fa-solid fa-cake-candles', isFood: true }
+        ]
+    },
+    {
+        id: 'fk_food_fast',
+        title: 'Fast Food, Snacks & Beverages',
+        segment: 'food',
+        tiles: [
+            { id: 'fk_pizza', name: 'Pizza & Fast Food', cats: ['pizza'], directCategory: 'pizza', icon: 'fa-solid fa-pizza-slice', isFood: true },
+            { id: 'fk_burgers', name: 'Burgers', cats: ['burgers'], directCategory: 'burgers', icon: 'fa-solid fa-burger', isFood: true },
+            { id: 'fk_banjos', name: 'Banjos & Sandwich', cats: ['banjos'], directCategory: 'banjos', icon: 'fa-solid fa-bread-slice', isFood: true },
+            { id: 'fk_rolls', name: 'Rolls & Wraps', cats: ['rolls'], directCategory: 'rolls', icon: 'fa-solid fa-hotdog', isFood: true },
+            { id: 'fk_momos', name: 'Momos & Desserts', cats: ['momos_desserts'], directCategory: 'momos_desserts', icon: 'fa-solid fa-cookie-bite', isFood: true },
+            { id: 'fk_tea_food', name: 'Tea & Cold Drinks', cats: ['tea'], directCategory: 'tea', icon: 'fa-solid fa-mug-hot', isFood: true }
+        ]
+    }
+];
+
+window._doesProductMatchFkTile = function(product, tile, mode) {
+    if (!product || !tile) return false;
+    if (typeof isProductOnline === 'function' && !isProductOnline(product)) return false;
+    if (typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(product)) return false;
+    const prodSeg = typeof window.getProductStoreSegment === 'function' ? window.getProductStoreSegment(product) : 'kirana';
+    if (mode === 'kirana' && prodSeg !== 'kirana') return false;
+    if (mode === 'food' && prodSeg !== 'food') return false;
+    const pCat = String(product.category || '').trim().toLowerCase();
+    if (Array.isArray(tile.cats) && tile.cats.length > 0 && !tile.cats.includes(pCat)) return false;
+    if (tile.pattern) {
+        const hay = `${product.title || ''} ${product.description || ''} ${product.badge || ''} ${product.category || ''}`;
+        return tile.pattern.test(hay);
+    }
+    return true;
+};
+
+window.renderFlipkartCategoriesView = function() {
+    const view = document.getElementById('flipkartCategoriesView');
+    if (!view || typeof state === 'undefined') return;
+    const mode = state.storeMode || 'kirana';
+    const prods = Array.isArray(state.products) && state.products.length > 0 ? state.products : DEFAULT_PRODUCTS;
+    const visibleGroups = FLIPKART_CATEGORY_GROUPS.filter(g => mode === 'all' || g.segment === mode);
+
+    window._fkActiveCategoryTilesMap = {};
+    const groupData = visibleGroups.map(g => {
+        const tilesWithCounts = g.tiles.map(t => {
+            const count = prods.filter(p => window._doesProductMatchFkTile(p, t, g.segment)).length;
+            window._fkActiveCategoryTilesMap[t.id] = { ...t, count, segment: g.segment };
+            return { ...t, count, segment: g.segment };
+        });
+        const nonEmpty = tilesWithCounts.filter(t => t.count > 0);
+        return { ...g, allTiles: tilesWithCounts, activeTiles: nonEmpty };
+    });
+
+    const totalMatchedAcrossGroups = groupData.reduce((acc, g) => acc + g.activeTiles.length, 0);
+    const groupsToRender = groupData
+        .map(g => ({ ...g, tiles: totalMatchedAcrossGroups > 0 ? g.activeTiles : g.allTiles }))
+        .filter(g => g.tiles.length > 0);
+
+    const headingTitle = mode === 'kirana'
+        ? 'Grocery &amp; Kirana Categories'
+        : (mode === 'food' ? 'Food &amp; Restaurant Categories' : 'All Dropzyy Categories');
+
+    const renderTileMedia = (tile) => {
+        if (Array.isArray(tile.imgs) && tile.imgs.length >= 2) {
+            return `
+                <img class="fk-cat-img-pair" src="${tile.imgs[0]}" alt="" loading="lazy">
+                <img class="fk-cat-img-pair" src="${tile.imgs[1]}" alt="" loading="lazy">
+            `;
+        }
+        if (Array.isArray(tile.imgs) && tile.imgs.length === 1) {
+            return `<img class="fk-cat-img-single" src="${tile.imgs[0]}" alt="" loading="lazy">`;
+        }
+        return `<div class="fk-cat-icon-circle"><i class="${tile.icon || 'fa-solid fa-layer-group'}"></i></div>`;
+    };
+
+    view.innerHTML = `
+        <div class="container">
+            <div class="fk-cat-topbar">
+                <div class="fk-cat-title-wrap">
+                    <button type="button" class="fk-cat-back-btn" onclick="window.closeFlipkartCategoriesView(false)" aria-label="Back to Storefront">
+                        <i class="fa-solid fa-arrow-left"></i>
+                    </button>
+                    <div>
+                        <h2 class="fk-cat-title">${headingTitle}</h2>
+                        <p class="fk-cat-subtitle">Tap any category to open items directly</p>
+                    </div>
+                </div>
+                <div class="fk-cat-mode-actions">
+                    <button type="button" class="fk-mode-chip ${mode === 'kirana' ? 'active' : ''}" onclick="window.setStoreMode('kirana')">
+                        <i class="fa-solid fa-basket-shopping"></i> Grocery
+                    </button>
+                    <button type="button" class="fk-mode-chip ${mode === 'food' ? 'active' : ''}" onclick="window.setStoreMode('food')">
+                        <i class="fa-solid fa-utensils"></i> Food
+                    </button>
+                    <button type="button" class="fk-mode-chip" onclick="window.closeFlipkartCategoriesView(true)">
+                        <i class="fa-solid fa-border-all"></i> Shop All
+                    </button>
+                </div>
+            </div>
+            ${groupsToRender.map(group => `
+                <div class="fk-cat-group" data-fk-group="${group.id}">
+                    <h3 class="fk-cat-group-title">${group.title}</h3>
+                    <div class="fk-cat-grid">
+                        ${group.tiles.map(tile => `
+                            <button type="button" class="fk-cat-tile ${tile.isFood ? 'is-food-tile' : ''}" data-fk-tile="${tile.id}" onclick="window.selectFlipkartCategoryTile('${tile.id}')">
+                                <div class="fk-cat-thumb-box">
+                                    ${renderTileMedia(tile)}
+                                </div>
+                                <span class="fk-cat-name">${tile.name}</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('')}
+        </div>
+    `;
+};
+
+window.syncBottomNavActiveTab = function(activeTab) {
+    const homeBtn = document.getElementById('mobileHomeBtn');
+    const catBtn = document.getElementById('mobileCategoriesNavItem');
+    if (homeBtn) homeBtn.classList.toggle('active', activeTab !== 'categories');
+    if (catBtn) catBtn.classList.toggle('active', activeTab === 'categories');
+};
+
+window.openFlipkartCategoriesView = function() {
+    if (typeof state === 'undefined') return;
+    if (typeof window.renderFlipkartCategoriesView === 'function') {
+        window.renderFlipkartCategoriesView();
+    }
+    document.body.classList.add('categories-hub-open');
+    const view = document.getElementById('flipkartCategoriesView');
+    if (view) view.classList.remove('hidden');
+    window.syncBottomNavActiveTab('categories');
+    const prevSB = document.documentElement.style.scrollBehavior;
+    document.documentElement.style.scrollBehavior = 'auto';
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    requestAnimationFrame(() => {
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        document.documentElement.style.scrollBehavior = prevSB || '';
+    });
+};
+
+window.closeFlipkartCategoriesView = function(resetToAll = false) {
+    document.body.classList.remove('categories-hub-open');
+    const view = document.getElementById('flipkartCategoriesView');
+    if (view) view.classList.add('hidden');
+    window.syncBottomNavActiveTab('home');
+    if (resetToAll && typeof state !== 'undefined') {
+        state.activeCategory = 'all';
+        state.activeSubcategoryFilter = null;
+        state.activeShelfFilter = null;
+        state.activeSupplierFilter = null;
+        if (typeof renderCategories === 'function') renderCategories();
+        if (typeof renderCategoryPills === 'function') renderCategoryPills();
+        if (typeof renderProducts === 'function') renderProducts();
+    }
+};
+
+window.selectFlipkartCategoryTile = function(tileId) {
+    const tile = (window._fkActiveCategoryTilesMap || {})[tileId];
+    if (!tile || typeof state === 'undefined') return;
+    if (state.storeMode !== 'all' && tile.segment && state.storeMode !== tile.segment) {
+        window.setStoreMode(tile.segment);
+    }
+    state.activeShelfFilter = null;
+    state.activeSupplierFilter = null;
+    state.searchQuery = '';
+    if (document.getElementById('searchInput')) document.getElementById('searchInput').value = '';
+    if (document.getElementById('mobileSearchInput')) document.getElementById('mobileSearchInput').value = '';
+
+    if (tile.directCategory || (!tile.pattern && Array.isArray(tile.cats) && tile.cats.length === 1)) {
+        state.activeCategory = tile.directCategory || tile.cats[0];
+        state.activeSubcategoryFilter = null;
+    } else {
+        state.activeCategory = 'all';
+        state.activeSubcategoryFilter = {
+            id: tile.id,
+            label: tile.name,
+            categories: tile.cats || [],
+            pattern: tile.pattern || null
+        };
+    }
+
+    window.closeFlipkartCategoriesView(false);
+    if (typeof renderCategories === 'function') renderCategories();
+    if (typeof renderCategoryPills === 'function') renderCategoryPills();
+    if (typeof renderProducts === 'function') renderProducts();
+
+    const prodSec = document.getElementById('productsSection');
+    if (prodSec) {
+        const hdr = document.getElementById('mainHeader');
+        const offset = (hdr ? hdr.offsetHeight : 64) + 8;
+        const targetY = Math.max(0, prodSec.getBoundingClientRect().top + window.scrollY - offset);
+        window.scrollTo({ top: targetY, behavior: 'instant' });
+    }
+};
+
+window.handleMobileCategoriesNavClick = function(event) {
+    if (event) event.preventDefault();
+    window.openFlipkartCategoriesView();
+};
+
+window.handleMobileHomeNavClick = function(event) {
+    if (event) event.preventDefault();
+    window.closeFlipkartCategoriesView(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 
 // Time parsing & conversion helpers (supporting 12-hour AM/PM and 24-hour formats)
@@ -1591,13 +2372,17 @@ window.evaluateUserStoreHours = function(user) {
     const formattedClose = formatTime12Hour(closeTime);
 
     // 0. MANUAL STORE ONLINE / OFFLINE TOGGLE CHECK
-    if (liveUser.store_open === false || liveUser.store_open === 0 || liveUser.store_open === 'false' || liveUser.is_online === false) {
+    const isDirectEntity = String(liveUser.id || '').toLowerCase() === 'dropzyy_direct'
+        || String(liveUser.username || '').toLowerCase() === 'dropzyy_direct'
+        || Boolean(liveUser.is_direct_platform);
+    if ((isDirectEntity && !window.isDirectMandiOnline())
+        || liveUser.store_open === false || liveUser.store_open === 0 || liveUser.store_open === 'false' || liveUser.is_online === false) {
         return {
             isOpen: false,
             isManuallyClosed: true,
             openTimeFormatted: formattedOpen,
             closeTimeFormatted: formattedClose,
-            reason: 'Store is Offline / Currently Closed 🔴'
+            reason: isDirectEntity ? 'Dropzyy Kirana is Offline 🔴' : 'Store is Offline / Currently Closed 🔴'
         };
     }
 
@@ -1693,6 +2478,22 @@ window.evaluateUserStoreHours = function(user) {
 window.doesProductBelongToSupplier = function(product, supplierUser) {
     if (!product || !supplierUser) return false;
 
+    const pSup = String(product.supplier_company_name || product.supplier_name || product.supplierName || '').trim();
+    const pid = String(product.id || '');
+    const pIsDirect = window.isPlatformDirectName(pSup) || (!pSup && (pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid)));
+    const sIsMandi = window.isMandiAccountUser(supplierUser);
+
+    // Dedicated Dropzyy Direct Mandi account NEVER cross-matches named partner restaurants (e.g. Bhupesh)
+    if (sIsMandi) {
+        if (pIsDirect) return true;
+        if (pSup) return false;
+        const pUid = product.supplier_user_id || product.supplierUserId;
+        return Boolean(supplierUser.id && pUid && String(supplierUser.id) === String(pUid));
+    }
+
+    // Non-Mandi partner suppliers (restaurants / local kirana shops) NEVER match Direct Mandi items
+    if (pIsDirect) return false;
+
     // Direct check: Customer accounts NEVER own supplier products
     if (supplierUser.role && supplierUser.role !== 'supplier' && supplierUser.role !== 'admin' && supplierUser.role !== 'sub_admin') {
         return false;
@@ -1723,14 +2524,20 @@ window.doesProductBelongToSupplier = function(product, supplierUser) {
         if (isProdAmrai && isSupAmrai) return true;
     }
 
-    // 1. Direct ID match
+    const pClean = pSupplier.replace(/[^a-z0-9]/g, '');
+    const cClean = sCompany.replace(/[^a-z0-9]/g, '');
+
+    // If product explicitly specifies another distinct store name, never cross-match on colliding numeric user IDs
+    const hasDistinctNamedStore = Boolean(pClean && cClean && pClean !== cClean && !pClean.includes(cClean) && !cClean.includes(pClean));
+
+    // 1. Direct ID match (guarded against conflicting store names)
     const pSupUserId = product.supplier_user_id || product.supplierUserId;
-    if (supplierUser.id && pSupUserId) {
+    if (!hasDistinctNamedStore && supplierUser.id && pSupUserId) {
         if (String(supplierUser.id) === String(pSupUserId)) return true;
     }
 
     const pSupId = product.supplier_id || product.supplierId;
-    if (supplierUser.supplier_id && pSupId) {
+    if (!hasDistinctNamedStore && supplierUser.supplier_id && pSupId) {
         if (String(supplierUser.supplier_id) === String(pSupId)) return true;
     }
 
@@ -1746,8 +2553,6 @@ window.doesProductBelongToSupplier = function(product, supplierUser) {
     if (sName && sName.length >= 4 && pSupplier.length >= 4 && (pSupplier.includes(sName) || sName.includes(pSupplier))) return true;
 
     // Alphanumeric cleaned match to guarantee robust matching regardless of punctuation/spacing
-    const pClean = pSupplier.replace(/[^a-z0-9]/g, '');
-    const cClean = sCompany.replace(/[^a-z0-9]/g, '');
     const uClean = sUser.replace(/[^a-z0-9]/g, '');
     const nClean = sName.replace(/[^a-z0-9]/g, '');
 
@@ -1780,6 +2585,10 @@ window.isSameSupplierEntity = function(supA, supB) {
     const nA = (supA.full_name || '').trim().toLowerCase();
     const nB = (supB.full_name || '').trim().toLowerCase();
 
+    const isMandiA = window.isMandiAccountUser(supA);
+    const isMandiB = window.isMandiAccountUser(supB);
+    if (isMandiA !== isMandiB) return false;
+
     // Strict cross-store guard
     const tagA = `${uA} ${cA} ${nA}`;
     const tagB = `${uB} ${cB} ${nB}`;
@@ -1789,6 +2598,10 @@ window.isSameSupplierEntity = function(supA, supB) {
     if (tagB.includes('banjo') && (tagA.includes('urban') || tagA.includes('katta'))) return false;
     if (tagA.includes('amrai') && (tagB.includes('urban') || tagB.includes('katta') || tagB.includes('banjo'))) return false;
     if (tagB.includes('amrai') && (tagA.includes('urban') || tagA.includes('katta') || tagA.includes('banjo'))) return false;
+
+    const hasDistinctUsername = Boolean(uA && uB && uA !== uB);
+    const hasDistinctCompany = Boolean(cA && cB && cA !== cB && !cA.includes(cB) && !cB.includes(cA));
+    if (hasDistinctUsername || hasDistinctCompany) return false;
 
     if (supA.id && supB.id && String(supA.id) === String(supB.id)) return true;
 
@@ -1834,6 +2647,10 @@ window.isSupplierStoreOpen = function(productOrSupplier) {
     if (typeof productOrSupplier === 'object' && (productOrSupplier.id || productOrSupplier.title || productOrSupplier.price !== undefined)) {
         const sup = getSupplierForProduct(productOrSupplier);
         if (!sup) {
+            const pSup = String(productOrSupplier.supplier_company_name || productOrSupplier.supplier_name || productOrSupplier.supplierName || '').trim();
+            if (window.isPlatformDirectName(pSup) && !window.isDirectMandiOnline()) {
+                return { isOpen: false, isManuallyClosed: true, reason: 'Dropzyy Kirana is Offline 🔴' };
+            }
             // General store item not belonging to any custom supplier -> Always Open
             return { isOpen: true, reason: 'Store is Open' };
         }
@@ -1843,6 +2660,9 @@ window.isSupplierStoreOpen = function(productOrSupplier) {
     // If passed a supplier name string
     if (typeof productOrSupplier === 'string') {
         const clean = productOrSupplier.trim().toLowerCase();
+        if (window.isPlatformDirectName(clean) && !window.isDirectMandiOnline()) {
+            return { isOpen: false, isManuallyClosed: true, reason: 'Dropzyy Kirana is Offline 🔴' };
+        }
         const suppliers = registeredUsers.filter(u => u.role === 'supplier' || u.supplier_company_name);
         const sup = suppliers.find(u => 
             ((u.supplier_company_name && u.supplier_company_name.toLowerCase() === clean) ||
@@ -1870,13 +2690,15 @@ window.renderRestaurants = function() {
     function isPlatformSupplier(name) {
         if (!name) return true;
         const clean = String(name).trim().toLowerCase();
-        if (clean.length <= 2) return true; // Suppress dummy/test entries like 'y', 'd', 'ya'
+        if (clean.length <= 1) return true; // Suppress single-letter dummy entries like 'y', 'd'
+        const exactDummy = ['y', 'd', 'ya', 'test'];
+        if (exactDummy.includes(clean)) return true;
         const systemKeywords = [
-            'dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 
+            'dropzyymandi', 'mandi@dropzyy.com', 'dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi',
             'freshkart mandi', 'direct mandi', 'itc agro',
             'fresh farm', 'test devices', 'mongo store', 'fresh_sup', 'sup_dev', 'mongo_sup',
             'ramesh kirana', 'amul anand dairy', 'amul dairy', 'maharashtra farmers', 'desi kirana', 'supplier',
-            'yashika rangoli', 'test'
+            'yashika rangoli'
         ];
         return systemKeywords.some(sys => clean === sys || clean.includes(sys));
     }
@@ -1936,6 +2758,9 @@ window.renderRestaurants = function() {
                     supplier_company_name: sName,
                     full_name: sName,
                     role: 'supplier',
+                    city: (matchedReg && matchedReg.city) || p.supplier_city || p.city || '',
+                    region: (matchedReg && matchedReg.region) || p.region || '',
+                    location: (matchedReg && matchedReg.location) || '',
                     open_time: (matchedReg && matchedReg.open_time) || '10:00 AM',
                     close_time: (matchedReg && matchedReg.close_time) || '11:00 PM',
                     store_open: isStoreOpen,
@@ -2033,22 +2858,34 @@ window.renderRestaurants = function() {
             }];
         }
     } else if (isAdminUser) {
-        // Admin sees all partner stores with live operating and emergency status
+        // Admin sees all registered partner stores (except empty legacy dummy entries)
         displaySuppliers = suppliers.filter(sup => {
             const count = state.products.filter(p => doesProductBelongToSupplier(p, sup)).length;
-            return count > 0;
+            const sKey = String(sup.supplier_company_name || sup.username || '').trim().toLowerCase();
+            if (['sai kirana', 'dropzyy store', 'yash'].includes(sKey) && count === 0) return false;
+            return true;
         });
     } else {
         // Customer / Visitor view: ONLY hide stores that are in EMERGENCY OFFLINE mode!
         // Stores that are Online remain visible on the website with live operating hours/timings (even if closed for the night/afternoon)
+        const activeRegions = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(true) : ['Jalgaon'];
+        const activeCustomerRegion = typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
         displaySuppliers = suppliers.filter(sup => {
             const status = evaluateUserStoreHours(sup);
             // ONLY exclude if store is emergency offline (manually closed)
             if (status.isManuallyClosed || sup.store_open === false || sup.store_open === 0 || sup.store_open === 'false') {
                 return false; // Emergency offline: hide completely from customer website
             }
+            if (activeCustomerRegion && activeRegions.length > 1 && typeof window.getSupplierRegion === 'function') {
+                const supRegion = window.getSupplierRegion(sup);
+                if (supRegion && supRegion.toLowerCase() !== 'all' && supRegion.toLowerCase() !== activeCustomerRegion.toLowerCase()) {
+                    return false;
+                }
+            }
             const count = state.products.filter(p => doesProductBelongToSupplier(p, sup)).length;
-            return count > 0;
+            const sKey = String(sup.supplier_company_name || sup.username || '').trim().toLowerCase();
+            if (['sai kirana', 'dropzyy store', 'yash'].includes(sKey) && count === 0) return false;
+            return true;
         });
 
         // Sort so stores with more items appear first
@@ -2059,13 +2896,63 @@ window.renderRestaurants = function() {
         });
     }
 
+    // Apply Store Mode Filter ('all' | 'food' | 'kirana')
+    const curMode = state.storeMode || 'all';
+    if (!isSupplierUser && curMode !== 'all') {
+        displaySuppliers = displaySuppliers.filter(sup => {
+            const st = window.getStoreType(sup);
+            if (curMode === 'food') return st === 'restaurant' || st === 'both';
+            if (curMode === 'kirana') return st === 'kirana' || st === 'both' || st === 'direct';
+            return true;
+        });
+    }
+
+    // NOTE: Dropzyy Direct Mandi items render directly in Grocery Top Picks / Grab or Gone / Grid
+    // without cluttering Partner Shops; managed via the dedicated `dropzyymandi` supplier account.
+
+    // Update Quick Store Filter Strip directly below Mode Switcher
+    const quickStrip = document.getElementById('quickStoresStrip');
+    if (quickStrip) {
+        if (displaySuppliers.length === 0 && !isSupplierUser && !isAdminUser && curMode === 'kirana') {
+            quickStrip.innerHTML = '';
+            quickStrip.classList.add('hidden');
+        } else {
+            quickStrip.classList.remove('hidden');
+            const activeFKey = state.activeSupplierFilter ? window.getCanonicalStoreKey(state.activeSupplierFilter) : '';
+            const allChipActive = !state.activeSupplierFilter;
+            const storeChips = displaySuppliers.map(sup => {
+                const rawCName = sup.supplier_company_name || sup.full_name || sup.username;
+                const cName = window.formatDisplayStoreName(rawCName, sup);
+                const st = window.getStoreType(sup);
+                const icon = st === 'direct' ? '⚡' : (st === 'kirana' ? '🛒' : (st === 'both' ? '🏪' : '🍽️'));
+                const chipKey = window.getCanonicalStoreKey(sup);
+                const isSel = !allChipActive && activeFKey === chipKey;
+                const safeArg = String(sup.id || sup.username || rawCName).replace(/'/g, "\\'");
+                return `<button type="button" class="quick-store-chip ${isSel ? 'active' : ''}" onclick="filterByRestaurant('${safeArg}')">${icon} ${cName}</button>`;
+            }).join('');
+            quickStrip.innerHTML = `<button type="button" class="quick-store-chip ${allChipActive ? 'active' : ''}" onclick="clearRestaurantFilter()">✨ All Stores</button>${storeChips}`;
+        }
+    }
+
     // Dynamic Header Title & Subtitle based on whether logged in as supplier
+    const restSecEl = document.getElementById('restaurantsSection');
+    if (restSecEl) {
+        if (displaySuppliers.length === 0 && !isSupplierUser && !isAdminUser && curMode === 'kirana') {
+            restSecEl.style.display = 'none';
+        } else {
+            restSecEl.style.display = '';
+        }
+    }
     const titleEl = document.querySelector('.restaurants-section .section-title');
     const subtitleEl = document.querySelector('.restaurants-section .section-subtitle');
     if (titleEl) {
         titleEl.innerHTML = isSupplierUser
             ? `<i class="fa-solid fa-store text-primary"></i> My Partner Store & Live Status`
-            : `<i class="fa-solid fa-utensils text-primary"></i> Top Partner Restaurants & Kirana Stores`;
+            : (curMode === 'kirana'
+                ? `<i class="fa-solid fa-basket-shopping text-primary"></i> Partner Kirana Shops`
+                : (curMode === 'food'
+                    ? `<i class="fa-solid fa-utensils text-primary"></i> Partner Hotels & Restaurants`
+                    : `<i class="fa-solid fa-store text-primary"></i> Partner Restaurants & Kirana Stores`));
     }
     if (subtitleEl) {
         subtitleEl.textContent = isSupplierUser
@@ -2074,10 +2961,19 @@ window.renderRestaurants = function() {
     }
 
     if (displaySuppliers.length === 0) {
+        const selReg = typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
+        const emptyMsg = selReg
+            ? `No partner restaurants live in <strong>${selReg}</strong> region yet.`
+            : 'No partner restaurants or supplier stores registered yet.';
+        const switchHint = selReg
+            ? `<p style="margin: 6px 0 12px; font-size: 0.84rem; color: #64748B;">Showing stores only for <strong>${selReg}</strong>. Add a ${selReg} restaurant in Admin or switch village/region.</p>
+               <button type="button" class="btn btn-secondary btn-sm" onclick="toggleLocationDropdown(event)"><i class="fa-solid fa-location-dot text-danger"></i> Change Village / Region</button>`
+            : '';
         restaurantsGrid.innerHTML = `
             <div style="grid-column: 1 / -1; text-align: center; padding: 32px 20px; color: var(--text-muted); background: white; border-radius: 16px; border: 1.5px dashed #CBD5E1;">
                 <i class="fa-solid fa-store-slash" style="font-size: 2.2rem; margin-bottom: 10px; color: #94A3B8;"></i>
-                <p style="margin: 0; font-weight: 700; color: #334155; font-size: 1rem;">No partner restaurants or supplier stores registered yet.</p>
+                <p style="margin: 0; font-weight: 700; color: #334155; font-size: 1rem;">${emptyMsg}</p>
+                ${switchHint}
             </div>
         `;
         return;
@@ -2101,6 +2997,10 @@ window.renderRestaurants = function() {
 
         const { banner, avatarIcon, avatarBg } = getSupplierBannerAndAvatar(sup);
         const filterParam = String(sup.username || sup.id || sup.supplier_company_name).replace(/'/g, "\\'");
+        const stKey = window.getStoreType(sup);
+        const stBadgeLabel = stKey === 'direct' ? 'DROPZYY DIRECT' : (stKey === 'kirana' ? 'KIRANA STORE' : (stKey === 'both' ? 'KIRANA & FOOD' : 'RESTAURANT'));
+        const itemUnitLabel = (stKey === 'kirana' || stKey === 'direct') ? (count === 1 ? 'Item' : 'Items') : (count === 1 ? 'Dish' : 'Dishes');
+        const isDirectVirtual = Boolean(sup.is_direct_platform || String(sup.id || '') === 'dropzyy_direct');
 
         // Resolve menu card photo if available for this restaurant
         let mCard = sup.menu_card_image || null;
@@ -2134,6 +3034,7 @@ window.renderRestaurants = function() {
                 <div class="restaurant-card-banner" style="position: relative; width: 100%; height: 145px; background: #F1F5F9; overflow: hidden;">
                     <img src="${banner}" alt="${name}" loading="lazy" style="width: 100%; height: 100%; object-fit: cover; display: block;">
                     <div class="restaurant-card-banner-overlay" style="position: absolute; inset: 0; background: linear-gradient(to top, rgba(15, 23, 42, 0.55) 0%, rgba(15, 23, 42, 0.05) 50%, rgba(15, 23, 42, 0.25) 100%); pointer-events: none;"></div>
+                    <span class="store-type-badge ${stKey}">${stBadgeLabel}</span>
                     <span class="restaurant-status-pill ${isOpen ? 'open' : 'closed'}" style="position: absolute; top: 10px; right: 10px; z-index: 3; font-size: 0.7rem; font-weight: 800; padding: 4px 10px; border-radius: 20px; display: flex; align-items: center; gap: 5px; letter-spacing: 0.4px; box-shadow: 0 2px 8px rgba(0,0,0,0.25); text-transform: uppercase; background: ${isOpen ? '#10B981' : '#EF4444'}; color: #FFFFFF;">
                         <i class="fa-solid fa-circle" style="font-size: 0.42rem;"></i> ${isOpen ? 'OPEN NOW' : 'CLOSED'}
                     </span>
@@ -2154,7 +3055,7 @@ window.renderRestaurants = function() {
 
                     <div class="restaurant-card-footer" style="margin-top: auto; border-top: 1px dashed #E2E8F0; padding-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                         <div style="font-size: 0.82rem; font-weight: 700; color: #059669; display: flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid fa-bowl-food"></i> ${count} Dish${count === 1 ? '' : 'es'}
+                            <i class="fa-solid ${stKey === 'kirana' || stKey === 'direct' ? 'fa-basket-shopping' : 'fa-bowl-food'}"></i> ${count > 0 ? `${count} ${itemUnitLabel}` : (isDirectVirtual ? (window.isParchiFeatureEnabled() ? 'Parchi Ready • Essentials' : 'Fresh Kirana Essentials') : 'Menu Coming Soon')}
                         </div>
                         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                             ${mCard ? `
@@ -2162,23 +3063,23 @@ window.renderRestaurants = function() {
                                     <i class="fa-solid fa-book-open"></i> Menu Photo
                                 </button>
                             ` : ''}
-                            ${state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin') ? `
+                            ${!isDirectVirtual && state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin') ? `
                                 <button type="button" class="btn-delete-restaurant-admin" onclick="deleteRestaurantByAdmin('${filterParam}', '${name.replace(/'/g, "\\'")}'); event.stopPropagation();" title="Admin: Delete Restaurant" style="background: #FEE2E2; color: #DC2626; border: 1px solid #FECACA; border-radius: 8px; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all 0.2s;">
                                     <i class="fa-solid fa-trash-can"></i> Delete
                                 </button>
                             ` : ''}
-                            ${state.currentUser && state.currentUser.role === 'supplier' && window.isSameSupplierEntity(sup, state.currentUser) ? `
+                            ${!isDirectVirtual && state.currentUser && state.currentUser.role === 'supplier' && window.isSameSupplierEntity(sup, state.currentUser) ? `
                                 <button type="button" onclick="openSupplierDashboard(); event.stopPropagation();" title="Manage your restaurant" style="background: #EFF6FF; color: #2563EB; border: 1px solid #BFDBFE; border-radius: 8px; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                                     <i class="fa-solid fa-gear"></i> Manage
                                 </button>
                             ` : ''}
-                            ${(state.currentUser && (state.currentUser.role === 'admin' || (state.currentUser.role === 'supplier' && window.isSameSupplierEntity(sup, state.currentUser)))) ? `
+                            ${(!isDirectVirtual && state.currentUser && (state.currentUser.role === 'admin' || (state.currentUser.role === 'supplier' && window.isSameSupplierEntity(sup, state.currentUser)))) ? `
                                 <button type="button" onclick="window.toggleStoreEmergencyOfflineStatus(${isOpen ? 'false' : 'true'}, '${sup.username || sup.id}'); event.stopPropagation();" style="background: ${isOpen ? '#FEF2F2' : '#ECFDF5'}; color: ${isOpen ? '#DC2626' : '#047857'}; border: 1.5px solid ${isOpen ? '#FECACA' : '#A7F3D0'}; border-radius: 8px; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="${isOpen ? 'Emergency take store offline immediately' : 'Bring store online'}">
                                     <i class="fa-solid ${isOpen ? 'fa-power-off' : 'fa-circle-check'}"></i> ${isOpen ? '🚨 Emergency Offline' : '🟢 Bring Online'}
                                 </button>
                             ` : ''}
-                            <button type="button" class="btn-view-store-menu" onclick="openRestaurantMenuModal(${idx}); event.stopPropagation();" style="background: #10B981; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);">
-                                View Menu <i class="fa-solid fa-arrow-right" style="font-size: 0.72rem;"></i>
+                            <button type="button" class="btn-view-store-menu" onclick="${(isDirectVirtual && count === 0) ? 'openParchiUploadModal();' : `openRestaurantMenuModal(${idx});`} event.stopPropagation();" style="background: #10B981; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);">
+                                ${(isDirectVirtual && count === 0) ? 'Send Parchi' : (stKey === 'kirana' || stKey === 'direct' ? 'Shop Now' : 'View Menu')} <i class="fa-solid fa-arrow-right" style="font-size: 0.72rem;"></i>
                             </button>
                         </div>
                     </div>
@@ -2616,7 +3517,6 @@ window.selectProductVariant = function(productId, variantIndex, context = 'grid'
     const modal = document.getElementById('restaurantMenuModal');
     const isModalActive = modal && modal.classList.contains('active');
 
-    // 1. Instant surgical in-place update if card is inside active restaurant modal
     let updatedInModal = false;
     if (isModalActive) {
         updatedInModal = window.refreshModalDishCard(productId);
@@ -2626,26 +3526,58 @@ window.selectProductVariant = function(productId, variantIndex, context = 'grid'
         if (!updatedInModal && isModalActive && state.activeModalRestaurant) {
             renderRestaurantMenuModalContent(state.activeModalRestaurant);
         }
-    } else {
-        const prevY = window.scrollY || window.pageYOffset || 0;
-        renderProducts();
-        if (prevY > 0) {
-            window.scrollTo({ top: prevY, behavior: 'instant' });
+        return;
+    }
+
+    // Preserve vertical scroll and horizontal shelf track scroll when switching variants
+    const prevY = window.scrollY || window.pageYOffset || 0;
+    const shelfScrolls = {};
+    document.querySelectorAll('.grocery-shelf-track[data-shelf]').forEach(tr => {
+        shelfScrolls[tr.dataset.shelf] = tr.scrollLeft || 0;
+    });
+
+    renderProducts();
+
+    document.querySelectorAll('.grocery-shelf-track[data-shelf]').forEach(tr => {
+        if (shelfScrolls[tr.dataset.shelf] !== undefined) {
+            tr.scrollLeft = shelfScrolls[tr.dataset.shelf];
         }
-        if (isModalActive && state.activeModalRestaurant && !updatedInModal) {
-            renderRestaurantMenuModalContent(state.activeModalRestaurant);
-        }
+    });
+    if (prevY > 0 && context !== 'qv') {
+        window.scrollTo({ top: prevY, behavior: 'instant' });
+    }
+    if (isModalActive && state.activeModalRestaurant && !updatedInModal) {
+        renderRestaurantMenuModalContent(state.activeModalRestaurant);
     }
 };
 
+window._escapeRatingText = function(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+};
+
+window._renderProductRatingRowHtml = function(p) {
+    if (!p || !p.id) return '';
+    const r = Number(p.rating || 0);
+    const cnt = Number(p.reviewsCount !== undefined ? p.reviewsCount : (p.reviews_count || 0));
+    const safeId = String(p.id).replace(/'/g, "\\'");
+    if (cnt > 0 && r > 0) {
+        return `<div class="product-rating-row has-rating" onclick="event.stopPropagation(); openQuickView('${safeId}', { focusRating: true });" title="View customer reviews & rate this product"><i class="fa-solid fa-star" style="color:#F59E0B;"></i><span>${r.toFixed(1)}</span><span style="opacity:0.8;">(${cnt})</span><span class="rate-cta">• Rate</span></div>`;
+    }
+    return `<div class="product-rating-row" onclick="event.stopPropagation(); openQuickView('${safeId}', { focusRating: true });" title="Be the first customer to rate this product"><i class="fa-regular fa-star" style="color:#D97706;"></i><span class="rate-cta">Rate Product</span></div>`;
+};
+
 window.renderRestaurantMenuItemCard = function(p, isOpen) {
-    const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
-    const selectedIdx = (hasVariants && p._selectedVariantIndex !== undefined && p._selectedVariantIndex < p.variants.length) 
-        ? p._selectedVariantIndex 
-        : 0;
-    const activeVariant = hasVariants ? p.variants[selectedIdx] : null;
-    const currentPrice = activeVariant ? Number(activeVariant.price) : Number(p.price);
-    const cartItemId = activeVariant ? `${p.id}__v_${activeVariant.name.replace(/\s+/g, '_')}` : String(p.id);
+    const vInfo = window._getActiveProductVariant(p);
+    const hasVariants = vInfo.hasVariants;
+    const selectedIdx = vInfo.idx;
+    const currentPrice = vInfo.price;
+    const currentOrigPrice = vInfo.originalPrice;
+    const cartItemId = vInfo.cartItemId;
 
     const inCart = state.cart.find(c => String(c.id) === String(cartItemId));
     const cartQty = inCart ? inCart.qty : 0;
@@ -2677,7 +3609,8 @@ window.renderRestaurantMenuItemCard = function(p, isOpen) {
                 <h4 class="restaurant-dish-title">
                     ${p.title}
                 </h4>
-                ${p.unit ? `<div style="font-size: 0.75rem; color: #64748B; margin-bottom: 3px;">${p.unit}</div>` : ''}
+                ${vInfo.unit ? `<div style="font-size: 0.75rem; color: #64748B; margin-bottom: 3px;">${vInfo.unit}</div>` : ''}
+                ${window._renderProductRatingRowHtml(p)}
                 
                 <!-- Stock Status Indicator Badge (Only 1 to 5 left or Out of Stock) -->
                 ${!inStock ? `
@@ -2702,6 +3635,9 @@ window.renderRestaurantMenuItemCard = function(p, isOpen) {
                         <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); window._previousRestaurantModalBeforeEdit = state.activeModalRestaurant; openEditProductModal('${p.id}');" style="font-size: 0.68rem; padding: 2px 6px; border-radius: 4px; font-weight: 700; background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE;" title="Edit Product Details">
                             <i class="fa-solid fa-pen-to-square"></i> Edit
                         </button>
+                        <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); deleteProduct('${p.id}');" style="font-size: 0.68rem; padding: 2px 6px; border-radius: 4px; font-weight: 700; background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA;" title="Delete Product Permanently">
+                            <i class="fa-solid fa-trash-can"></i> Delete
+                        </button>
                     </div>
                 ` : ''}
 
@@ -2720,7 +3656,7 @@ window.renderRestaurantMenuItemCard = function(p, isOpen) {
                 <div class="restaurant-dish-footer">
                     <div>
                         <span style="font-size: 1rem; font-weight: 800; color: #0F172A;">₹${currentPrice}</span>
-                        ${p.originalPrice && p.originalPrice > currentPrice ? `<span style="font-size: 0.72rem; text-decoration: line-through; color: #94A3B8; margin-left: 3px;">₹${p.originalPrice}</span>` : ''}
+                        ${currentOrigPrice > currentPrice ? `<span style="font-size: 0.72rem; text-decoration: line-through; color: #94A3B8; margin-left: 3px;">₹${currentOrigPrice}</span>` : ''}
                     </div>
 
                     ${!canOrder ? `
@@ -2808,6 +3744,21 @@ window.filterByRestaurant = function(idOrUsername) {
         }
     }
 
+    if (!target && clean === 'dropzyy_direct') {
+        target = {
+            id: 'dropzyy_direct',
+            username: 'dropzyy_direct',
+            supplier_company_name: 'Dropzyy',
+            full_name: 'Dropzyy',
+            role: 'supplier',
+            store_type: 'kirana',
+            is_direct_platform: true,
+            open_time: '07:00 AM',
+            close_time: '10:00 PM',
+            store_open: window.isDirectMandiOnline()
+        };
+    }
+
     if (!target) return;
 
     const targetStatus = evaluateUserStoreHours(target);
@@ -2864,15 +3815,309 @@ window.clearRestaurantFilter = function() {
     renderCategoryPills();
 };
 
+window.renderStealDealsShelf = function() {
+    const slot = document.getElementById('stealDealBannerSlot');
+    if (!slot || typeof state === 'undefined') return;
+    const isSupplierUser = state.currentUser && state.currentUser.role === 'supplier';
+    if (isSupplierUser || state.storeMode === 'food') {
+        slot.classList.add('hidden');
+        slot.innerHTML = '';
+        return;
+    }
+
+    const dealProds = (state.products || []).filter(p => {
+        if (!p || !p.is_deal_item) return false;
+        if (!isProductOnline(p)) return false;
+        const inStock = p.in_stock !== false && (p.stock_quantity === undefined || p.stock_quantity === null || Number(p.stock_quantity) > 0);
+        if (!inStock) return false;
+        if (typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(p)) return false;
+        return true;
+    });
+
+    if (dealProds.length === 0) {
+        slot.classList.add('hidden');
+        slot.innerHTML = '';
+        return;
+    }
+
+    const status = window.getCartDealStatus ? window.getCartDealStatus(dealProds) : { regularSubtotal: 0, requiredMin: 200, missingAmount: 200, dealItems: [] };
+    const reqMin = Math.max(1, Number(dealProds[0].deal_min_order || status.requiredMin || 200));
+    const regSub = Number(status.regularSubtotal || 0);
+    const unlocked = regSub >= reqMin;
+    const missing = Math.max(0, Math.ceil(reqMin - regSub));
+    const pct = Math.min(100, Math.round((regSub / reqMin) * 100));
+
+    slot.classList.remove('hidden');
+    slot.classList.toggle('is-unlocked', unlocked);
+    slot.innerHTML = `
+        <div class="steal-deal-header">
+            <div style="font-weight: 800; font-size: 0.96rem; color: #065F46; display: flex; align-items: center; gap: 7px;">
+                <span style="background: #10B981; color: #FFF; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 800;">⚡ ₹1 STEAL DEAL</span>
+                <span>Fresh Vegetable Offer (Max 1/order)</span>
+            </div>
+            <div style="font-size: 0.8rem; font-weight: 800; color: ${unlocked ? '#047857' : '#B45309'};">
+                ${unlocked ? `🟢 UNLOCKED! (Cart: ₹${Math.round(regSub)})` : `🔒 Add ₹${missing} more regular items (₹${Math.round(regSub)} / ₹${reqMin})`}
+            </div>
+        </div>
+        <div class="steal-deal-progress-track">
+            <div class="steal-deal-progress-fill" style="width: ${pct}%;"></div>
+        </div>
+        <div class="steal-deal-cards-row">
+            ${dealProds.map(dp => {
+                const inCart = state.cart.some(ci => String(ci.baseProductId || ci.id) === String(dp.id));
+                const maxQ = Math.max(1, Number(dp.max_qty_per_order || 1));
+                const dpMin = Number(dp.deal_min_order || reqMin || 200);
+                const dpUnlocked = regSub >= dpMin;
+                return `
+                    <div class="steal-deal-card">
+                        <img src="${dp.image || 'dropzyy-logo.png'}" alt="${dp.title}" onerror="this.src='dropzyy-logo.png'">
+                        <div style="flex: 1; min-width: 0;">
+                            <div style="font-size: 0.82rem; font-weight: 800; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${dp.title}</div>
+                            <div style="font-size: 0.72rem; color: #64748B;">${dp.unit || ''} • Max ${maxQ}/order</div>
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px;">
+                                <span>
+                                    <strong style="color: #059669; font-size: 0.92rem;">₹${dp.price}</strong>
+                                    ${dp.originalPrice > dp.price ? `<del style="color: #94A3B8; font-size: 0.72rem; margin-left: 3px;">₹${dp.originalPrice}</del>` : ''}
+                                </span>
+                                <button type="button" onclick="addToCart('${dp.id}', 1)" style="border: none; border-radius: 7px; padding: 4px 10px; font-size: 0.74rem; font-weight: 800; cursor: pointer; background: ${inCart ? '#0F172A' : (dpUnlocked ? '#10B981' : '#F59E0B')}; color: #FFFFFF;">
+                                    ${inCart ? '✓ Added' : (dpUnlocked ? `+ Add ₹${dp.price}` : `🔒 Min ₹${dpMin}`)}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    `;
+};
+
+window._getEligibleGroceryShelfPool = function() {
+    return (state.products || []).filter(p => {
+        if (!p || !isProductOnline(p)) return false;
+        const inStock = p.in_stock !== false && (p.stock_quantity === undefined || p.stock_quantity === null || Number(p.stock_quantity) > 0);
+        if (!inStock) return false;
+        if (window.getProductStoreSegment && window.getProductStoreSegment(p) !== 'kirana') return false;
+        if (typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(p)) return false;
+        const storeCheck = isSupplierStoreOpen(p);
+        if (!storeCheck.isOpen) return false;
+        return true;
+    });
+};
+
+window._getGroceryShelfProducts = function(shelfKey, poolOverride = null) {
+    const pool = poolOverride || window._getEligibleGroceryShelfPool();
+    const pinned = pool.filter(p => {
+        const gs = String(p.grocery_shelf || '').toLowerCase().trim();
+        if (gs === shelfKey || gs === 'both') return true;
+        if (shelfKey === 'grab_or_gone' && p.is_deal_item) return true;
+        return false;
+    }).sort((a, b) => (Number(a.shelf_priority) || 100) - (Number(b.shelf_priority) || 100));
+
+    if (pinned.length >= 6) return pinned.slice(0, 12);
+
+    const pinnedIds = new Set(pinned.map(p => String(p.id)));
+    const remaining = pool.filter(p => !pinnedIds.has(String(p.id)));
+    if (shelfKey === 'grab_or_gone') {
+        remaining.sort((a, b) => {
+            const discA = a.originalPrice > a.price ? ((a.originalPrice - a.price) / a.originalPrice) : 0;
+            const discB = b.originalPrice > b.price ? ((b.originalPrice - b.price) / b.originalPrice) : 0;
+            return discB - discA;
+        });
+    } else {
+        remaining.sort((a, b) => ((Number(b.rating) || 0) * 10 + (Number(b.reviewsCount !== undefined ? b.reviewsCount : b.reviews_count) || 0) * 0.01) - ((Number(a.rating) || 0) * 10 + (Number(a.reviewsCount !== undefined ? a.reviewsCount : a.reviews_count) || 0) * 0.01));
+    }
+    return [...pinned, ...remaining].slice(0, 10);
+};
+
+window._renderGroceryShelfCardHtml = function(p) {
+    const vInfo = window._getActiveProductVariant(p);
+    const price = vInfo.price;
+    const orig = vInfo.originalPrice;
+    const pct = vInfo.discountPct;
+    const badgeHtml = p.is_deal_item
+        ? `<span class="gs-disc-pill is-steal">⚡ ₹${price} DEAL</span>`
+        : (pct > 0 ? `<span class="gs-disc-pill">↓${pct}%</span>` : '');
+    const revCount = Number(p.reviewsCount !== undefined ? p.reviewsCount : (p.reviews_count || 0));
+    const ratingNum = Number(p.rating || 0);
+    const safePid = String(p.id || '').replace(/'/g, "\\'");
+    const ratingPillHtml = (revCount > 0 && ratingNum > 0)
+        ? `<span class="gs-rating-pill" onclick="event.stopPropagation(); openQuickView('${safePid}', { focusRating: true });" title="${revCount} customer rating${revCount === 1 ? '' : 's'} — Click to rate">${ratingNum.toFixed(1)} <i class="fa-solid fa-star"></i></span>`
+        : `<span class="gs-rating-pill is-unrated" onclick="event.stopPropagation(); openQuickView('${safePid}', { focusRating: true });" title="Be the first to rate this item"><i class="fa-regular fa-star"></i> Rate</span>`;
+    const cartMatch = state.cart.find(ci => String(ci.id) === String(vInfo.cartItemId));
+    const inCartQty = cartMatch ? Number(cartMatch.qty || 0) : 0;
+    const addControl = inCartQty > 0
+        ? `<div class="gs-qty-stepper" onclick="event.stopPropagation()">
+               <button type="button" onclick="decrementProductCardQty('${safePid}', ${vInfo.idx})" aria-label="Decrease">−</button>
+               <span>${inCartQty}</span>
+               <button type="button" onclick="addToCart('${safePid}', 1, ${vInfo.idx})" aria-label="Increase">+</button>
+           </div>`
+        : `<button type="button" class="gs-add-btn" onclick="event.stopPropagation(); addToCart('${safePid}', 1, ${vInfo.idx})" aria-label="Add ${p.title}">+</button>`;
+    const weightOrVariantHtml = vInfo.hasVariants
+        ? `<div class="gs-variant-pills" onclick="event.stopPropagation()">
+               ${p.variants.map((v, idx) => `
+                   <button type="button" class="gs-var-pill ${idx === vInfo.idx ? 'active' : ''}" onclick="event.stopPropagation(); selectProductVariant('${safePid}', ${idx}, 'shelf');" title="${v.name}: ₹${v.price}">${v.name}</button>
+               `).join('')}
+           </div>`
+        : `<span class="gs-weight-pill">${p.unit || 'Pack'}</span>`;
+    return `
+        <div class="grocery-shelf-card" data-gs-id="${p.id}" onclick="openQuickView('${p.id}')">
+            <div class="gs-img-box">
+                <img src="${p.image || 'dropzyy-logo.png'}" alt="${p.title}" loading="lazy" onerror="this.src='dropzyy-logo.png'">
+                ${badgeHtml}
+                ${ratingPillHtml}
+                ${addControl}
+            </div>
+            ${weightOrVariantHtml}
+            <div class="gs-title">${p.title}</div>
+            <div class="gs-price-row">
+                <span class="gs-price-yellow">₹${price}</span>
+                ${orig > price ? `<span class="gs-mrp-strike">₹${orig}</span>` : ''}
+            </div>
+        </div>
+    `;
+};
+
+window.filterGroceryShelf = function(shelfKey) {
+    if (typeof state === 'undefined') return;
+    if (state.storeMode !== 'kirana') {
+        window.setStoreMode('kirana');
+    }
+    if (typeof window.closeFlipkartCategoriesView === 'function') {
+        window.closeFlipkartCategoriesView(false);
+    }
+    state.activeShelfFilter = (shelfKey === 'top_picks' || shelfKey === 'grab_or_gone') ? shelfKey : null;
+    state.activeCategory = 'all';
+    state.activeSubcategoryFilter = null;
+    renderProducts();
+    const grid = document.getElementById('productGrid');
+    if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+window.clearGroceryShelfFilter = function() {
+    if (typeof state === 'undefined') return;
+    state.activeShelfFilter = null;
+    state.activeSubcategoryFilter = null;
+    renderProducts();
+};
+
+window.renderGroceryShowcases = function() {
+    const slot = document.getElementById('groceryShowcaseSection');
+    if (!slot || typeof state === 'undefined') return;
+    const isSupplierUser = state.currentUser && state.currentUser.role === 'supplier';
+    const shouldShow = (
+        state.storeMode === 'kirana' &&
+        !isSupplierUser &&
+        !state.activeSupplierFilter &&
+        !state.searchQuery.trim() &&
+        state.activeCategory === 'all' &&
+        !state.activeSubcategoryFilter &&
+        !state.activeShelfFilter
+    );
+    if (!shouldShow) {
+        slot.classList.add('hidden');
+        slot.innerHTML = '';
+        return;
+    }
+
+    const pool = window._getEligibleGroceryShelfPool();
+    if (pool.length === 0) {
+        slot.classList.add('hidden');
+        slot.innerHTML = '';
+        return;
+    }
+
+    const shelves = [
+        {
+            key: 'top_picks',
+            title: 'Top Picks for You',
+            subtitle: 'Based on what is popular around you',
+            items: window._getGroceryShelfProducts('top_picks', pool)
+        },
+        {
+            key: 'grab_or_gone',
+            title: 'Grab or Gone',
+            subtitle: 'Biggest savings & daily price drops',
+            items: window._getGroceryShelfProducts('grab_or_gone', pool)
+        }
+    ].filter(s => s.items.length > 0);
+
+    if (shelves.length === 0) {
+        slot.classList.add('hidden');
+        slot.innerHTML = '';
+        return;
+    }
+
+    const prevTrackScroll = {};
+    slot.querySelectorAll('.grocery-shelf-block').forEach(blk => {
+        const key = blk.dataset.shelf;
+        const tr = blk.querySelector('.grocery-shelf-track');
+        if (key && tr) prevTrackScroll[key] = tr.scrollLeft;
+    });
+
+    slot.classList.remove('hidden');
+    slot.innerHTML = shelves.map(s => `
+        <div class="grocery-shelf-block" data-shelf="${s.key}">
+            <div class="grocery-shelf-head">
+                <div>
+                    <h3 class="grocery-shelf-title">${s.title}</h3>
+                    <p class="grocery-shelf-sub">${s.subtitle}</p>
+                </div>
+                <button type="button" class="grocery-shelf-arrow-btn" onclick="window.filterGroceryShelf('${s.key}')" title="See all ${s.title}">
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </div>
+            <div class="grocery-shelf-track">
+                ${s.items.map(window._renderGroceryShelfCardHtml).join('')}
+            </div>
+        </div>
+    `).join('');
+
+    slot.querySelectorAll('.grocery-shelf-block').forEach(blk => {
+        const key = blk.dataset.shelf;
+        const tr = blk.querySelector('.grocery-shelf-track');
+        if (key && tr && prevTrackScroll[key]) tr.scrollLeft = prevTrackScroll[key];
+    });
+};
+
 // 7. RENDER PRODUCTS
 function renderProducts() {
+    if (typeof window.syncGroceryModeBanner === 'function') window.syncGroceryModeBanner();
+    if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+    if (typeof window.renderStealDealsShelf === 'function') window.renderStealDealsShelf();
+    if (typeof window.renderGroceryShowcases === 'function') window.renderGroceryShowcases();
+    const isAdminOrSupplier = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || state.currentUser.role === 'supplier');
+    const activeRegionsList = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(true) : ['Jalgaon'];
+    const activeCustomerReg = !isAdminOrSupplier && typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null;
+
     let filtered = state.products.filter(p => {
         const isOnline = isProductOnline(p);
         const canEdit = canUserEditProduct(p);
         
-        // Hide offline products from customers browsing the store
-        if (!isOnline && !canEdit) {
+        // Hide offline or location-restricted products from customers browsing the store
+        if ((!isOnline || !window.isProductAvailableForLocation(p)) && !canEdit) {
             return false;
+        }
+
+        // Region Filter for Customer Product Grid: hide partner restaurant dishes from other regions
+        if (activeCustomerReg && activeRegionsList.length > 1 && typeof window.getSupplierRegion === 'function') {
+            const pRegion = (p.region && String(p.region).trim()) ? window.getLocationRegion({ region: p.region }) : null;
+            if (pRegion && pRegion.toLowerCase() !== 'all' && pRegion.toLowerCase() !== activeCustomerReg.toLowerCase()) {
+                return false;
+            }
+            const sName = String(p.supplier_name || p.supplierName || '').trim();
+            if (sName) {
+                const sLower = sName.toLowerCase();
+                const isPlatformGeneric = ['dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 'freshkart mandi', 'direct mandi', 'itc agro', 'fresh farm', 'ramesh kirana', 'amul anand dairy', 'amul dairy', 'maharashtra farmers', 'desi kirana', 'supplier', 'yashika rangoli'].some(k => sLower === k || sLower.includes(k));
+                if (!isPlatformGeneric) {
+                    const matchedRegUser = (typeof registeredUsers !== 'undefined' ? registeredUsers : []).find(u =>
+                        u && (u.role === 'supplier' || u.supplier_company_name) && window.isSameSupplierEntity && window.isSameSupplierEntity(u, { username: sLower, supplier_company_name: sName })
+                    );
+                    const supReg = matchedRegUser ? window.getSupplierRegion(matchedRegUser) : window.getSupplierRegion({ supplier_company_name: sName, city: p.supplier_city || p.city || '', region: p.region || '' });
+                    if (supReg && supReg.toLowerCase() !== 'all' && supReg.toLowerCase() !== activeCustomerReg.toLowerCase()) {
+                        return false;
+                    }
+                }
+            }
         }
 
         // Restaurant Filter: When clicking a restaurant, show ONLY their items!
@@ -2880,9 +4125,31 @@ function renderProducts() {
             if (!doesProductBelongToSupplier(p, state.activeSupplierFilter)) {
                 return false;
             }
+        } else if (!(state.currentUser && state.currentUser.role === 'supplier') && state.storeMode && state.storeMode !== 'all') {
+            if (window.getProductStoreSegment(p) !== state.storeMode) {
+                return false;
+            }
         }
 
         const matchesCategory = state.activeCategory === 'all' || (String(p.category || '').trim().toLowerCase() === String(state.activeCategory || '').trim().toLowerCase());
+        let matchesSubcategory = true;
+        const subF = state.activeSubcategoryFilter;
+        if (subF) {
+            const subCats = Array.isArray(subF.categories) ? subF.categories : [];
+            const pCatLower = String(p.category || '').trim().toLowerCase();
+            if (subCats.length > 0 && !subCats.includes(pCatLower)) {
+                matchesSubcategory = false;
+            } else if (subF.pattern) {
+                const hay = `${p.title || ''} ${p.description || ''} ${p.badge || ''} ${p.category || ''}`;
+                matchesSubcategory = subF.pattern.test(hay);
+            }
+        }
+        const shelfFilter = state.activeShelfFilter || null;
+        let matchesShelf = true;
+        if (shelfFilter) {
+            const gs = String(p.grocery_shelf || '').trim().toLowerCase();
+            matchesShelf = (gs === shelfFilter || gs === 'both' || (shelfFilter === 'grab_or_gone' && Boolean(p.is_deal_item)));
+        }
         const search = state.searchQuery.toLowerCase();
         const matchesSearch = !search || 
             (p.title && p.title.toLowerCase().includes(search)) || 
@@ -2890,7 +4157,7 @@ function renderProducts() {
             (p.description && p.description.toLowerCase().includes(search)) ||
             (p.supplierName && p.supplierName.toLowerCase().includes(search));
         
-        if (!matchesCategory || !matchesSearch) return false;
+        if (!matchesCategory || !matchesSubcategory || !matchesShelf || !matchesSearch) return false;
 
         // Pure VEG Filter Check
         if (state.vegOnlyFilter) {
@@ -2927,7 +4194,9 @@ function renderProducts() {
     } else if (state.sortBy === 'price-high') {
         filtered.sort((a, b) => b.price - a.price);
     } else if (state.sortBy === 'rating') {
-        filtered.sort((a, b) => b.rating - a.rating);
+        filtered.sort((a, b) => ((Number(b.rating) || 0) - (Number(a.rating) || 0)) || ((Number(b.reviewsCount) || 0) - (Number(a.reviewsCount) || 0)));
+    } else if (state.activeShelfFilter) {
+        filtered.sort((a, b) => (Number(a.shelf_priority) || 100) - (Number(b.shelf_priority) || 100));
     }
 
     // Active Restaurant Banner Handling
@@ -2976,17 +4245,40 @@ function renderProducts() {
     if (state.activeSupplierFilter) {
         const rName = state.activeSupplierFilter.supplier_company_name || state.activeSupplierFilter.full_name || state.activeSupplierFilter.username;
         productCountText.textContent = `Showing ${filtered.length} menu item${filtered.length === 1 ? '' : 's'} from ${rName}`;
+    } else if (state.activeShelfFilter) {
+        const sLbl = state.activeShelfFilter === 'top_picks' ? 'Top Picks for You' : 'Grab or Gone';
+        productCountText.textContent = `${sLbl}: Showing ${filtered.length} Grocery item${filtered.length === 1 ? '' : 's'}`;
+    } else if (state.activeSubcategoryFilter) {
+        const modeLbl = state.storeMode === 'kirana' ? 'Grocery' : (state.storeMode === 'food' ? 'Food' : 'Store');
+        productCountText.textContent = `${state.activeSubcategoryFilter.label}: Showing ${filtered.length} ${modeLbl} item${filtered.length === 1 ? '' : 's'}`;
     } else {
         productCountText.textContent = `Showing ${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
     }
 
-    if (state.activeCategory !== 'all' || state.searchQuery.trim() !== '' || state.activeSupplierFilter) {
+    const backCatBtn = document.getElementById('backToFkCategoriesBtn');
+    if (backCatBtn) {
+        backCatBtn.classList.toggle('hidden', !(state.activeCategory !== 'all' || state.activeSubcategoryFilter));
+    }
+
+    if (state.activeCategory !== 'all' || state.searchQuery.trim() !== '' || state.activeSupplierFilter || state.activeShelfFilter || state.activeSubcategoryFilter) {
         resetFilterBtn.classList.remove('hidden');
     } else {
         resetFilterBtn.classList.add('hidden');
     }
 
     if (filtered.length === 0) {
+        if (state.storeMode === 'kirana' && !state.searchQuery.trim() && !isSupplierUser && window.isParchiFeatureEnabled()) {
+            emptyState.classList.add('hidden');
+            productGrid.innerHTML = `
+                <div class="parchi-upload-card" onclick="openParchiUploadModal()" role="button" tabindex="0" title="Upload your handwritten Kirana list">
+                    <div class="parchi-card-icon"><i class="fa-solid fa-camera"></i></div>
+                    <div style="font-weight: 800; font-size: 1rem; color: #065F46;">Upload Kirana List (Parchi)</div>
+                    <div style="font-size: 0.8rem; color: #047857; line-height: 1.4;">Snap your handwritten list & get groceries packed fresh</div>
+                    <span class="btn btn-primary btn-sm" style="background: #059669; border: none; border-radius: 999px; padding: 6px 14px; font-weight: 700;">Snap / Type List →</span>
+                </div>
+            `;
+            return;
+        }
         productGrid.innerHTML = '';
         emptyState.classList.remove('hidden');
         return;
@@ -2996,7 +4288,7 @@ function renderProducts() {
 
     productGrid.innerHTML = filtered.map(product => {
         const isWishlisted = state.wishlist.has(String(product.id));
-        const sName = product.supplierName || product.supplier_name || 'Dropzyy Direct';
+        const sName = window.formatDisplayStoreName(product.supplierName || product.supplier_name, product);
         const canEdit = canUserEditProduct(product);
         const isOnline = isProductOnline(product);
         const inStock = product.in_stock !== false && (product.stock_quantity === undefined || product.stock_quantity === null || Number(product.stock_quantity) > 0);
@@ -3005,13 +4297,15 @@ function renderProducts() {
         // Critical: Check operating hours ONLY for this specific product's supplier!
         const storeCheck = isSupplierStoreOpen(product);
 
-        const hasVariants = Array.isArray(product.variants) && product.variants.length > 0;
-        const selectedIdx = (hasVariants && product._selectedVariantIndex !== undefined && product._selectedVariantIndex < product.variants.length)
-            ? product._selectedVariantIndex
-            : 0;
-        const activeVariant = hasVariants ? product.variants[selectedIdx] : null;
-        const currentPrice = activeVariant ? Number(activeVariant.price) : Number(product.price);
-        const cartItemId = activeVariant ? `${product.id}__v_${activeVariant.name.replace(/\s+/g, '_')}` : String(product.id);
+        const vInfo = window._getActiveProductVariant(product);
+        const hasVariants = vInfo.hasVariants;
+        const selectedIdx = vInfo.idx;
+        const currentPrice = vInfo.price;
+        const currentOrigPrice = vInfo.originalPrice;
+        const currentDiscount = vInfo.discountText || product.discount;
+        const cartItemId = vInfo.cartItemId;
+        const cartMatch = state.cart.find(ci => String(ci.id) === String(cartItemId));
+        const inCartQty = cartMatch ? Number(cartMatch.qty || 0) : 0;
 
         return `
             <div class="product-card" data-id="${product.id}" style="${!isOnline ? 'border: 2px dashed #EF4444; opacity: 0.88;' : ''}">
@@ -3024,7 +4318,7 @@ function renderProducts() {
                         <span class="product-badge" style="background:#F59E0B; color:#FFF; font-weight: 800;">STORE CLOSED</span>
                     ` : `
                         <span class="product-badge badge-organic">${product.badge}</span>
-                        <span class="product-badge badge-discount">${product.discount}</span>
+                        ${currentDiscount ? `<span class="product-badge badge-discount">${currentDiscount}</span>` : ''}
                     `}
                 </div>
 
@@ -3052,7 +4346,9 @@ function renderProducts() {
                         ${window.renderFoodTypeBadge ? window.renderFoodTypeBadge(product.food_type) : ''}
                     </div>
                     <h3 class="product-title">${product.title}</h3>
-                    <div class="product-unit">${product.unit}</div>
+                    <div class="product-unit">${vInfo.unit}</div>
+                    ${window._buildProductDatesHtml(product, 'card')}
+                    ${window._renderProductRatingRowHtml(product)}
                     
                     <!-- Supplier Name Tag -->
                     <div class="product-supplier-tag">
@@ -3098,7 +4394,7 @@ function renderProducts() {
                     <div class="product-footer">
                         <div class="price-container">
                             <span class="current-price">₹${currentPrice}</span>
-                            <span class="original-price">₹${product.originalPrice}</span>
+                            ${currentOrigPrice > currentPrice ? `<span class="original-price">₹${currentOrigPrice}</span>` : ''}
                         </div>
                         ${isSupplierUser ? `
                             <div class="supplier-card-actions-wrap">
@@ -3110,16 +4406,86 @@ function renderProducts() {
                                 </button>
                             </div>
                         ` : `
-                            <button class="add-cart-btn" onclick="addToCart('${product.id}', 1, ${selectedIdx})" ${(!isOnline || !storeCheck.isOpen || !inStock) ? 'disabled style="opacity:0.55; cursor:not-allowed; background:#94A3B8;"' : ''} title="${!isOnline ? 'Product offline' : (!storeCheck.isOpen ? storeCheck.reason : (!inStock ? 'Out of stock' : 'Add to Cart'))}">
-                                <i class="fa-solid ${!inStock ? 'fa-ban' : 'fa-plus'}"></i> ${!isOnline ? 'Offline' : (!storeCheck.isOpen ? 'Closed' : (!inStock ? 'Out of Stock' : 'Add'))}
-                            </button>
+                            <div class="product-card-action-slot" data-stepper-prod="${product.id}" data-stepper-cart="${cartItemId}" data-stepper-vidx="${selectedIdx}">
+                                ${(inCartQty > 0 && isOnline && storeCheck.isOpen && inStock) ? `
+                                    <div class="card-qty-stepper">
+                                        <button type="button" onclick="event.stopPropagation(); decrementProductCardQty('${product.id}', ${selectedIdx})" aria-label="Decrease quantity">−</button>
+                                        <span>${inCartQty}</span>
+                                        <button type="button" onclick="event.stopPropagation(); addToCart('${product.id}', 1, ${selectedIdx})" aria-label="Increase quantity">+</button>
+                                    </div>
+                                ` : `
+                                    <button class="add-cart-btn" onclick="addToCart('${product.id}', 1, ${selectedIdx})" ${(!isOnline || !storeCheck.isOpen || !inStock) ? 'disabled style="opacity:0.55; cursor:not-allowed; background:#94A3B8;"' : ''} title="${!isOnline ? 'Product offline' : (!storeCheck.isOpen ? storeCheck.reason : (!inStock ? 'Out of stock' : 'Add to Cart'))}">
+                                        <i class="fa-solid ${!inStock ? 'fa-ban' : 'fa-plus'}"></i> ${!isOnline ? 'Offline' : (!storeCheck.isOpen ? 'Closed' : (!inStock ? 'Out of Stock' : 'Add'))}
+                                    </button>
+                                `}
+                            </div>
                         `}
                     </div>
                 </div>
             </div>
         `;
-    }).join('');
+    }).join('') + ((state.storeMode !== 'food' && !state.searchQuery.trim() && !isSupplierUser && window.isParchiFeatureEnabled()) ? `
+        <div class="parchi-upload-card" onclick="openParchiUploadModal()" role="button" tabindex="0" title="Upload your handwritten Kirana list">
+            <div class="parchi-card-icon"><i class="fa-solid fa-camera"></i></div>
+            <div style="font-weight: 800; font-size: 1rem; color: #065F46;">Upload Kirana List (Parchi)</div>
+            <div style="font-size: 0.8rem; color: #047857; line-height: 1.4;">Snap your handwritten list & get items packed fresh</div>
+            <span class="btn btn-primary btn-sm" style="background: #059669; border: none; border-radius: 999px; padding: 6px 14px; font-weight: 700;">Snap / Type List →</span>
+        </div>
+    ` : '');
 }
+
+window.getCartDealStatus = function(overrideDealProds = null) {
+    const cart = (typeof state !== 'undefined' && Array.isArray(state.cart)) ? state.cart : [];
+    let regularSubtotal = 0;
+    const dealItems = [];
+    cart.forEach(item => {
+        if (!item) return;
+        const isParchi = item.id === 'kirana_parchi' || String(item.id || '').startsWith('kirana_parchi__');
+        if (isParchi) return;
+        if (item.is_deal_item) {
+            dealItems.push(item);
+        } else {
+            regularSubtotal += (Number(item.price || 0) * Number(item.qty || 1));
+        }
+    });
+    const listForMin = dealItems.length > 0 ? dealItems : (Array.isArray(overrideDealProds) ? overrideDealProds : []);
+    const requiredMin = listForMin.length > 0
+        ? Math.max(...listForMin.map(d => Math.max(0, Number(d.deal_min_order !== undefined && d.deal_min_order !== null ? d.deal_min_order : 200))))
+        : 200;
+    const missingAmount = Math.max(0, Math.ceil(requiredMin - regularSubtotal));
+    let isValidForCheckout = true;
+    let invalidReason = '';
+    if (dealItems.length > 1) {
+        isValidForCheckout = false;
+        invalidReason = 'Only 1 ₹1 / Steal Deal item is allowed per order. Please remove extra deal items.';
+    } else if (dealItems.length === 1) {
+        const d0 = dealItems[0];
+        const maxQ = Math.max(1, Number(d0.max_qty_per_order || 1));
+        const dMin = Math.max(0, Number(d0.deal_min_order !== undefined && d0.deal_min_order !== null ? d0.deal_min_order : 200));
+        if (Number(d0.qty || 1) > maxQ) {
+            isValidForCheckout = false;
+            invalidReason = `Limit reached: max ${maxQ} unit of '${d0.title}' allowed per order.`;
+        } else if (regularSubtotal < dMin) {
+            isValidForCheckout = false;
+            invalidReason = `Add ₹${Math.ceil(dMin - regularSubtotal)} more in regular items (min ₹${dMin}) to unlock '${d0.title}'. Handwritten ₹0 Parchi does not count toward ₹${dMin}.`;
+        }
+    }
+    return {
+        regularSubtotal: Math.round(regularSubtotal * 100) / 100,
+        dealItems,
+        requiredMin,
+        missingAmount,
+        isValidForCheckout,
+        invalidReason
+    };
+};
+
+window.removeDealItemsFromCart = function() {
+    if (typeof state === 'undefined' || !Array.isArray(state.cart)) return;
+    state.cart = state.cart.filter(i => !i || !i.is_deal_item);
+    updateCartUI();
+    showToast('Removed ₹1 Steal Deal item from cart.', 'info');
+};
 
 // 8. CART MANAGEMENT
 async function addToCart(productId, quantity = 1, variantIndex = null) {
@@ -3140,6 +4506,12 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
         return;
     }
 
+    // Guard: Verify product is available for selected city/region
+    if (typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(product)) {
+        showToast(`'${product.title}' is not available in your selected city/region.`, 'error');
+        return;
+    }
+
     // Guard: Verify supplier store is open
     const storeCheck = isSupplierStoreOpen(product);
     if (!storeCheck.isOpen) {
@@ -3147,67 +4519,169 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
         return;
     }
 
-    // Determine variant if configured
-    let variantName = null;
-    let effectivePrice = Number(product.price);
-    let cartItemId = String(product.id);
-
-    if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
-        const vIdx = (variantIndex !== null && variantIndex !== undefined) ? variantIndex : (product._selectedVariantIndex || 0);
-        const variant = product.variants[vIdx] || product.variants[0];
-        if (variant) {
-            variantName = variant.name;
-            effectivePrice = Number(variant.price);
-            cartItemId = `${product.id}__v_${variant.name.replace(/\s+/g, '_')}`;
+    // Guard: ₹1 Steal Deal unlock threshold (₹200+ regular items) and single-item quantity cap
+    if (product.is_deal_item) {
+        const dealStatus = window.getCartDealStatus();
+        const sameStoreActive = state.cart.length > 0 && window.getCanonicalStoreKey(state.cart[0]) === window.getCanonicalStoreKey(product);
+        const effRegularSubtotal = sameStoreActive ? dealStatus.regularSubtotal : 0;
+        const reqMin = Math.max(0, Number(product.deal_min_order !== undefined && product.deal_min_order !== null ? product.deal_min_order : 200));
+        if (effRegularSubtotal < reqMin) {
+            const need = Math.ceil(reqMin - effRegularSubtotal);
+            showToast(`🔒 <strong>Add ₹${need} more regular items</strong> (min ₹${reqMin}) from this store to unlock <strong>${product.title}</strong> for ₹${product.price}! (₹0 Parchi does not count)`, 'warning');
+            return;
+        }
+        const otherDeal = sameStoreActive && dealStatus.dealItems.find(d => String(d.baseProductId || d.id) !== String(product.id));
+        if (otherDeal) {
+            showToast(`Only <strong>1 ₹1 Steal Deal</strong> is allowed per order. Remove "${otherDeal.title}" first to switch.`, 'warning');
+            return;
+        }
+        const maxQ = Math.max(1, Number(product.max_qty_per_order || 1));
+        const curMatch = sameStoreActive ? state.cart.find(ci => String(ci.baseProductId || ci.id) === String(product.id)) : null;
+        const curQty = curMatch ? Number(curMatch.qty || 0) : 0;
+        if (curQty + quantity > maxQ) {
+            showToast(`Limit reached: Max <strong>${maxQ} unit</strong> of '${product.title}' per order!`, 'warning');
+            return;
         }
     }
 
-    // Use robust string comparison to find existing cart item
-    const existingIndex = state.cart.findIndex(item => String(item.id) === String(cartItemId));
-    if (existingIndex > -1) {
-        state.cart[existingIndex].qty += quantity;
-    } else {
-        state.cart.push({
-            ...product,
-            id: cartItemId,
-            baseProductId: product.id,
-            title: variantName ? `${product.title} (${variantName})` : product.title,
-            baseTitle: product.title,
-            variantName: variantName,
-            price: effectivePrice,
-            qty: quantity
-        });
-    }
-    updateCartUI();
+    // Determine variant if configured via shared resolver
+    const vInfo = window._getActiveProductVariant(product, variantIndex);
+    const variantName = vInfo.variant ? vInfo.variant.name : null;
+    const effectivePrice = vInfo.price;
+    const cartItemId = vInfo.cartItemId;
 
-    const addedName = variantName ? `${product.title} (${variantName})` : product.title;
-    showToast(`Added <strong>${addedName}</strong> to cart!`, 'success');
-
-    // Ask customer for delivery village/address if not yet confirmed in this session so they see exact delivery charge immediately
-    try {
-        if (sessionStorage.getItem('dropzyy_location_confirmed') !== '1' && typeof window.openCartAddressPromptModal === 'function') {
-            window.openCartAddressPromptModal(addedName, false);
-        }
-    } catch (e) {}
-
-    if (state.currentUser) {
-        const userId = state.currentUser.id || state.currentUser.username;
-        try {
-            await fetch(`${API_BASE_URL}/cart`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_id: String(userId), product_id: String(cartItemId), quantity: quantity })
+    // Helper to execute cart push & backend sync
+    const _commitAddToCart = async () => {
+        const existingIndex = state.cart.findIndex(item => String(item.id) === String(cartItemId));
+        if (existingIndex > -1) {
+            state.cart[existingIndex].qty += quantity;
+        } else {
+            state.cart.push({
+                ...product,
+                id: cartItemId,
+                baseProductId: product.id,
+                title: variantName ? `${product.title} (${variantName})` : product.title,
+                baseTitle: product.title,
+                variantName: variantName,
+                unit: variantName || product.unit,
+                price: effectivePrice,
+                originalPrice: vInfo.originalPrice,
+                qty: quantity
             });
-        } catch (err) {
-            console.warn('Backend cart sync offline:', err);
+        }
+        updateCartUI();
+
+        const addedName = variantName ? `${product.title} (${variantName})` : product.title;
+        showToast(`Added <strong>${addedName}</strong> to cart!`, 'success');
+
+        // Ask customer for delivery village/address if not yet confirmed in this session so they see exact delivery charge immediately
+        try {
+            if (sessionStorage.getItem('dropzyy_location_confirmed') !== '1' && typeof window.openCartAddressPromptModal === 'function') {
+                window.openCartAddressPromptModal(addedName, false);
+            }
+        } catch (e) {}
+
+        if (state.currentUser) {
+            const userId = state.currentUser.id || state.currentUser.username;
+            try {
+                await fetch(`${API_BASE_URL}/cart`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: String(userId), product_id: String(cartItemId), quantity: quantity })
+                });
+            } catch (err) {
+                console.warn('Backend cart sync offline:', err);
+            }
+        }
+    };
+
+    // Guard: 1-Store-Per-Basket rule (keeps Kirana & Restaurant orders clean and bill-accurate)
+    if (state.cart.length > 0) {
+        const existingStoreKey = window.getCanonicalStoreKey(state.cart[0]);
+        const newStoreKey = window.getCanonicalStoreKey(product);
+        if (existingStoreKey && newStoreKey && existingStoreKey !== newStoreKey) {
+            const existingStoreLabel = window.formatDisplayStoreName(state.cart[0].supplier_company_name || state.cart[0].supplier_name || (existingStoreKey === 'dropzyy_direct' ? 'Dropzyy' : 'another store'));
+            const newStoreLabel = window.formatDisplayStoreName(product.supplier_company_name || product.supplier_name || (newStoreKey === 'dropzyy_direct' ? 'Dropzyy' : 'this store'));
+            if (typeof showCustomConfirmModal === 'function') {
+                showCustomConfirmModal({
+                    title: 'Replace Basket Items?',
+                    subtitle: '1 Store Per Order Basket',
+                    icon: 'fa-solid fa-basket-shopping',
+                    iconBg: '#ECFDF5',
+                    iconColor: '#059669',
+                    contentHtml: `<div style="font-size:0.9rem;color:#334155;line-height:1.5;">Your basket already has items from <strong>${existingStoreLabel}</strong>.<br><br>Clear current basket and add items from <strong>${newStoreLabel}</strong> instead?</div>`,
+                    cancelText: 'Keep Current',
+                    confirmText: 'Clear & Add',
+                    confirmIcon: 'fa-solid fa-rotate',
+                    confirmBg: '#059669',
+                    onConfirm: async () => {
+                        state.cart = [];
+                        saveCart();
+                        await _commitAddToCart();
+                    }
+                });
+                return;
+            }
         }
     }
+
+    await _commitAddToCart();
 }
+
+window.decrementProductCardQty = function(productId, variantIndex = null) {
+    const product = state.products.find(p => String(p.id) === String(productId));
+    if (!product) return;
+    const vInfo = window._getActiveProductVariant(product, variantIndex);
+    if (typeof updateCartQuantity === 'function') {
+        updateCartQuantity(vInfo.cartItemId, -1);
+    }
+};
+
+window.syncProductCardSteppers = function() {
+    document.querySelectorAll('.product-card-action-slot[data-stepper-prod]').forEach(slot => {
+        const prodId = slot.dataset.stepperProd;
+        const cartId = slot.dataset.stepperCart;
+        const vIdx = parseInt(slot.dataset.stepperVidx || '0', 10) || 0;
+        const prod = state.products.find(p => String(p.id) === String(prodId));
+        if (!prod) return;
+        const isOnline = isProductOnline(prod);
+        const inStock = prod.in_stock !== false && (prod.stock_quantity === undefined || prod.stock_quantity === null || Number(prod.stock_quantity) > 0);
+        const storeCheck = isSupplierStoreOpen(prod);
+        if (!isOnline || !inStock || !storeCheck.isOpen) return;
+
+        const match = state.cart.find(ci => String(ci.id) === String(cartId));
+        const qty = match ? Number(match.qty || 0) : 0;
+        if (qty > 0) {
+            slot.innerHTML = `
+                <div class="card-qty-stepper">
+                    <button type="button" onclick="event.stopPropagation(); decrementProductCardQty('${prodId}', ${vIdx})" aria-label="Decrease quantity">−</button>
+                    <span>${qty}</span>
+                    <button type="button" onclick="event.stopPropagation(); addToCart('${prodId}', 1, ${vIdx})" aria-label="Increase quantity">+</button>
+                </div>
+            `;
+        } else {
+            slot.innerHTML = `
+                <button class="add-cart-btn" onclick="addToCart('${prodId}', 1, ${vIdx})" title="Add to Cart">
+                    <i class="fa-solid fa-plus"></i> Add
+                </button>
+            `;
+        }
+    });
+    if (typeof window.renderGroceryShowcases === 'function') window.renderGroceryShowcases();
+};
 
 async function updateCartQuantity(productId, delta) {
     const existingIndex = state.cart.findIndex(item => String(item.id) === String(productId));
     if (existingIndex > -1) {
-        const newQty = state.cart[existingIndex].qty + delta;
+        const curItem = state.cart[existingIndex];
+        const newQty = curItem.qty + delta;
+        if (delta > 0 && curItem.is_deal_item) {
+            const maxQ = Math.max(1, Number(curItem.max_qty_per_order || 1));
+            if (newQty > maxQ) {
+                showToast(`Limit reached: Max ${maxQ} unit of '${curItem.title}' per order!`, 'warning');
+                return;
+            }
+        }
         if (newQty <= 0) {
             state.cart.splice(existingIndex, 1);
         } else {
@@ -3270,9 +4744,11 @@ function saveCart() {
 }
 
 window.calculateCouponDiscount = function(subtotal) {
+    const dealStatus = (typeof window.getCartDealStatus === 'function') ? window.getCartDealStatus() : null;
+    const discountBase = (dealStatus && dealStatus.dealItems.length > 0) ? dealStatus.regularSubtotal : subtotal;
     if (!state.appliedCoupon) {
         if (state.promoDiscount > 0) {
-            return Math.round(subtotal * state.promoDiscount);
+            return Math.round(discountBase * state.promoDiscount);
         }
         return 0;
     }
@@ -3285,9 +4761,9 @@ window.calculateCouponDiscount = function(subtotal) {
     const dVal = parseFloat(c.discount_value !== undefined && c.discount_value !== null ? c.discount_value : (c.discount || 0));
     let discount = 0;
     if (dType === 'flat') {
-        discount = Math.min(subtotal, Math.round(dVal));
+        discount = Math.min(discountBase, Math.round(dVal));
     } else {
-        discount = Math.min(subtotal, Math.round(subtotal * (dVal / 100)));
+        discount = Math.min(discountBase, Math.round(discountBase * (dVal / 100)));
     }
     return Math.max(0, discount);
 };
@@ -3528,23 +5004,22 @@ function updateCartUI() {
     const activeDestPin = activeDest ? (activeDest.pincode || '') : '';
     const activeDestKm = (activeDest && activeDest.distance_km !== undefined && activeDest.distance_km !== null && activeDest.distance_km !== '') ? activeDest.distance_km : null;
     const activeMinOrder = window.getEffectiveMinOrderValue(activeDest);
+    const hasParchiInCart = state.cart.some(item => item && (item.id === 'kirana_parchi' || String(item.id || '').startsWith('kirana_parchi__')));
 
-    const shipping = window.calculateOrderDeliveryFee(subtotal, totalItems, activeDest);
+    const shipping = window.calculateOrderDeliveryFee(subtotal > 0 ? subtotal : (hasParchiInCart ? 1 : 0), totalItems, activeDest);
     const grandTotal = Math.max(0, subtotal - discountAmount + (totalItems > 0 ? shipping : 0));
 
     // Sync Cart Drawer Delivery Village Bar & Min Order Notice
     const cVName = document.getElementById('cartSelectedVillageName');
     const cVPin = document.getElementById('cartSelectedVillagePin');
-    const cVDist = document.getElementById('cartSelectedVillageDist');
     const cVMinText = document.getElementById('cartSelectedVillageMinText');
     const cMinNotice = document.getElementById('cartMinOrderNotice');
     const cShipLabel = document.getElementById('cartShippingLabel');
     if (cVName) cVName.textContent = activeDestName;
     if (cVPin) cVPin.textContent = activeDestPin;
-    if (cVDist) cVDist.textContent = activeDestKm !== null ? `• ${activeDestKm} KM` : '';
-    if (cVMinText) cVMinText.textContent = `Min Order: ₹${activeMinOrder}`;
+    if (cVMinText) cVMinText.textContent = hasParchiInCart ? 'Parchi Order Active' : `Min Order: ₹${activeMinOrder}`;
     if (cMinNotice) {
-        if (totalItems > 0 && subtotal < activeMinOrder) {
+        if (!hasParchiInCart && totalItems > 0 && subtotal < activeMinOrder) {
             const needAmt = Math.ceil(activeMinOrder - subtotal);
             cMinNotice.innerHTML = `<i class="fa-solid fa-circle-info"></i> Min order for <strong>${activeDestName}</strong> is <strong>₹${activeMinOrder}</strong> — add ₹${needAmt} more to checkout`;
             cMinNotice.classList.remove('hidden');
@@ -3624,6 +5099,12 @@ function updateCartUI() {
     }
 
 
+    const dealStatus = (typeof window.getCartDealStatus === 'function') ? window.getCartDealStatus() : { isValidForCheckout: true, dealItems: [] };
+    const checkoutButtonEl = document.getElementById('checkoutBtn');
+    if (checkoutButtonEl) {
+        checkoutButtonEl.style.opacity = dealStatus.isValidForCheckout ? '1' : '0.6';
+    }
+
     if (state.cart.length === 0) {
         cartItemsContainer.innerHTML = `
             <div class="empty-cart-view" style="text-align: center; padding: 40px 0;">
@@ -3633,32 +5114,54 @@ function updateCartUI() {
             </div>
         `;
     } else {
-        cartItemsContainer.innerHTML = state.cart.map(item => `
-            <div class="cart-item">
-                <img src="${item.image}" alt="${item.title}" class="cart-item-img">
+        const dealWarnHtml = !dealStatus.isValidForCheckout ? `
+            <div style="background: #FEF2F2; border: 1.5px solid #FCA5A5; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 0.8rem; color: #991B1B; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                <span><i class="fa-solid fa-triangle-exclamation"></i> ${dealStatus.invalidReason}</span>
+                <button type="button" onclick="window.removeDealItemsFromCart()" style="background: #DC2626; color: #FFF; border: none; border-radius: 6px; padding: 4px 9px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">Remove ₹1 Deal</button>
+            </div>
+        ` : '';
+        cartItemsContainer.innerHTML = dealWarnHtml + state.cart.map(item => {
+            const rawImg = item.parchi_image || item.image || 'dropzyy-logo.png';
+            const imgSrc = (typeof window._resolveParchiImgUrl === 'function') ? window._resolveParchiImgUrl(rawImg) : rawImg;
+            const thumbAttrs = (typeof window._parchiThumbAttrs === 'function') ? window._parchiThumbAttrs(item, item.title || 'Kirana Parchi') : '';
+            const isDeal = Boolean(item.is_deal_item);
+            const maxDealQ = Math.max(1, Number(item.max_qty_per_order || 1));
+            const atDealCap = isDeal && Number(item.qty || 1) >= maxDealQ;
+            return `
+            <div class="cart-item" style="${isDeal ? 'border: 1.5px solid #6EE7B7; background: #ECFDF5;' : ''}">
+                <img src="${imgSrc}" alt="${item.title}" class="cart-item-img"${thumbAttrs} onerror="this.src='dropzyy-logo.png'" style="${thumbAttrs ? 'cursor: pointer;' : ''}">
                 <div class="cart-item-details">
                     <div class="cart-item-title">${item.title}</div>
+                    ${isDeal ? `<span class="badge" style="background: #10B981; color: #FFFFFF; font-size: 0.68rem; padding: 2px 7px; border-radius: 4px; font-weight: 800; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">⚡ ₹1 DEAL • Max ${maxDealQ}/order</span>` : ''}
                     ${item.variantName ? `<span class="badge" style="background: #FEF3C7; color: #92400E; font-size: 0.72rem; padding: 2px 7px; border-radius: 4px; font-weight: 700; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">${item.variantName}</span>` : ''}
-                    <div class="cart-item-unit">${item.unit}</div>
-                    <div class="cart-item-price">₹${item.price * item.qty}</div>
+                    ${item.parchi_note ? `<div style="font-size: 0.75rem; color: #065F46; background: #ECFDF5; padding: 4px 7px; border-radius: 6px; margin: 3px 0;">📝 ${item.parchi_note.slice(0, 120)}</div>` : ''}
+                    <div class="cart-item-unit">${item.unit || ''}</div>
+                    <div class="cart-item-price">${(item.id === 'kirana_parchi' || String(item.id || '').startsWith('kirana_parchi__')) && Number(item.price || 0) === 0 ? 'Bill on Packing' : `₹${item.price * item.qty}`}</div>
                 </div>
                 <div class="cart-qty-controls">
                     <button class="qty-btn" onclick="updateCartQuantity('${item.id}', -1)">-</button>
                     <span class="qty-val">${item.qty}</span>
-                    <button class="qty-btn" onclick="updateCartQuantity('${item.id}', 1)">+</button>
+                    <button class="qty-btn" onclick="updateCartQuantity('${item.id}', 1)" ${atDealCap ? 'disabled style="opacity:0.4; cursor:not-allowed;" title="Max quantity per order reached"' : ''}>+</button>
                 </div>
                 <button class="remove-item-btn" onclick="removeFromCart('${item.id}')" title="Remove">
                     <i class="fa-solid fa-trash-can"></i>
                 </button>
             </div>
-        `).join('');
+        `;
+        }).join('');
     }
 
-    cartSubtotal.textContent = `₹${subtotal}`;
+    cartSubtotal.textContent = hasParchiInCart && subtotal === 0 ? 'Bill on Packing' : `₹${subtotal}`;
     cartDiscount.textContent = `-₹${discountAmount}`;
     cartShipping.textContent = shipping === 0 ? 'FREE' : `₹${shipping}`;
     cartGrandTotal.textContent = `₹${grandTotal}`;
     checkoutTotalAmount.textContent = `₹${grandTotal}`;
+    if (typeof window.syncProductCardSteppers === 'function') {
+        window.syncProductCardSteppers();
+    }
+    if (typeof window.renderStealDealsShelf === 'function') {
+        window.renderStealDealsShelf();
+    }
 }
 
 // 9. USER AUTHENTICATION & UI
@@ -3684,12 +5187,12 @@ function updateUserAuthUI() {
 
         if (headerTrackOrderBtn) headerTrackOrderBtn.classList.remove('hidden');
         if (myOrdersBtn) myOrdersBtn.classList.remove('hidden');
-        if (mobileOrdersBtn) mobileOrdersBtn.classList.remove('hidden');
 
         const adminToolbarRow = document.getElementById('adminToolbarRow');
         const adminAnalyticsBtn = document.getElementById('adminAnalyticsBtn');
         const adminCategoryBtn = document.getElementById('adminCategoryBtn');
         const adminToolbarPosterBtn = document.getElementById('adminToolbarPosterBtn');
+        const mobileCategoriesNavItem = document.getElementById('mobileCategoriesNavItem');
         const mobileAdminNavBtn = document.getElementById('mobileAdminNavBtn');
         const mobileAnalyticsNavBtn = document.getElementById('mobileAnalyticsNavBtn');
         const mobileAddItemNavBtn = document.getElementById('mobileAddItemNavBtn');
@@ -3698,7 +5201,11 @@ function updateUserAuthUI() {
         const mobileNavNotificationBtn = document.getElementById('mobileNavNotificationBtn');
         const toolbarNotificationBtn = document.getElementById('toolbarNotificationBtn');
 
-        if (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || ['admin', 'yash', 'yashpatil'].includes((state.currentUser.username || '').toLowerCase())) {
+        const isAdminRole = (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || ['admin', 'yash', 'yashpatil'].includes((state.currentUser.username || '').toLowerCase()));
+        const isSupplierRole = (state.currentUser.role === 'supplier');
+
+        // Keep mobile bottom navigation capped cleanly at max 5 tabs per role
+        if (isAdminRole) {
             if (adminControlCenterBtn) adminControlCenterBtn.classList.remove('hidden');
             if (adminAnalyticsBtn) adminAnalyticsBtn.classList.remove('hidden');
             if (adminPortalBtn) adminPortalBtn.classList.remove('hidden');
@@ -3706,17 +5213,22 @@ function updateUserAuthUI() {
             if (adminToolbarPosterBtn) adminToolbarPosterBtn.classList.remove('hidden');
             const adminToolbarNoticeBtn = document.getElementById('adminToolbarNoticeBtn');
             if (adminToolbarNoticeBtn) adminToolbarNoticeBtn.classList.remove('hidden');
-        const adminToolbarPushBtn = document.getElementById('adminToolbarPushBtn'); if (adminToolbarPushBtn) adminToolbarPushBtn.classList.remove('hidden');
+            const adminToolbarPushBtn = document.getElementById('adminToolbarPushBtn');
+            if (adminToolbarPushBtn) adminToolbarPushBtn.classList.remove('hidden');
             if (trackBookingsBtn) trackBookingsBtn.classList.remove('hidden');
             if (adminToolbarRow) adminToolbarRow.classList.remove('hidden');
             if (headerNotificationBtn) headerNotificationBtn.classList.remove('hidden');
             if (mobileHeaderNotificationBtn) mobileHeaderNotificationBtn.classList.remove('hidden');
-            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.remove('hidden');
             if (toolbarNotificationBtn) toolbarNotificationBtn.classList.remove('hidden');
+
+            // Admin mobile bottom bar (5 items): Home, Orders, Admin, Basket, Account
+            if (mobileCategoriesNavItem) mobileCategoriesNavItem.classList.add('hidden');
+            if (mobileOrdersBtn) mobileOrdersBtn.classList.add('hidden');
+            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.remove('hidden');
             if (mobileAdminNavBtn) mobileAdminNavBtn.classList.remove('hidden');
-            if (mobileAnalyticsNavBtn) mobileAnalyticsNavBtn.classList.remove('hidden');
-            if (mobileAddItemNavBtn) mobileAddItemNavBtn.classList.remove('hidden');
-        } else if (state.currentUser.role === 'supplier') {
+            if (mobileAnalyticsNavBtn) mobileAnalyticsNavBtn.classList.add('hidden');
+            if (mobileAddItemNavBtn) mobileAddItemNavBtn.classList.add('hidden');
+        } else if (isSupplierRole) {
             if (typeof window.subscribeDropzyyPushNotifications === 'function') {
                 window.subscribeDropzyyPushNotifications(true);
             }
@@ -3731,8 +5243,12 @@ function updateUserAuthUI() {
             if (adminToolbarRow) adminToolbarRow.classList.remove('hidden');
             if (headerNotificationBtn) headerNotificationBtn.classList.remove('hidden');
             if (mobileHeaderNotificationBtn) mobileHeaderNotificationBtn.classList.remove('hidden');
-            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.remove('hidden');
             if (toolbarNotificationBtn) toolbarNotificationBtn.classList.remove('hidden');
+
+            // Supplier mobile bottom bar (5 items): Home, Orders, Add Item, Track, Account
+            if (mobileCategoriesNavItem) mobileCategoriesNavItem.classList.add('hidden');
+            if (mobileOrdersBtn) mobileOrdersBtn.classList.remove('hidden');
+            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.remove('hidden');
             if (mobileAdminNavBtn) mobileAdminNavBtn.classList.add('hidden');
             if (mobileAnalyticsNavBtn) mobileAnalyticsNavBtn.classList.add('hidden');
             if (mobileAddItemNavBtn) mobileAddItemNavBtn.classList.remove('hidden');
@@ -3746,16 +5262,30 @@ function updateUserAuthUI() {
             if (adminToolbarRow) adminToolbarRow.classList.add('hidden');
             if (headerNotificationBtn) headerNotificationBtn.classList.add('hidden');
             if (mobileHeaderNotificationBtn) mobileHeaderNotificationBtn.classList.add('hidden');
-            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.add('hidden');
             if (toolbarNotificationBtn) toolbarNotificationBtn.classList.add('hidden');
+
+            // Customer mobile bottom bar (5 items): Home, Categories, Track, Basket, Account
+            if (mobileCategoriesNavItem) mobileCategoriesNavItem.classList.remove('hidden');
+            if (mobileOrdersBtn) mobileOrdersBtn.classList.remove('hidden');
+            if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.add('hidden');
             if (mobileAdminNavBtn) mobileAdminNavBtn.classList.add('hidden');
             if (mobileAnalyticsNavBtn) mobileAnalyticsNavBtn.classList.add('hidden');
             if (mobileAddItemNavBtn) mobileAddItemNavBtn.classList.add('hidden');
         }
 
-
-        if (state.currentUser.role === 'supplier') {
-            if (supplierDashboardBtn) supplierDashboardBtn.classList.remove('hidden');
+        if (isSupplierRole) {
+            const isMandiMgr = window.isMandiAccountUser(state.currentUser);
+            if (supplierDashboardBtn) {
+                supplierDashboardBtn.classList.remove('hidden');
+                supplierDashboardBtn.innerHTML = isMandiMgr
+                    ? `<i class="fa-solid fa-basket-shopping"></i> Dropzyy Kirana Panel`
+                    : `<i class="fa-solid fa-boxes-packing"></i> Supplier Dashboard`;
+            }
+            if (adminPortalBtn) {
+                adminPortalBtn.innerHTML = isMandiMgr
+                    ? `<i class="fa-solid fa-circle-plus"></i> Add Kirana Product`
+                    : `<i class="fa-solid fa-circle-plus"></i> Add Product`;
+            }
             const topEmergBtn = document.getElementById('supplierEmergencyTopBtn');
             const topEmergText = document.getElementById('supplierEmergencyTopBtnText');
             if (topEmergBtn) {
@@ -3779,17 +5309,17 @@ function updateUserAuthUI() {
             if (myOrdersBtn) myOrdersBtn.classList.add('hidden');
         } else {
             if (supplierDashboardBtn) supplierDashboardBtn.classList.add('hidden');
-        const topEmergBtnHide = document.getElementById('supplierEmergencyTopBtn');
-        if (topEmergBtnHide && (!state.currentUser || state.currentUser.role !== 'supplier')) {
-            topEmergBtnHide.classList.add('hidden');
-        }
+            const topEmergBtnHide = document.getElementById('supplierEmergencyTopBtn');
+            if (topEmergBtnHide && (!state.currentUser || !isSupplierRole)) {
+                topEmergBtnHide.classList.add('hidden');
+            }
             if (cartBtn) cartBtn.classList.remove('hidden');
             if (mobileCartBtn) mobileCartBtn.classList.remove('hidden');
         }
 
         const mobileUserNavLabel = document.getElementById('mobileUserNavLabel');
         if (mobileUserNavLabel) {
-            const firstName = (state.currentUser.supplier_company_name || state.currentUser.full_name || 'Profile').split(' ')[0];
+            const firstName = (state.currentUser.supplier_company_name || state.currentUser.full_name || 'Profile').trim().split(/\s+/)[0] || 'Profile';
             mobileUserNavLabel.textContent = firstName;
         }
     } else {
@@ -3810,6 +5340,8 @@ function updateUserAuthUI() {
         const mobileHeaderNotificationBtn = document.getElementById('mobileHeaderNotificationBtn');
         const mobileNavNotificationBtn = document.getElementById('mobileNavNotificationBtn');
         const toolbarNotificationBtn = document.getElementById('toolbarNotificationBtn');
+        const mobileCategoriesNavItem = document.getElementById('mobileCategoriesNavItem');
+        if (mobileCategoriesNavItem) mobileCategoriesNavItem.classList.remove('hidden');
         if (mobileHeaderNotificationBtn) mobileHeaderNotificationBtn.classList.add('hidden');
         if (mobileNavNotificationBtn) mobileNavNotificationBtn.classList.add('hidden');
         if (toolbarNotificationBtn) toolbarNotificationBtn.classList.add('hidden');
@@ -3820,6 +5352,8 @@ function updateUserAuthUI() {
         if (mobileOrdersBtn) mobileOrdersBtn.classList.add('hidden');
         if (trackBookingsBtn) trackBookingsBtn.classList.add('hidden');
         if (adminToolbarRow) adminToolbarRow.classList.add('hidden');
+        if (cartBtn) cartBtn.classList.remove('hidden');
+        if (mobileCartBtn) mobileCartBtn.classList.remove('hidden');
         const mobileAdminNavBtn = document.getElementById('mobileAdminNavBtn');
         const mobileAnalyticsNavBtn = document.getElementById('mobileAnalyticsNavBtn');
         const mobileAddItemNavBtn = document.getElementById('mobileAddItemNavBtn');
@@ -3892,7 +5426,10 @@ window.saveUserSession = function(user) {
             city: resolvedCity,
             pincode: resolvedPincode,
             address: combinedAddr,
+            region: user.region || (state.currentUser ? state.currentUser.region : 'Jalgaon') || 'Jalgaon',
+            store_type: user.store_type || (state.currentUser ? state.currentUser.store_type : 'restaurant') || 'restaurant',
             supplier_company_name: user.supplier_company_name || '',
+            telegram_chat_id: user.telegram_chat_id || (state.currentUser ? state.currentUser.telegram_chat_id : '') || '',
             store_open: user.store_open !== false,
             token: tok || ''
         };
@@ -3933,93 +5470,29 @@ let isLoggingIn = false;
 async function loginUser(username, password) {
     if (!username || !password) return;
 
-    const cleanInput = username.trim().toLowerCase();
-    const cleanAlpha = cleanInput.replace(/[^a-z0-9]/g, '');
     const deviceId = getOrCreateDeviceId();
     const deviceName = getDeviceName();
     const statusNotice = document.getElementById('loginStatusNotice');
+    const apiUsername = username.trim();
 
-    // Resolve local directory profile for supplier metadata if matching
-    const matchedUser = registeredUsers.find(u => {
-        const uClean = (u.username || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        const cClean = (u.supplier_company_name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        const isYashAdmin = (cleanInput === 'yash' || cleanInput === 'yashpatil' || cleanInput === 'yash@dropzyy.com' || cleanInput === 'yashpatil@dropzyy.com') &&
-                            (uClean === 'yash' || uClean === 'yashpatil');
-        return (u.username && u.username.toLowerCase() === cleanInput) || 
-               (u.email && u.email.toLowerCase() === cleanInput) ||
-               isYashAdmin ||
-               ((cleanAlpha === 'banjos' || cleanAlpha === 'banjoscafe' || cleanAlpha === 'banjo') && (uClean === 'banjos' || cClean.includes('banjo')));
-    });
-
-    const apiUsername = (matchedUser && matchedUser.username) ? matchedUser.username : username.trim();
-
+    let response;
     try {
-        const response = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
+        response = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                username: apiUsername, 
-                password: password, 
-                device_id: deviceId, 
-                device_name: deviceName 
+            body: JSON.stringify({
+                username: apiUsername,
+                password: password,
+                device_id: deviceId,
+                device_name: deviceName
             })
-        }, 15000);
-
-        if (response) {
-            if (response.status === 403) {
-                const errData = await response.json().catch(() => ({}));
-                const msg = errData.detail || 'Device limit reached! You are already logged in on the maximum allowed devices. Please contact Dropzyy Admin or log out from another device.';
-                if (statusNotice) {
-                    statusNotice.style.display = 'block';
-                    statusNotice.style.background = '#FEF2F2';
-                    statusNotice.style.color = '#991B1B';
-                    statusNotice.style.border = '1px solid #FECACA';
-                    statusNotice.innerHTML = `<i class="fa-solid fa-mobile-screen-button" style="margin-right: 6px;"></i> ${msg}`;
-                }
-                showToast(msg, 'error');
-                return;
-            }
-            if (response.ok) {
-                const apiUser = await response.json();
-                state.currentUser = { ...(matchedUser || {}), ...apiUser };
-                if (apiUser.telegram_chat_id) {
-                    state.currentUser.telegram_chat_id = apiUser.telegram_chat_id;
-                    if (matchedUser) matchedUser.telegram_chat_id = apiUser.telegram_chat_id;
-                }
-                if (state.currentUser.role === 'supplier') {
-                    state.activeSupplierFilter = state.currentUser;
-                }
-                saveUserSession(state.currentUser);
-                if (typeof fetchProductsFromAPI === 'function') {
-                    await fetchProductsFromAPI();
-                }
-                if (typeof window.renderSupplierTelegramStatus === 'function') {
-                    setTimeout(() => window.renderSupplierTelegramStatus(), 200);
-                }
-                updateUserAuthUI();
-                renderRestaurants();
-                renderProducts();
-                closeModals();
-                const displayName = state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username;
-                showToast(`Welcome back, <strong>${displayName}</strong> (${state.currentUser.role})!`, 'success');
-                return;
-            }
-
-            const errData = await response.json().catch(() => ({}));
-            const msg = errData.detail || 'Invalid username or password. Please try again.';
-            if (statusNotice) {
-                statusNotice.style.display = 'block';
-                statusNotice.style.background = '#FEF2F2';
-                statusNotice.style.color = '#991B1B';
-                statusNotice.style.border = '1px solid #FECACA';
-                statusNotice.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="margin-right: 6px;"></i> ${msg}`;
-            }
-            showToast(msg, 'error');
-            return;
-        }
+        }, 35000);
     } catch (e) {
         console.warn('Backend login verification failed:', e);
-        const msg = 'Cannot reach authentication server. Please check your internet connection.';
+        const isTimeout = e && e.name === 'AbortError';
+        const msg = isTimeout
+            ? 'Authentication server is taking too long to respond (waking up). Please try again in a few seconds.'
+            : 'Cannot reach authentication server. Please check your internet connection.';
         if (statusNotice) {
             statusNotice.style.display = 'block';
             statusNotice.style.background = '#FEF2F2';
@@ -4030,6 +5503,71 @@ async function loginUser(username, password) {
         showToast(msg, 'error');
         return;
     }
+
+    if (!response) return;
+
+    if (response.status === 403) {
+        const errData = await response.json().catch(() => ({}));
+        const msg = errData.detail || 'Device limit reached! You are already logged in on the maximum allowed devices. Please contact Dropzyy Admin or log out from another device.';
+        if (statusNotice) {
+            statusNotice.style.display = 'block';
+            statusNotice.style.background = '#FEF2F2';
+            statusNotice.style.color = '#991B1B';
+            statusNotice.style.border = '1px solid #FECACA';
+            statusNotice.innerHTML = `<i class="fa-solid fa-mobile-screen-button" style="margin-right: 6px;"></i> ${msg}`;
+        }
+        showToast(msg, 'error');
+        return;
+    }
+
+    if (response.ok) {
+        const apiUser = await response.json();
+        saveUserSession(apiUser);
+        if (state.currentUser && state.currentUser.role === 'supplier') {
+            if (window.isMandiAccountUser(state.currentUser) || window.getStoreType(state.currentUser) === 'kirana') {
+                state.activeSupplierFilter = window.isMandiAccountUser(state.currentUser) ? null : state.currentUser;
+                if (typeof window.setStoreMode === 'function') window.setStoreMode('kirana');
+            } else {
+                state.activeSupplierFilter = state.currentUser;
+                if (window.getStoreType(state.currentUser) === 'restaurant' && typeof window.setStoreMode === 'function') {
+                    window.setStoreMode('food');
+                }
+            }
+        }
+        try {
+            if (typeof fetchProductsFromAPI === 'function') {
+                await fetchProductsFromAPI();
+            }
+        } catch (prodErr) {
+            console.warn('Post-login product refresh notice:', prodErr);
+        }
+        if (typeof window.renderSupplierTelegramStatus === 'function') {
+            setTimeout(() => window.renderSupplierTelegramStatus(), 200);
+        }
+        updateUserAuthUI();
+        renderRestaurants();
+        renderProducts();
+        closeModals();
+        const activeU = state.currentUser || apiUser;
+        const displayName = activeU.supplier_company_name || activeU.full_name || activeU.username;
+        showToast(`Welcome back, <strong>${displayName}</strong> (${activeU.role})!`, 'success');
+        if (window._pendingParchiResume && typeof window.openParchiUploadModal === 'function') {
+            window._pendingParchiResume = false;
+            setTimeout(() => window.openParchiUploadModal(), 250);
+        }
+        return;
+    }
+
+    const errData = await response.json().catch(() => ({}));
+    const msg = errData.detail || 'Invalid username or password. Please try again.';
+    if (statusNotice) {
+        statusNotice.style.display = 'block';
+        statusNotice.style.background = '#FEF2F2';
+        statusNotice.style.color = '#991B1B';
+        statusNotice.style.border = '1px solid #FECACA';
+        statusNotice.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="margin-right: 6px;"></i> ${msg}`;
+    }
+    showToast(msg, 'error');
 }
 
 window.handleLoginSubmit = async function(e) {
@@ -4143,25 +5681,13 @@ window.sendRegistrationOTP = async function() {
         if (response.ok) {
             lastSentEmail = email;
             const notice = document.getElementById('otpStatusNotice');
-            if (data.live_email_sent) {
-                if (notice) notice.innerHTML = `<i class="fa-solid fa-envelope-circle-check text-success"></i> Verification code sent to <strong>${email}</strong>! Check your inbox.`;
-                showToast(`📩 Verification code sent to <strong>${email}</strong>! Please check your email inbox.`, 'success');
-            } else {
-                if (notice) notice.innerHTML = `<i class="fa-solid fa-circle-check text-success"></i> Verification Code: <strong>${data.otp_preview}</strong>`;
-                showToast(`🔑 Verification Code: <strong>${data.otp_preview}</strong> (Sent to ${email})`, 'success');
-            }
+            if (notice) notice.innerHTML = `<i class="fa-solid fa-envelope-circle-check text-success"></i> Verification code sent to <strong>${email}</strong>! Check your inbox.`;
+            showToast(`📩 Verification code sent to <strong>${email}</strong>! Please check your email inbox.`, 'success');
         } else {
-            showToast(data.detail || 'Failed to send verification code.', 'info');
+            showToast(data.detail || 'Failed to send verification code.', 'error');
         }
     } catch (err) {
-        const fallbackOtp = Math.floor(100000 + Math.random() * 900000).toString();
-        window._local_temp_otp = window._local_temp_otp || {};
-        window._local_temp_otp[email] = fallbackOtp;
-        lastSentEmail = email;
-
-        const notice = document.getElementById('otpStatusNotice');
-        if (notice) notice.innerHTML = `<i class="fa-solid fa-envelope-circle-check"></i> Verification code sent to <strong>${email}</strong>. Check your inbox.`;
-        showToast(`📩 Verification code sent to <strong>${email}</strong>! Please check your email inbox.`, 'success');
+        showToast('Could not connect to server to send verification code. Please try again.', 'error');
     } finally {
         if (sendBtn) {
             sendBtn.disabled = false;
@@ -4199,23 +5725,20 @@ window.verifyOTPCode = async function() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email, otp })
-        }, 2000);
+        }, 12000);
 
         if (response && response.ok) {
             verified = true;
         } else {
-            const data = await response.json();
-            showToast(data.detail || 'Invalid or expired code!', 'info');
+            let errMsg = 'Invalid or expired code!';
+            try {
+                const data = await response.json();
+                if (data && data.detail) errMsg = data.detail;
+            } catch (e) {}
+            showToast(errMsg, 'error');
         }
     } catch (e) {
-        const localCode = window._local_temp_otp ? window._local_temp_otp[email] : null;
-        if (localCode && localCode === otp) {
-            verified = true;
-        } else if (!localCode) {
-            verified = true;
-        } else {
-            showToast('Invalid verification code!', 'info');
-        }
+        showToast('Unable to verify code with server. Please try again.', 'error');
     } finally {
         if (verifyBtn) {
             verifyBtn.disabled = false;
@@ -4720,6 +6243,48 @@ window.autoEstimateChargeFromKm = function(kmVal) {
     }
 };
 
+window._adminLocationRegionFilter = 'all';
+
+window.setAdminLocationRegionFilter = function(regionVal) {
+    window._adminLocationRegionFilter = regionVal || 'all';
+    renderAdminLocationsList();
+};
+
+window.lookupAdminLocationGps = async function(mode) {
+    const isEdit = mode === 'edit';
+    const areaEl = document.getElementById(isEdit ? 'editLocationAreaInput' : 'locationAreaInput');
+    const regEl = document.getElementById(isEdit ? 'editLocationRegionInput' : 'locationRegionInput');
+    const latEl = document.getElementById(isEdit ? 'editLocationLatInput' : 'locationLatInput');
+    const lngEl = document.getElementById(isEdit ? 'editLocationLngInput' : 'locationLngInput');
+
+    const areaVal = areaEl ? areaEl.value.trim() : '';
+    const regVal = regEl ? regEl.value.trim() : '';
+    const query = [areaVal, regVal].filter(Boolean).join(', ');
+    if (!query) {
+        showToast('Enter Village/Area and Region first to fetch GPS coordinates', 'info');
+        return;
+    }
+
+    try {
+        const token = localStorage.getItem('dropzyy_auth_token') || (state.currentUser ? (state.currentUser.access_token || state.currentUser.token) : null);
+        const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+        showToast(`Fetching GPS for <strong>${query}</strong>...`, 'info');
+        const res = await fetchWithTimeout(`${API_BASE_URL}/locations/geocode?q=${encodeURIComponent(query)}`, { headers }, 8000);
+        if (res && res.ok) {
+            const data = await res.json();
+            if (data && data.latitude != null && data.longitude != null) {
+                if (latEl) latEl.value = data.latitude;
+                if (lngEl) lngEl.value = data.longitude;
+                showToast(`📍 GPS fetched: <strong>${data.latitude}, ${data.longitude}</strong>`, 'success');
+                return;
+            }
+        }
+        showToast('Could not auto-find GPS for this area — you can paste Lat/Lng from Google Maps.', 'info');
+    } catch (err) {
+        showToast('GPS lookup unavailable offline — enter Latitude & Longitude manually.', 'info');
+    }
+};
+
 function renderAdminLocationsList() {
     const container = document.getElementById('adminLocationsListContainer');
     if (!container) return;
@@ -4727,6 +6292,34 @@ function renderAdminLocationsList() {
     if (!state.serviceableLocations || state.serviceableLocations.length === 0) {
         container.innerHTML = '<p style="text-align: center; color: var(--text-muted); padding: 16px;">No serviceable locations configured.</p>';
         return;
+    }
+
+    // Populate datalist & region filter chips
+    const regionCounts = {};
+    state.serviceableLocations.forEach(l => {
+        const rawR = (l.region && String(l.region).trim()) || '';
+        const r = (!rawR || rawR.toLowerCase() === 'savda') ? 'Jalgaon' : rawR;
+        regionCounts[r] = (regionCounts[r] || 0) + 1;
+    });
+    const uniqueRegions = Object.keys(regionCounts).sort((a, b) => a === 'Jalgaon' ? -1 : b === 'Jalgaon' ? 1 : a.localeCompare(b));
+    const datalistEl = document.getElementById('adminRegionDatalist');
+    if (datalistEl) {
+        const mergedRegions = Array.from(new Set([...uniqueRegions, 'Jalgaon', 'Pune', 'Bhusawal']));
+        datalistEl.innerHTML = mergedRegions.map(r => `<option value="${r}"></option>`).join('');
+    }
+    if (window._adminLocationRegionFilter !== 'all' && !regionCounts[window._adminLocationRegionFilter]) {
+        window._adminLocationRegionFilter = 'all';
+    }
+    const regionChipsEl = document.getElementById('adminRegionFilterChips');
+    if (regionChipsEl) {
+        const chips = [
+            `<button type="button" class="loc-zone-chip ${window._adminLocationRegionFilter === 'all' ? 'active' : ''}" onclick="setAdminLocationRegionFilter('all')">All Regions (${state.serviceableLocations.length})</button>`,
+            ...uniqueRegions.map(r => {
+                const safeR = String(r).replace(/'/g, "\\'");
+                return `<button type="button" class="loc-zone-chip ${window._adminLocationRegionFilter === r ? 'active' : ''}" onclick="setAdminLocationRegionFilter('${safeR}')">${r} (${regionCounts[r]})</button>`;
+            })
+        ];
+        regionChipsEl.innerHTML = chips.join('');
     }
 
     const onlineCount = state.serviceableLocations.filter(l => l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false').length;
@@ -4741,11 +6334,53 @@ function renderAdminLocationsList() {
 
     const filterInput = document.getElementById('adminLocationFilterInput');
     const q = filterInput ? String(filterInput.value || '').trim().toLowerCase() : '';
+
+    // Region bulk toggles toolbar for Kirana & Parchi
+    const regionToolbar = document.getElementById('adminRegionServiceToolbar');
+    if (regionToolbar) {
+        const targetReg = window._adminLocationRegionFilter && window._adminLocationRegionFilter !== 'all'
+            ? window._adminLocationRegionFilter
+            : (uniqueRegions.length === 1 ? uniqueRegions[0] : null);
+        if (targetReg) {
+            const regLocs = state.serviceableLocations.filter(l => {
+                const rawR = (l.region && String(l.region).trim()) || '';
+                const r = (!rawR || rawR.toLowerCase() === 'savda') ? 'Jalgaon' : rawR;
+                return r === targetReg;
+            });
+            const anyKirana = regLocs.some(l => l.kirana_enabled !== false && l.kirana_enabled !== 0 && l.kirana_enabled !== 'false');
+            const anyParchi = regLocs.some(l => l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false');
+            const safeReg = String(targetReg).replace(/'/g, "\\'");
+            regionToolbar.classList.remove('hidden');
+            regionToolbar.innerHTML = `
+                <span style="font-size: 0.78rem; font-weight: 800; color: #0F172A; display: inline-flex; align-items: center; gap: 6px;">
+                    <i class="fa-solid fa-globe text-primary"></i> ${targetReg} Region Controls (${regLocs.length} cities):
+                </span>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-sm" onclick="toggleRegionServiceStatus('${safeReg}', 'kirana', ${anyKirana ? 'false' : 'true'})" style="background: ${anyKirana ? '#FEF2F2' : '#ECFDF5'}; color: ${anyKirana ? '#DC2626' : '#047857'}; border: 1px solid ${anyKirana ? '#FECACA' : '#A7F3D0'}; font-size: 0.72rem; font-weight: 700; padding: 4px 9px; border-radius: 7px;">
+                        🛒 Region Kirana: ${anyKirana ? 'ON (Click Offline)' : 'OFF (Click Online)'}
+                    </button>
+                    <button type="button" class="btn btn-sm" onclick="toggleRegionServiceStatus('${safeReg}', 'parchi', ${anyParchi ? 'false' : 'true'})" style="background: ${anyParchi ? '#FEF2F2' : '#EFF6FF'}; color: ${anyParchi ? '#DC2626' : '#1D4ED8'}; border: 1px solid ${anyParchi ? '#FECACA' : '#BFDBFE'}; font-size: 0.72rem; font-weight: 700; padding: 4px 9px; border-radius: 7px;">
+                        📸 Region Parchi: ${anyParchi ? 'ON (Click Offline)' : 'OFF (Click Online)'}
+                    </button>
+                </div>
+            `;
+        } else {
+            regionToolbar.classList.remove('hidden');
+            regionToolbar.innerHTML = `
+                <span style="font-size: 0.76rem; color: #475569; font-weight: 600;">
+                    <i class="fa-solid fa-circle-info text-primary"></i> Select a Region chip above (e.g. <strong>${uniqueRegions[0] || 'Jalgaon'}</strong>) to bulk-toggle Region Kirana &amp; Parchi, or toggle each city below.
+                </span>
+            `;
+        }
+    }
     const filtered = state.serviceableLocations.filter(l => {
+        const rawR = (l.region && String(l.region).trim()) || '';
+        const r = (!rawR || rawR.toLowerCase() === 'savda') ? 'Jalgaon' : rawR;
+        if (window._adminLocationRegionFilter !== 'all' && r !== window._adminLocationRegionFilter) return false;
         if (!q) return true;
         const a = String(l.area || l.city || '').toLowerCase();
         const p = String(l.pincode || '').toLowerCase();
-        return a.includes(q) || p.includes(q);
+        return a.includes(q) || p.includes(q) || r.toLowerCase().includes(q);
     });
 
     if (filtered.length === 0) {
@@ -4755,10 +6390,17 @@ function renderAdminLocationsList() {
 
     container.innerHTML = filtered.map(l => {
         const areaName = l.area || l.city || 'Location';
+        const rawR = (l.region && String(l.region).trim()) || '';
+        const regionName = (!rawR || rawR.toLowerCase() === 'savda') ? 'Jalgaon' : rawR;
         const isLocActive = l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false';
         const statusBadge = isLocActive
             ? `<span style="background: #DCFCE7; color: #166534; font-weight: 800; font-size: 0.7rem; padding: 2px 7px; border-radius: 12px; border: 1px solid #86EFAC;">🟢 ONLINE</span>`
             : `<span style="background: #FEE2E2; color: #991B1B; font-weight: 800; font-size: 0.7rem; padding: 2px 7px; border-radius: 12px; border: 1px solid #FCA5A5;">🔴 OFFLINE</span>`;
+        const regionBadge = `<span style="background: #EEF2FF; color: #3730A3; font-weight: 700; font-size: 0.7rem; padding: 2px 7px; border-radius: 10px; border: 1px solid #C7D2FE;">🌐 ${regionName}</span>`;
+        const hasGps = (l.latitude !== null && l.latitude !== undefined && l.longitude !== null && l.longitude !== undefined && !isNaN(Number(l.latitude)) && !isNaN(Number(l.longitude)));
+        const gpsBadge = hasGps
+            ? `<span style="background: #F0F9FF; color: #0369A1; font-weight: 600; font-size: 0.7rem; padding: 2px 6px; border-radius: 6px; border: 1px solid #BAE6FD;" title="${l.latitude}, ${l.longitude}">📍 GPS Ready</span>`
+            : '';
 
         const hasCustomCharge = (l.delivery_charge !== null && l.delivery_charge !== undefined && l.delivery_charge !== '' && !isNaN(Number(l.delivery_charge)));
         const chargeBadge = hasCustomCharge
@@ -4775,6 +6417,8 @@ function renderAdminLocationsList() {
             ? `<span style="background: #FEF3C7; color: #92400E; font-weight: 700; font-size: 0.76rem; padding: 3px 8px; border-radius: 6px; border: 1px solid #FDE68A;"><i class="fa-solid fa-cart-shopping"></i> Min: ₹${l.min_order_value}</span>`
             : `<span style="background: #F8FAFC; color: #64748B; font-weight: 600; font-size: 0.72rem; padding: 3px 6px; border-radius: 6px; border: 1px solid #E2E8F0;">Min: Global</span>`;
 
+        const isKiranaCityOn = l.kirana_enabled !== false && l.kirana_enabled !== 0 && l.kirana_enabled !== 'false';
+        const isParchiCityOn = l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false';
         const safeEditId = String(l.id || areaName).replace(/'/g, "\\'");
         return `
             <div class="supplier-item-row" style="padding: 10px 14px; background: ${isLocActive ? '#FFF' : '#FFF5F5'}; border-radius: 10px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid ${isLocActive ? '#E2E8F0' : '#FCA5A5'}; box-shadow: 0 1px 3px rgba(0,0,0,0.03); opacity: ${isLocActive ? '1' : '0.92'};">
@@ -4782,12 +6426,20 @@ function renderAdminLocationsList() {
                     <div style="font-weight: 800; font-size: 0.98rem; color: #0F172A; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                         <span><i class="fa-solid fa-location-dot ${isLocActive ? 'text-primary' : 'text-danger'}"></i> ${areaName}</span>
                         <span style="font-size: 0.8rem; font-weight: 600; color: #475569;">(${l.pincode})</span>
+                        ${regionBadge}
                         ${statusBadge}
                     </div>
                     <div style="display: flex; align-items: center; gap: 6px; margin-top: 5px; flex-wrap: wrap;">
                         ${chargeBadge}
                         ${distanceBadge}
                         ${minOrderBadge}
+                        ${gpsBadge}
+                        <button type="button" onclick="toggleLocationFeatureStatus('${safeEditId}', 'kirana', ${isKiranaCityOn ? 'false' : 'true'})" style="border: 1px solid ${isKiranaCityOn ? '#A7F3D0' : '#FECACA'}; background: ${isKiranaCityOn ? '#ECFDF5' : '#FEF2F2'}; color: ${isKiranaCityOn ? '#047857' : '#DC2626'}; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; cursor: pointer;" title="Toggle Kirana Mart (Direct Mandi) for this city">
+                            🛒 Kirana: ${isKiranaCityOn ? 'ON' : 'OFF'}
+                        </button>
+                        <button type="button" onclick="toggleLocationFeatureStatus('${safeEditId}', 'parchi', ${isParchiCityOn ? 'false' : 'true'})" style="border: 1px solid ${isParchiCityOn ? '#BFDBFE' : '#FECACA'}; background: ${isParchiCityOn ? '#EFF6FF' : '#FEF2F2'}; color: ${isParchiCityOn ? '#1D4ED8' : '#DC2626'}; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; cursor: pointer;" title="Toggle Kirana Parchi Upload for this city">
+                            📸 Parchi: ${isParchiCityOn ? 'ON' : 'OFF'}
+                        </button>
                         <span style="font-size: 0.74rem; color: #64748B;"><i class="fa-solid fa-clock"></i> ${l.delivery_time || 'Standard Delivery'}</span>
                     </div>
                 </div>
@@ -4866,6 +6518,79 @@ window.toggleLocationActiveStatus = async function(locIdOrArea, newStatus) {
     }
 };
 
+window.toggleLocationFeatureStatus = async function(locIdOrArea, featureKey, nextState) {
+    if (!state.serviceableLocations) return;
+    const loc = state.serviceableLocations.find(l => String(l.id) === String(locIdOrArea))
+        || state.serviceableLocations.find(l => String(l.area || l.city || '').toLowerCase() === String(locIdOrArea).toLowerCase());
+    if (!loc) return;
+
+    const field = featureKey === 'parchi' ? 'parchi_enabled' : 'kirana_enabled';
+    const nextBool = Boolean(nextState);
+    const prevVal = loc[field];
+    loc[field] = nextBool;
+
+    renderAdminLocationsList();
+    if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+    if (typeof window.renderRestaurants === 'function') window.renderRestaurants();
+    if (typeof renderProducts === 'function') renderProducts();
+
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/locations/${encodeURIComponent(loc.id || loc.area)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                city: loc.area || loc.city,
+                pincode: loc.pincode,
+                region: loc.region || 'Jalgaon',
+                [field]: nextBool
+            })
+        }, 12000);
+        if (res && res.ok) {
+            const label = featureKey === 'parchi' ? 'Kirana Parchi' : 'Kirana Mart';
+            showToast(`${label} for <strong>${loc.area || loc.city}</strong> is now <strong>${nextBool ? 'ONLINE 🟢' : 'OFFLINE 🔴'}</strong>`, nextBool ? 'success' : 'info');
+        } else {
+            loc[field] = prevVal;
+            renderAdminLocationsList();
+            showToast('Could not update city feature setting.', 'error');
+        }
+    } catch (err) {
+        loc[field] = prevVal;
+        renderAdminLocationsList();
+        showToast('Network error updating city feature setting.', 'error');
+    }
+};
+
+window.toggleRegionServiceStatus = async function(regionName, featureKey, nextState) {
+    const field = featureKey === 'parchi' ? 'parchi_enabled' : 'kirana_enabled';
+    const nextBool = Boolean(nextState);
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/locations/region-toggles`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ region: regionName, [field]: nextBool })
+        }, 12000);
+        if (res && res.ok) {
+            (state.serviceableLocations || []).forEach(l => {
+                const rawR = (l.region && String(l.region).trim()) || '';
+                const r = (!rawR || rawR.toLowerCase() === 'savda') ? 'Jalgaon' : rawR;
+                if (r.toLowerCase() === String(regionName || '').toLowerCase()) {
+                    l[field] = nextBool;
+                }
+            });
+            renderAdminLocationsList();
+            if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+            if (typeof window.renderRestaurants === 'function') window.renderRestaurants();
+            if (typeof renderProducts === 'function') renderProducts();
+            const label = featureKey === 'parchi' ? 'Region Parchi' : 'Region Kirana Mart';
+            showToast(`${label} in <strong>${regionName}</strong> set to <strong>${nextBool ? 'ONLINE 🟢' : 'OFFLINE 🔴'}</strong>`, nextBool ? 'success' : 'info');
+        } else {
+            showToast('Could not update region service toggles.', 'error');
+        }
+    } catch (err) {
+        showToast('Network error updating region service toggles.', 'error');
+    }
+};
+
 window.openEditLocationModal = function(locIdOrArea) {
     if (!state.serviceableLocations) return;
     const loc = state.serviceableLocations.find(l => String(l.id) === String(locIdOrArea))
@@ -4873,22 +6598,33 @@ window.openEditLocationModal = function(locIdOrArea) {
     if (!loc) return;
 
     const idInput = document.getElementById('editLocationId');
+    const regInput = document.getElementById('editLocationRegionInput');
     const areaInput = document.getElementById('editLocationAreaInput');
     const pinInput = document.getElementById('editLocationPincodeInput');
     const chargeInput = document.getElementById('editLocationChargeInput');
     const distInput = document.getElementById('editLocationDistanceInput');
     const minOrderInput = document.getElementById('editLocationMinOrderInput');
     const timeInput = document.getElementById('editLocationTimeInput');
+    const latInput = document.getElementById('editLocationLatInput');
+    const lngInput = document.getElementById('editLocationLngInput');
     const activeSelect = document.getElementById('editLocationActiveSelect');
 
     if (idInput) idInput.value = loc.id;
+    const rawEditReg = (loc.region && String(loc.region).trim()) || '';
+    if (regInput) regInput.value = (!rawEditReg || rawEditReg.toLowerCase() === 'savda') ? 'Jalgaon' : rawEditReg;
     if (areaInput) areaInput.value = loc.area || loc.city || '';
     if (pinInput) pinInput.value = loc.pincode || '';
     if (chargeInput) chargeInput.value = (loc.delivery_charge !== null && loc.delivery_charge !== undefined) ? loc.delivery_charge : '';
     if (distInput) distInput.value = (loc.distance_km !== null && loc.distance_km !== undefined) ? loc.distance_km : '';
     if (minOrderInput) minOrderInput.value = (loc.min_order_value !== null && loc.min_order_value !== undefined) ? loc.min_order_value : '';
     if (timeInput) timeInput.value = loc.delivery_time || 'Standard Delivery';
+    if (latInput) latInput.value = (loc.latitude !== null && loc.latitude !== undefined) ? loc.latitude : '';
+    if (lngInput) lngInput.value = (loc.longitude !== null && loc.longitude !== undefined) ? loc.longitude : '';
     if (activeSelect) activeSelect.value = (loc.is_active === false || loc.is_active === 0 || loc.is_active === 'false') ? 'false' : 'true';
+    const kiranaChk = document.getElementById('editLocationKiranaInput');
+    const parchiChk = document.getElementById('editLocationParchiInput');
+    if (kiranaChk) kiranaChk.checked = loc.kirana_enabled !== false && loc.kirana_enabled !== 0 && loc.kirana_enabled !== 'false';
+    if (parchiChk) parchiChk.checked = loc.parchi_enabled !== false && loc.parchi_enabled !== 0 && loc.parchi_enabled !== 'false';
 
     const modal = document.getElementById('adminEditLocationModal');
     const overlay = document.getElementById('adminEditLocationOverlay');
@@ -4906,15 +6642,25 @@ window.closeEditLocationModal = function() {
 window.handleUpdateLocationSubmit = async function(e) {
     if (e) e.preventDefault();
     const id = document.getElementById('editLocationId').value;
+    const regEl = document.getElementById('editLocationRegionInput');
+    const region = (regEl && regEl.value.trim()) ? regEl.value.trim() : 'Jalgaon';
     const area = document.getElementById('editLocationAreaInput').value.trim();
     const pincode = document.getElementById('editLocationPincodeInput').value.trim();
     const chargeVal = document.getElementById('editLocationChargeInput').value.trim();
     const distVal = document.getElementById('editLocationDistanceInput').value.trim();
     const minOrderEl = document.getElementById('editLocationMinOrderInput');
     const minOrderVal = minOrderEl ? minOrderEl.value.trim() : '';
+    const latEl = document.getElementById('editLocationLatInput');
+    const lngEl = document.getElementById('editLocationLngInput');
+    const latVal = latEl ? latEl.value.trim() : '';
+    const lngVal = lngEl ? lngEl.value.trim() : '';
     const timeVal = document.getElementById('editLocationTimeInput').value.trim();
     const activeSelect = document.getElementById('editLocationActiveSelect');
     const is_active = activeSelect ? (activeSelect.value !== 'false') : true;
+    const kiranaChk = document.getElementById('editLocationKiranaInput');
+    const parchiChk = document.getElementById('editLocationParchiInput');
+    const kirana_enabled = kiranaChk ? Boolean(kiranaChk.checked) : true;
+    const parchi_enabled = parchiChk ? Boolean(parchiChk.checked) : true;
 
     if (!area || !pincode) {
         showToast('Please provide location area name and pincode', 'error');
@@ -4924,16 +6670,23 @@ window.handleUpdateLocationSubmit = async function(e) {
     const delivery_charge = chargeVal !== '' ? parseFloat(chargeVal) : null;
     const distance_km = distVal !== '' ? parseFloat(distVal) : null;
     const min_order_value = minOrderVal !== '' ? parseFloat(minOrderVal) : null;
+    const latitude = latVal !== '' ? parseFloat(latVal) : null;
+    const longitude = lngVal !== '' ? parseFloat(lngVal) : null;
     const delivery_time = timeVal || 'Standard Delivery';
 
     const payload = {
         city: area,
         pincode: pincode,
+        region: region,
+        latitude: latitude,
+        longitude: longitude,
         delivery_time: delivery_time,
         delivery_charge: delivery_charge,
         distance_km: distance_km,
         min_order_value: min_order_value,
-        is_active: is_active
+        is_active: is_active,
+        kirana_enabled: kirana_enabled,
+        parchi_enabled: parchi_enabled
     };
 
     try {
@@ -4952,27 +6705,35 @@ window.handleUpdateLocationSubmit = async function(e) {
             if (idx > -1) {
                 state.serviceableLocations[idx] = {
                     ...state.serviceableLocations[idx],
+                    region: region,
                     area: area,
                     city: area,
                     pincode: pincode,
+                    latitude: latitude,
+                    longitude: longitude,
                     delivery_charge: delivery_charge,
                     distance_km: distance_km,
                     min_order_value: min_order_value,
                     is_active: is_active,
+                    kirana_enabled: kirana_enabled,
+                    parchi_enabled: parchi_enabled,
                     delivery_time: delivery_time
                 };
             }
+            if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+            if (typeof renderProducts === 'function') renderProducts();
             renderAdminLocationsList();
             renderServiceableCitiesDatalist();
             if (typeof renderHeaderLocationSelector === 'function') renderHeaderLocationSelector();
             if (typeof window.renderCartAddressPromptList === 'function') window.renderCartAddressPromptList();
+            if (typeof window.renderRestaurants === 'function') window.renderRestaurants();
             closeEditLocationModal();
             if (typeof updateCartUI === 'function') updateCartUI();
             const chargeTxt = delivery_charge !== null ? `₹${delivery_charge}` : 'Standard';
             const distTxt = distance_km !== null ? `${distance_km} KM` : 'No KM';
             const minTxt = min_order_value !== null ? `, Min ₹${min_order_value}` : ', Min Global';
             const stTxt = is_active ? '🟢 Online' : '🔴 Offline';
-            showToast(` Updated <strong>${area}</strong>: Fee ${chargeTxt}, ${distTxt}${minTxt} (${stTxt})!`, 'success');
+            showToast(` Updated <strong>${area}</strong> [${region}]: Fee ${chargeTxt}, ${distTxt}${minTxt} (${stTxt})!`, 'success');
         } else {
             showToast('Failed to update location pricing on server.', 'error');
         }
@@ -4982,16 +6743,26 @@ window.handleUpdateLocationSubmit = async function(e) {
 };
 
 function renderServiceableCitiesDatalist() {
-    const datalist = document.getElementById('serviceableCitiesDatalist');
+    const datalist = document.getElementById('serviceableCitiesList');
+    const datalistAlt = document.getElementById('serviceableCitiesDatalist');
+    const regDatalist = document.getElementById('adminRegionDatalist');
     const quickContainer = document.getElementById('checkoutQuickLocations');
     const activeLocations = typeof window.getActiveServiceableLocations === 'function'
         ? window.getActiveServiceableLocations()
         : (state.serviceableLocations || []);
 
-    if (datalist) {
-        datalist.innerHTML = activeLocations.map(l => 
-            `<option value="${l.area}">${l.area} (Pincode: ${l.pincode})</option>`
-        ).join('');
+    const optsHtml = activeLocations.map(l => {
+        const reg = typeof window.getLocationRegion === 'function' ? window.getLocationRegion(l) : (l.region || 'Jalgaon');
+        const name = l.area || l.city || '';
+        return `<option value="${name}">${name} (${reg} • Pin: ${l.pincode})</option>`;
+    }).join('');
+    if (datalist) datalist.innerHTML = optsHtml;
+    if (datalistAlt) datalistAlt.innerHTML = optsHtml;
+
+    if (regDatalist) {
+        const availRegions = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(false) : ['Jalgaon', 'Pune'];
+        const merged = Array.from(new Set([...availRegions, 'Jalgaon', 'Pune']));
+        regDatalist.innerHTML = merged.map(r => `<option value="${r}"></option>`).join('');
     }
 
     if (quickContainer) {
@@ -5011,6 +6782,126 @@ function renderServiceableCitiesDatalist() {
         }
     }
 }
+
+// Searchable Region & Village picker helpers for Supplier Registration & Store Settings
+window.handleSupplierRegionSearch = function(query, inputId, suggBoxId, cityInputId) {
+    const box = document.getElementById(suggBoxId);
+    if (!box) return;
+    const q = String(query || '').trim().toLowerCase();
+    const allLocs = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
+        ? state.serviceableLocations
+        : DEFAULT_LOCATIONS;
+    const regions = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(false) : ['Jalgaon', 'Pune'];
+    const matches = regions.filter(r => !q || r.toLowerCase().includes(q));
+
+    if (matches.length === 0) {
+        box.innerHTML = `<div style="padding: 9px 12px; font-size: 0.8rem; color: #64748B;">No matching configured region — add villages in Admin or type region name</div>`;
+    } else {
+        box.innerHTML = matches.map(r => {
+            const count = allLocs.filter(l => (typeof window.getLocationRegion === 'function' ? window.getLocationRegion(l) : (l.region || 'Jalgaon')) === r).length;
+            const safeR = String(r).replace(/'/g, "\\'");
+            return `
+                <div onclick="selectSupplierRegionOption('${safeR}', '${inputId}', '${suggBoxId}', '${cityInputId || ''}')" style="padding: 9px 12px; border-bottom: 1px solid #F1F5F9; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 0.86rem; background: #FFF;">
+                    <span style="font-weight: 700; color: #0F172A;"><i class="fa-solid fa-globe text-primary"></i> ${r}</span>
+                    <span style="font-size: 0.72rem; background: #EEF2FF; color: #3730A3; padding: 2px 7px; border-radius: 10px; font-weight: 700;">${count} villages</span>
+                </div>
+            `;
+        }).join('');
+    }
+    box.classList.remove('hidden');
+};
+
+window.selectSupplierRegionOption = function(regionVal, inputId, suggBoxId, cityInputId) {
+    const inp = document.getElementById(inputId);
+    const box = document.getElementById(suggBoxId);
+    if (inp) inp.value = regionVal;
+    if (box) box.classList.add('hidden');
+    if (cityInputId) {
+        const cityInp = document.getElementById(cityInputId);
+        if (cityInp) {
+            const curCity = cityInp.value.trim().toLowerCase();
+            if (curCity) {
+                const allLocs = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations)) ? state.serviceableLocations : DEFAULT_LOCATIONS;
+                const matched = allLocs.find(l => String(l.area || l.city || '').trim().toLowerCase() === curCity);
+                if (matched && window.getLocationRegion(matched).toLowerCase() !== regionVal.toLowerCase()) {
+                    cityInp.value = '';
+                }
+            }
+            if (cityInputId === 'adminRegCity') {
+                window.handleSupplierCitySearch(cityInp.value, 'adminRegCity', 'adminRegCitySuggestions', inputId);
+            } else if (cityInputId === 'supplierCityInput') {
+                window.handleSupplierCitySearch(cityInp.value, 'supplierCityInput', 'supplierCitySuggestions', inputId);
+            }
+        }
+    }
+};
+
+window.handleSupplierCitySearch = function(query, inputId, suggBoxId, regionInputId) {
+    const box = document.getElementById(suggBoxId);
+    if (!box) return;
+    const q = String(query || '').trim().toLowerCase();
+    const regEl = regionInputId ? document.getElementById(regionInputId) : null;
+    const selectedReg = regEl ? regEl.value.trim() : '';
+
+    const allLocs = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
+        ? state.serviceableLocations
+        : DEFAULT_LOCATIONS;
+
+    const matches = allLocs.filter(l => {
+        const lReg = typeof window.getLocationRegion === 'function' ? window.getLocationRegion(l) : (l.region || 'Jalgaon');
+        if (selectedReg && lReg.toLowerCase() !== selectedReg.toLowerCase()) return false;
+        const name = String(l.area || l.city || '').toLowerCase();
+        const pin = String(l.pincode || '').toLowerCase();
+        return !q || name.includes(q) || pin.includes(q);
+    });
+
+    if (matches.length === 0) {
+        box.innerHTML = `<div style="padding: 9px 12px; font-size: 0.8rem; color: #64748B;">No villages found${selectedReg ? ' in ' + selectedReg : ''}...</div>`;
+    } else {
+        box.innerHTML = matches.map(l => {
+            const name = l.area || l.city || '';
+            const lReg = typeof window.getLocationRegion === 'function' ? window.getLocationRegion(l) : (l.region || 'Jalgaon');
+            const safeName = String(name).replace(/'/g, "\\'");
+            const safeReg = String(lReg).replace(/'/g, "\\'");
+            return `
+                <div onclick="selectSupplierCityOption('${safeName}', '${safeReg}', '${inputId}', '${suggBoxId}', '${regionInputId || ''}')" style="padding: 9px 12px; border-bottom: 1px solid #F1F5F9; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 0.86rem; background: #FFF;">
+                    <div>
+                        <div style="font-weight: 700; color: #0F172A;"><i class="fa-solid fa-location-dot text-primary"></i> ${name}</div>
+                        <small style="color: #64748B; font-size: 0.72rem;">🌐 ${lReg} • Pin: ${l.pincode}</small>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+    box.classList.remove('hidden');
+};
+
+window.selectSupplierCityOption = function(cityVal, regionVal, inputId, suggBoxId, regionInputId) {
+    const inp = document.getElementById(inputId);
+    const box = document.getElementById(suggBoxId);
+    const regInp = regionInputId ? document.getElementById(regionInputId) : null;
+    if (inp) inp.value = cityVal;
+    if (regInp && regionVal) regInp.value = regionVal;
+    if (box) box.classList.add('hidden');
+};
+
+document.addEventListener('click', (e) => {
+    const pairs = [
+        ['adminRegRegion', 'adminRegRegionSuggestions'],
+        ['adminRegCity', 'adminRegCitySuggestions'],
+        ['supplierRegionInput', 'supplierRegionSuggestions'],
+        ['supplierCityInput', 'supplierCitySuggestions']
+    ];
+    pairs.forEach(([inpId, boxId]) => {
+        const inp = document.getElementById(inpId);
+        const box = document.getElementById(boxId);
+        if (box && !box.classList.contains('hidden')) {
+            if ((!inp || !inp.contains(e.target)) && !box.contains(e.target)) {
+                box.classList.add('hidden');
+            }
+        }
+    });
+});
 
 window.handleCitySearchInput = function(query, mode) {
     const suggestionsContainer = mode === 'checkout' 
@@ -5037,15 +6928,13 @@ window.handleCitySearchInput = function(query, mode) {
             const aSafe = String(name).replace(/'/g, "\\'");
             const pSafe = String(l.pincode || '').replace(/'/g, "\\'");
             const idSafe = String(l.id || '').replace(/'/g, "\\'");
-            const distTxt = (l.distance_km !== null && l.distance_km !== undefined && l.distance_km !== '') ? `${l.distance_km} KM` : '';
-            const feeTxt = (l.delivery_charge !== null && l.delivery_charge !== undefined && l.delivery_charge !== '') ? `₹${l.delivery_charge}` : '';
             return `
                 <div style="padding: 10px 14px; border-bottom: 1px solid #F1F5F9; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.88rem; background: #FFF;" onclick="selectCitySuggestion('${aSafe}', '${pSafe}', '${mode}', '${idSafe}')">
                     <div>
                         <div style="font-weight: 700; color: #0F172A;"><i class="fa-solid fa-location-dot text-primary"></i> ${name}</div>
-                        <small style="color: #64748B; font-size: 0.74rem;">Pincode: ${l.pincode}${distTxt ? ' • ' + distTxt : ''}</small>
+                        <small style="color: #64748B; font-size: 0.74rem;">Pincode: ${l.pincode}</small>
                     </div>
-                    ${feeTxt ? `<span style="font-size: 0.76rem; background: #ECFDF5; color: #047857; padding: 3px 8px; border-radius: 12px; font-weight: 700; white-space: nowrap;">${feeTxt} Delivery</span>` : `<span style="font-size: 0.76rem; background: #ECFDF5; color: #047857; padding: 2px 8px; border-radius: 12px; font-weight: 600;">${l.pincode}</span>`}
+                    <span style="font-size: 0.76rem; background: #ECFDF5; color: #047857; padding: 2px 8px; border-radius: 12px; font-weight: 600;">${l.pincode}</span>
                 </div>
             `;
         }).join('');
@@ -5262,18 +7151,24 @@ window.toggleCheckoutAddressMode = function(mode) {
 
 window.handleCreateLocationSubmit = async function(e) {
     if (e) e.preventDefault();
+    const regionInput = document.getElementById('locationRegionInput');
     const areaInput = document.getElementById('locationAreaInput');
     const pincodeInput = document.getElementById('locationPincodeInput');
     const chargeInput = document.getElementById('locationDeliveryChargeInput');
     const distInput = document.getElementById('locationDistanceKmInput');
     const minOrderInput = document.getElementById('locationMinOrderInput');
+    const latInput = document.getElementById('locationLatInput');
+    const lngInput = document.getElementById('locationLngInput');
     const timeInput = document.getElementById('locationDeliveryTimeInput');
 
+    const region = (regionInput && regionInput.value.trim()) ? regionInput.value.trim() : 'Jalgaon';
     const area = areaInput ? areaInput.value.trim() : '';
     const pincode = pincodeInput ? pincodeInput.value.trim() : '';
     const chargeVal = chargeInput ? chargeInput.value.trim() : '';
     const distVal = distInput ? distInput.value.trim() : '';
     const minOrderVal = minOrderInput ? minOrderInput.value.trim() : '';
+    const latVal = latInput ? latInput.value.trim() : '';
+    const lngVal = lngInput ? lngInput.value.trim() : '';
     const timeVal = timeInput ? timeInput.value.trim() : '';
 
     if (!area || !pincode) {
@@ -5296,13 +7191,18 @@ window.handleCreateLocationSubmit = async function(e) {
         delivery_charge = computeVillageFeeFromKm(distance_km);
     }
     const min_order_value = minOrderVal !== '' ? parseFloat(minOrderVal) : null;
+    const latitude = latVal !== '' ? parseFloat(latVal) : null;
+    const longitude = lngVal !== '' ? parseFloat(lngVal) : null;
     const delivery_time = timeVal || 'Standard Delivery';
 
     const newLoc = {
         id: 'l_' + Date.now(),
+        region,
         area,
         city: area,
         pincode,
+        latitude,
+        longitude,
         delivery_time,
         delivery_charge,
         distance_km,
@@ -5321,6 +7221,9 @@ window.handleCreateLocationSubmit = async function(e) {
             body: JSON.stringify({ 
                 city: area, 
                 pincode: pincode, 
+                region: region,
+                latitude: latitude,
+                longitude: longitude,
                 delivery_time: delivery_time,
                 delivery_charge: delivery_charge,
                 distance_km: distance_km,
@@ -5332,14 +7235,18 @@ window.handleCreateLocationSubmit = async function(e) {
         if (response && response.ok) {
             const data = await response.json();
             if (data && data.id) newLoc.id = String(data.id);
+            if (data && data.latitude !== undefined) newLoc.latitude = data.latitude;
+            if (data && data.longitude !== undefined) newLoc.longitude = data.longitude;
             state.serviceableLocations.unshift(newLoc);
             if (document.getElementById('adminLocationForm')) document.getElementById('adminLocationForm').reset();
+            if (document.getElementById('locationRegionInput')) document.getElementById('locationRegionInput').value = region;
             renderAdminLocationsList();
             renderServiceableCitiesDatalist();
             if (typeof renderHeaderLocationSelector === 'function') renderHeaderLocationSelector();
+            if (typeof renderRestaurants === 'function') renderRestaurants();
             if (typeof updateCartUI === 'function') updateCartUI();
             const chargeTxt = delivery_charge !== null ? ` (Delivery fee: ₹${delivery_charge})` : '';
-            showToast(` Added village <strong>${area}</strong> (${pincode})${chargeTxt}!`, 'success');
+            showToast(` Added <strong>${area}</strong> (${pincode}) in <strong>${region}</strong>${chargeTxt}!`, 'success');
         } else {
             let errText = 'Failed to save location.';
             try {
@@ -5408,8 +7315,8 @@ async function registerUser(email, otp, password, fullName, role, supplierCompan
         const response = await fetchWithTimeout(`${API_BASE_URL}/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                email, otp: otp || '123456', password, full_name: fullName, phone, role, supplier_company_name: supplierCompany, city: finalCity 
+            body: JSON.stringify({
+                email, otp: otp || '', password, full_name: fullName, phone, role, supplier_company_name: supplierCompany, city: finalCity
             })
         }, 15000);
 
@@ -5542,6 +7449,10 @@ if (typeof renderAdminBlockedList === 'function') renderAdminBlockedList();
 };
 
 window.openAdminBlockedModal = async function() {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        showToast('Unauthorized: Administrator login required.', 'error');
+        return;
+    }
     closeModals();
     const overlay = document.getElementById('adminBlockedOverlay');
     const modal = document.getElementById('adminBlockedModal');
@@ -5791,72 +7702,306 @@ window.adminUnblockFromOrder = async function(orderId) {
     closeCancellationDetailsModal();
 };
 
+let adminUsersSearchQuery = '';
+let adminUsersActiveFilter = 'all';
+
+function _escAdminHtml(val) {
+    if (val === undefined || val === null) return '';
+    return String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+window.switchAdminControlTab = function(tabName) {
+    const targetTab = (tabName === 'tools') ? 'tools' : 'users';
+    const usersBtn = document.getElementById('adminCcTabBtnUsers');
+    const toolsBtn = document.getElementById('adminCcTabBtnTools');
+    const usersPanel = document.getElementById('adminCcUsersPanel');
+    const toolsPanel = document.getElementById('adminCcToolsPanel');
+
+    if (usersBtn) {
+        usersBtn.classList.toggle('active', targetTab === 'users');
+        usersBtn.setAttribute('aria-selected', targetTab === 'users' ? 'true' : 'false');
+    }
+    if (toolsBtn) {
+        toolsBtn.classList.toggle('active', targetTab === 'tools');
+        toolsBtn.setAttribute('aria-selected', targetTab === 'tools' ? 'true' : 'false');
+    }
+    if (usersPanel) usersPanel.classList.toggle('hidden', targetTab !== 'users');
+    if (toolsPanel) toolsPanel.classList.toggle('hidden', targetTab !== 'tools');
+};
+
+window.handleAdminUsersSearch = function(query, clearNow = false) {
+    adminUsersSearchQuery = clearNow ? '' : String(query || '');
+    const input = document.getElementById('adminUsersSearchInput');
+    if (clearNow && input) input.value = '';
+    const clearBtn = document.getElementById('adminUsersClearSearchBtn');
+    if (clearBtn) clearBtn.classList.toggle('hidden', !adminUsersSearchQuery.trim());
+    renderAdminUsersDirectory();
+};
+
+window.setAdminUsersFilter = function(filterKey) {
+    adminUsersActiveFilter = filterKey || 'all';
+    renderAdminUsersDirectory();
+};
+
+window.renderAdminPlatformControls = function() {
+    const strip = document.getElementById('adminPlatformControlsStrip');
+    if (!strip) return;
+    const directOn = window.isDirectMandiOnline ? window.isDirectMandiOnline() : true;
+    const parchiOn = window.isParchiFeatureEnabled ? window.isParchiFeatureEnabled() : true;
+
+    strip.innerHTML = `
+        <div class="admin-platform-card ${directOn ? '' : 'is-offline'}" id="adminDirectMandiCard">
+            <div class="admin-platform-card-left">
+                <div class="admin-platform-card-icon"><i class="fa-solid fa-bolt"></i></div>
+                <div style="min-width: 0;">
+                    <div class="admin-platform-card-title">
+                        <span>Dropzyy Kirana Store</span>
+                        <span id="adminDirectMandiBadge" class="admin-user-badge ${directOn ? 'badge-store-online' : 'badge-store-offline'}">
+                            <i class="fa-solid fa-circle" style="font-size: 0.45rem;"></i> ${directOn ? 'Online' : 'Offline'}
+                        </span>
+                    </div>
+                    <div class="admin-platform-card-sub">Instant Kirana catalog &amp; Parchi hub</div>
+                </div>
+            </div>
+            <button type="button" id="adminDirectMandiToggleBtn" class="admin-action-btn ${directOn ? 'btn-offline' : 'btn-online'}" onclick="window.toggleDirectMandiStatus(${directOn ? 'false' : 'true'})">
+                <i class="fa-solid ${directOn ? 'fa-power-off' : 'fa-circle-check'}"></i> ${directOn ? 'Go Offline' : 'Bring Online'}
+            </button>
+        </div>
+
+        <div class="admin-platform-card ${parchiOn ? '' : 'is-offline'}" id="adminParchiFeatureCard">
+            <div class="admin-platform-card-left">
+                <div class="admin-platform-card-icon"><i class="fa-solid fa-camera"></i></div>
+                <div style="min-width: 0;">
+                    <div class="admin-platform-card-title">
+                        <span>Kirana Parchi Upload</span>
+                        <span id="adminParchiFeatureBadge" class="admin-user-badge ${parchiOn ? 'badge-store-online' : 'badge-store-offline'}">
+                            <i class="fa-solid fa-circle" style="font-size: 0.45rem;"></i> ${parchiOn ? 'Online' : 'Offline'}
+                        </span>
+                    </div>
+                    <div class="admin-platform-card-sub">Handwritten list photo &amp; note orders</div>
+                </div>
+            </div>
+            <button type="button" id="adminParchiFeatureToggleBtn" class="admin-action-btn ${parchiOn ? 'btn-offline' : 'btn-online'}" onclick="window.toggleParchiFeatureStatus(${parchiOn ? 'false' : 'true'})">
+                <i class="fa-solid ${parchiOn ? 'fa-power-off' : 'fa-circle-check'}"></i> ${parchiOn ? 'Go Offline' : 'Bring Online'}
+            </button>
+        </div>
+    `;
+};
+
+window._saveAdminPlatformToggle = async function(payload, label) {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        showToast('Only administrators can change platform controls.', 'error');
+        return;
+    }
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/platform-toggles`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }, 12000);
+        if (!res || !res.ok) {
+            let errMsg = `Could not update ${label}`;
+            if (res) {
+                try { const ej = await res.json(); if (ej && ej.detail) errMsg = ej.detail; } catch (e) {}
+            }
+            showToast(errMsg, 'error');
+            return;
+        }
+        const updated = await res.json();
+        state.deliverySettings = Object.assign({}, state.deliverySettings || {}, updated, {
+            direct_mandi_open: updated.direct_mandi_open !== false,
+            parchi_enabled: updated.parchi_enabled !== false
+        });
+        if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+        if (typeof window.renderAdminPlatformControls === 'function') window.renderAdminPlatformControls();
+        if (typeof renderRestaurants === 'function') renderRestaurants();
+        if (typeof renderCategories === 'function') renderCategories();
+        if (typeof renderCategoryPills === 'function') renderCategoryPills();
+        if (typeof renderProducts === 'function') renderProducts();
+
+        const isOn = Object.values(payload)[0] !== false;
+        showToast(`${label} is now <strong>${isOn ? 'ONLINE 🟢' : 'OFFLINE 🔴'}</strong>!`, isOn ? 'success' : 'warning');
+    } catch (err) {
+        console.error('[PLATFORM TOGGLE ERROR]', err);
+        showToast(`Network error updating ${label}.`, 'error');
+    }
+};
+
+window.toggleDirectMandiStatus = async function(nextOpen) {
+    const target = typeof nextOpen === 'boolean' ? nextOpen : !window.isDirectMandiOnline();
+    await window._saveAdminPlatformToggle({ direct_mandi_open: target }, 'Dropzyy Kirana Store');
+};
+
+window.toggleParchiFeatureStatus = async function(nextOpen) {
+    const target = typeof nextOpen === 'boolean' ? nextOpen : !window.isParchiFeatureEnabled();
+    await window._saveAdminPlatformToggle({ parchi_enabled: target }, 'Kirana Parchi Upload');
+};
+
 function renderAdminUsersDirectory() {
+    if (typeof window.renderAdminPlatformControls === 'function') {
+        window.renderAdminPlatformControls();
+    }
     const usersList = [...registeredUsers];
     const suppliersCount = usersList.filter(u => u.role === 'supplier').length;
+    const customersCount = usersList.filter(u => u.role === 'customer' || !u.role).length;
     const statUsers = document.getElementById('statAdminTotalUsers');
     const statSuppliers = document.getElementById('statAdminTotalSuppliers');
+    const chipsContainer = document.getElementById('adminUsersFilterChips');
     const container = document.getElementById('adminUsersContainer');
 
     if (statUsers) statUsers.textContent = usersList.length;
     if (statSuppliers) statSuppliers.textContent = suppliersCount;
 
+    const getUserRegion = (u) => (typeof window.getSupplierRegion === 'function')
+        ? window.getSupplierRegion(u)
+        : (u.region || 'Jalgaon');
+
+    const getBlockedFlag = (u) => isCustomerBlocked(u.phone, u.email || (u.username && u.username.includes('@') ? u.username : ''));
+    const blockedCount = usersList.filter(getBlockedFlag).length;
+
+    const availableRegions = (typeof window.getAvailableRegions === 'function')
+        ? window.getAvailableRegions(false)
+        : ['Jalgaon', 'Pune'];
+
+    if (chipsContainer) {
+        const chips = [
+            { key: 'all', label: 'All', count: usersList.length },
+            { key: 'supplier', label: 'Suppliers', count: suppliersCount },
+            { key: 'customer', label: 'Customers', count: customersCount },
+            ...availableRegions.map(r => ({
+                key: `region:${r.toLowerCase()}`,
+                label: r,
+                count: usersList.filter(u => (u.role === 'supplier' || u.region || u.city) && getUserRegion(u).toLowerCase() === r.toLowerCase()).length
+            })),
+            { key: 'blocked', label: 'Blocked', count: blockedCount }
+        ];
+        chipsContainer.innerHTML = chips.map(ch => `
+            <button type="button" class="admin-filter-chip ${adminUsersActiveFilter === ch.key ? 'active' : ''}" onclick="window.setAdminUsersFilter('${_escAdminHtml(ch.key)}')">
+                <span>${_escAdminHtml(ch.label)}</span>
+                <span class="admin-filter-chip-count">${ch.count}</span>
+            </button>
+        `).join('');
+    }
+
+    const q = adminUsersSearchQuery.trim().toLowerCase();
+    const filteredUsers = usersList.filter(u => {
+        const isBlocked = getBlockedFlag(u);
+        const userReg = getUserRegion(u);
+
+        if (adminUsersActiveFilter === 'supplier' && u.role !== 'supplier') return false;
+        if (adminUsersActiveFilter === 'customer' && (u.role === 'supplier' || u.role === 'admin' || u.role === 'sub_admin')) return false;
+        if (adminUsersActiveFilter === 'blocked' && !isBlocked) return false;
+        if (adminUsersActiveFilter.startsWith('region:')) {
+            const targetReg = adminUsersActiveFilter.slice(7);
+            if (!(u.role === 'supplier' || u.region || u.city) || userReg.toLowerCase() !== targetReg) return false;
+        }
+
+        if (!q) return true;
+        const haystack = [
+            u.full_name,
+            u.username,
+            u.phone,
+            u.email,
+            u.supplier_company_name,
+            u.city,
+            userReg,
+            u.role
+        ].filter(Boolean).join(' ').toLowerCase();
+        return haystack.includes(q);
+    });
+
     if (container) {
-        container.innerHTML = usersList.map(u => {
-            const isBlocked = isCustomerBlocked(u.phone, u.email || (u.username && u.username.includes('@') ? u.username : ''));
+        if (filteredUsers.length === 0) {
+            container.innerHTML = `
+                <div class="admin-cc-empty-state">
+                    <i class="fa-solid fa-user-magnifying-glass" style="font-size: 1.6rem; color: #94A3B8; margin-bottom: 8px; display: block;"></i>
+                    <strong>No users or stores match this filter.</strong>
+                    <p style="font-size: 0.8rem; margin: 4px 0 12px;">Try clearing your search or switching filter pills above.</p>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.setAdminUsersFilter('all'); window.handleAdminUsersSearch('', true);">
+                        Reset Search &amp; Filters
+                    </button>
+                </div>
+            `;
+            return;
+        }
+
+        container.innerHTML = filteredUsers.map(u => {
+            const isBlocked = getBlockedFlag(u);
             const isProtectedAdmin = u.username === 'yash' || u.username === 'yashpatil' || u.role === 'admin' || (state.currentUser && u.username === state.currentUser.username);
+            const userReg = getUserRegion(u);
+            const isSupplier = u.role === 'supplier';
+            const storeOpen = u.store_open !== false;
+            const roleStr = (u.role || 'customer').toLowerCase();
+            const safeUserArg = _escAdminHtml(u.username || '');
+            const safePhoneArg = _escAdminHtml(u.phone || '');
+            const safeEmailArg = _escAdminHtml(u.email || '');
 
             return `
-            <div class="supplier-item-row" style="padding: 12px; margin-bottom: 8px; background: rgba(255,255,255,0.7); border-radius: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-                <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
-                    <div style="width: 40px; height: 40px; border-radius: 50%; background: ${isBlocked ? '#FEE2E2' : '#E0F2FE'}; color: ${isBlocked ? '#DC2626' : '#0284C7'}; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; flex-shrink: 0;">
-                        ${isBlocked ? '<i class="fa-solid fa-ban"></i>' : (u.full_name ? u.full_name.charAt(0).toUpperCase() : 'U')}
+            <div class="admin-user-card">
+                <div class="admin-user-main">
+                    <div class="admin-user-avatar ${isBlocked ? 'is-blocked' : (isSupplier ? 'is-supplier' : '')}">
+                        ${isBlocked ? '<i class="fa-solid fa-ban"></i>' : (u.full_name ? _escAdminHtml(u.full_name.charAt(0).toUpperCase()) : 'U')}
                     </div>
-                    <div>
-                        <div style="font-weight: 700; color: #1E293B; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                            <span>${u.full_name} (@${u.username})</span>
+                    <div class="admin-user-info">
+                        <div class="admin-user-name">
+                            ${_escAdminHtml(u.full_name || u.username || 'User')}
+                            <span class="admin-user-username">(@${_escAdminHtml(u.username || '')})</span>
+                        </div>
+                        <div class="admin-user-badges">
+                            <span class="role-pill role-${_escAdminHtml(roleStr)}">${_escAdminHtml(roleStr.toUpperCase())}</span>
                             ${isBlocked ? `
-                                <span class="badge" style="background: #FEE2E2; color: #DC2626; border: 1px solid #FECACA; font-weight: 800; padding: 2px 8px; border-radius: 6px; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 4px;">
-                                    <i class="fa-solid fa-ban"></i> BLOCKED
-                                </span>
+                                <span class="admin-user-badge badge-blocked"><i class="fa-solid fa-ban"></i> BLOCKED</span>
                             ` : ''}
-                            ${u.role === 'supplier' ? `
-                                <span class="badge" style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 4px;" title="Current active logged-in devices / allowed limit">
-                                    <i class="fa-solid fa-mobile-screen"></i> Devices: ${u.active_devices_count !== undefined ? u.active_devices_count : 0}/${(u.max_devices === 999) ? '∞' : (u.max_devices || 1)}
+                            ${isSupplier ? `
+                                <span class="admin-user-badge" style="background:${window.getStoreType(u) === 'kirana' ? '#E0F2FE' : (window.getStoreType(u) === 'both' ? '#F3E8FF' : '#FEF3C7')}; color:${window.getStoreType(u) === 'kirana' ? '#0369A1' : (window.getStoreType(u) === 'both' ? '#6D28D9' : '#B45309')};">
+                                    ${window.getStoreType(u) === 'kirana' ? '🛒 KIRANA' : (window.getStoreType(u) === 'both' ? '🏪 BOTH' : '🍽️ HOTEL/RESTAURANT')}
+                                </span>
+                                <span class="admin-user-badge badge-region">
+                                    <i class="fa-solid fa-globe"></i> ${_escAdminHtml(userReg)}${u.city ? ' (' + _escAdminHtml(u.city) + ')' : ''}
+                                </span>
+                                <span class="admin-user-badge badge-devices" title="Current active logged-in devices / allowed limit">
+                                    <i class="fa-solid fa-mobile-screen"></i> ${u.active_devices_count !== undefined ? u.active_devices_count : 0}/${(u.max_devices === 999) ? '∞' : (u.max_devices || 1)}
+                                </span>
+                                <span class="admin-user-badge ${storeOpen ? 'badge-store-online' : 'badge-store-offline'}">
+                                    <i class="fa-solid fa-circle" style="font-size: 0.45rem;"></i> ${storeOpen ? 'Online' : 'Offline'}
                                 </span>
                             ` : ''}
                         </div>
-                        <div style="font-size: 0.85rem; color: #64748B;">
-                            Role: <span class="role-pill role-${u.role}">${u.role.toUpperCase()}</span>
-                            ${u.phone ? ` | 📱 <strong>${u.phone}</strong>` : ''}
-                            ${u.email ? ` | ✉️ <strong>${u.email}</strong>` : ''}
-                            ${u.supplier_company_name ? ` | Store: <strong>${u.supplier_company_name}</strong>` : ''}
+                        <div class="admin-user-meta">
+                            ${u.phone ? `<span><i class="fa-solid fa-phone text-primary"></i> ${_escAdminHtml(u.phone)}</span>` : ''}
+                            ${u.email ? `<span><i class="fa-regular fa-envelope"></i> ${_escAdminHtml(u.email)}</span>` : ''}
+                            ${u.supplier_company_name ? `<span><i class="fa-solid fa-store text-primary"></i> ${_escAdminHtml(u.supplier_company_name)}</span>` : ''}
                         </div>
                     </div>
                 </div>
-                <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                <div class="admin-user-actions">
+                    <button type="button" class="admin-action-btn btn-edit" onclick="adminEditUserAddress('${safeUserArg}')" title="Edit Address & User Details">
+                        <i class="fa-solid fa-user-pen"></i> Edit
+                    </button>
+                    ${isSupplier ? `
+                        <button type="button" class="admin-action-btn btn-devices" onclick="openSupplierDeviceLimitModal('${safeUserArg}')" title="Manage Supplier Device Limits and Active Sessions">
+                            <i class="fa-solid fa-laptop-mobile"></i> Devices
+                        </button>
+                        <button type="button" class="admin-action-btn ${storeOpen ? 'btn-offline' : 'btn-online'}" onclick="window.toggleStoreEmergencyOfflineStatus(${storeOpen ? 'false' : 'true'}, '${safeUserArg}')" title="${storeOpen ? 'Take store offline immediately' : 'Bring store online'}">
+                            <i class="fa-solid ${storeOpen ? 'fa-power-off' : 'fa-circle-check'}"></i> ${storeOpen ? 'Offline' : 'Bring Online'}
+                        </button>
+                    ` : ''}
                     ${!isProtectedAdmin ? (isBlocked ? `
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="adminUnblockContact('${u.phone || ''}', '${u.email || ''}')" style="background: #ECFDF5; color: #047857; border: 1.5px solid #A7F3D0; font-weight: 700; padding: 6px 12px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Unblock user from placing orders">
+                        <button type="button" class="admin-action-btn btn-unblock" onclick="adminUnblockContact('${safePhoneArg}', '${safeEmailArg}')" title="Unblock user from placing orders">
                             <i class="fa-solid fa-lock-open"></i> Unblock
                         </button>
                     ` : `
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="adminQuickBlockUser('${u.phone || ''}', '${u.email || ''}', '${u.username}')" style="background: #FEF2F2; color: #DC2626; border: 1.5px solid #FECACA; font-weight: 700; padding: 6px 12px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Block customer mobile/email from placing orders">
+                        <button type="button" class="admin-action-btn btn-suspend" onclick="adminQuickBlockUser('${safePhoneArg}', '${safeEmailArg}', '${safeUserArg}')" title="Block customer mobile/email from placing orders">
                             <i class="fa-solid fa-ban"></i> Block
                         </button>
                     `) : ''}
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="adminEditUserAddress('${u.username}')" style="color: #0284C7; border-radius: 8px; padding: 6px 12px;" title="Edit Address & User Details">
-                        <i class="fa-solid fa-user-pen"></i> Edit
-                    </button>
-                    ${u.role === 'supplier' ? `
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="openSupplierDeviceLimitModal('${u.username}')" style="background: #F0FDF4; color: #15803D; border: 1.5px solid #BBF7D0; font-weight: 700; border-radius: 8px; padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px;" title="Manage Supplier Device Limits and Active Sessions">
-                            <i class="fa-solid fa-laptop-mobile"></i> Device Limit
-                        </button>
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="window.toggleStoreEmergencyOfflineStatus(${u.store_open !== false ? 'false' : 'true'}, '${u.username}')" style="background: ${u.store_open !== false ? '#FEF2F2' : '#ECFDF5'}; color: ${u.store_open !== false ? '#DC2626' : '#047857'}; border: 1.5px solid ${u.store_open !== false ? '#FECACA' : '#A7F3D0'}; font-weight: 700; border-radius: 8px; padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px;" title="${u.store_open !== false ? 'Emergency take store offline immediately' : 'Bring store online'}">
-                            <i class="fa-solid ${u.store_open !== false ? 'fa-power-off' : 'fa-circle-check'}"></i> ${u.store_open !== false ? '🚨 Emergency Offline' : '🟢 Bring Online'}
-                        </button>
-                    ` : ''}
                     ${(u.username !== 'yash' && u.username !== 'yashpatil' && state.currentUser && u.username !== state.currentUser.username) ? `
-                        <button type="button" class="btn btn-secondary btn-sm text-danger" onclick="deleteUserAccount(${u.id || 0}, '${u.username}')" style="border-radius: 8px; padding: 6px 10px;" title="Delete User Account">
+                        <button type="button" class="admin-action-btn btn-delete" onclick="deleteUserAccount(${u.id || 0}, '${safeUserArg}')" title="Delete User Account">
                             <i class="fa-solid fa-trash"></i>
                         </button>
                     ` : ''}
@@ -5868,6 +8013,9 @@ function renderAdminUsersDirectory() {
 }
 
 async function syncUsersWithAPI() {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        return;
+    }
     try {
         const response = await fetchWithTimeout(`${API_BASE_URL}/admin/users`, {}, 15000);
         if (response && response.ok) {
@@ -5892,10 +8040,12 @@ async function syncUsersWithAPI() {
                             id: u.id,
                             username: u.username,
                             email: u.email,
-                            password: u.password || 'supplier123',
                             full_name: u.full_name,
                             role: u.role,
                             supplier_company_name: u.supplier_company_name,
+                            store_type: u.store_type || 'restaurant',
+                            city: u.city || '',
+                            region: u.region || '',
                             phone: u.phone,
                             max_devices: u.max_devices !== undefined ? u.max_devices : 1,
                             active_devices_count: u.active_devices_count !== undefined ? u.active_devices_count : 0,
@@ -5908,6 +8058,9 @@ async function syncUsersWithAPI() {
                         registeredUsers[existingIdx].full_name = u.full_name || registeredUsers[existingIdx].full_name;
                         registeredUsers[existingIdx].supplier_company_name = u.supplier_company_name || registeredUsers[existingIdx].supplier_company_name;
                         registeredUsers[existingIdx].role = u.role || registeredUsers[existingIdx].role;
+                        if (u.store_type) registeredUsers[existingIdx].store_type = u.store_type;
+                        if (u.city) registeredUsers[existingIdx].city = u.city;
+                        if (u.region) registeredUsers[existingIdx].region = u.region;
                         if (u.max_devices !== undefined) registeredUsers[existingIdx].max_devices = u.max_devices;
                         if (u.active_devices_count !== undefined) registeredUsers[existingIdx].active_devices_count = u.active_devices_count;
                         if (u.open_time) registeredUsers[existingIdx].open_time = u.open_time;
@@ -5926,17 +8079,30 @@ async function syncUsersWithAPI() {
                 persistRegisteredUsers();
                 if (typeof renderAdminUsersDirectory === 'function') renderAdminUsersDirectory();
                 if (typeof renderRestaurants === 'function') renderRestaurants();
+                if (typeof renderProducts === 'function') renderProducts();
             }
         }
     } catch (e) {}
 }
 
 window.openAdminControlCenter = async function() {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        showToast('Unauthorized: Administrator login required.', 'error');
+        return;
+    }
     closeModals();
+    document.body.classList.add('modal-open');
+    if (typeof window.switchAdminControlTab === 'function') {
+        window.switchAdminControlTab('users');
+    }
     if (adminControlOverlay) adminControlOverlay.classList.add('active');
-    if (adminControlModal) adminControlModal.classList.add('active');
+    if (adminControlModal) {
+        adminControlModal.classList.add('active');
+        adminControlModal.scrollTop = 0;
+    }
 
     renderAdminUsersDirectory();
+    if (typeof window.fetchDeliverySettingsFromAPI === 'function') window.fetchDeliverySettingsFromAPI();
     syncUsersWithAPI();
 };
 
@@ -6130,9 +8296,23 @@ window.adminEditUserAddress = function(targetUsername) {
     if (document.getElementById('adminUserFullName')) document.getElementById('adminUserFullName').value = user.full_name || '';
     if (document.getElementById('adminUserPhone')) document.getElementById('adminUserPhone').value = user.phone || addr.phone || '';
     if (document.getElementById('adminUserRole')) document.getElementById('adminUserRole').value = user.role || 'customer';
+    const editStGrp = document.getElementById('adminEditStoreTypeGroup');
+    const editStSel = document.getElementById('adminUserStoreType');
+    if (editStGrp && editStSel) {
+        if ((user.role || '').toLowerCase() === 'supplier' || user.supplier_company_name) {
+            editStGrp.classList.remove('hidden');
+            editStSel.value = user.store_type || (typeof window.getStoreType === 'function' ? window.getStoreType(user) : 'restaurant') || 'restaurant';
+            if (editStSel.value === 'direct') editStSel.value = 'kirana';
+        } else {
+            editStGrp.classList.add('hidden');
+        }
+    }
     if (document.getElementById('adminUserStreetAddress')) document.getElementById('adminUserStreetAddress').value = addr.streetAddress || '';
-    if (document.getElementById('adminUserCity')) document.getElementById('adminUserCity').value = addr.city || '';
-    if (document.getElementById('adminUserPincode')) document.getElementById('adminUserPincode').value = addr.pincode || '';
+    if (document.getElementById('adminUserRegion')) {
+        document.getElementById('adminUserRegion').value = (typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion(user) : (user.region || 'Jalgaon'));
+    }
+    if (document.getElementById('adminUserCity')) document.getElementById('adminUserCity').value = user.city || addr.city || '';
+    if (document.getElementById('adminUserPincode')) document.getElementById('adminUserPincode').value = addr.pincode || user.pincode || '';
 
     const imgFields = document.getElementById('adminSupplierImageFields');
     if (imgFields) {
@@ -6160,7 +8340,9 @@ window.handleAdminSaveUserSubmit = function(e) {
     const fullName = document.getElementById('adminUserFullName').value.trim();
     const phone = document.getElementById('adminUserPhone').value.trim();
     const role = document.getElementById('adminUserRole').value;
+    const storeType = document.getElementById('adminUserStoreType') ? document.getElementById('adminUserStoreType').value : null;
     const streetAddress = document.getElementById('adminUserStreetAddress').value.trim();
+    const region = document.getElementById('adminUserRegion') ? document.getElementById('adminUserRegion').value.trim() : '';
     const city = document.getElementById('adminUserCity').value.trim();
     const pincode = document.getElementById('adminUserPincode').value.trim();
     const bannerImage = document.getElementById('adminUserBannerImage') ? document.getElementById('adminUserBannerImage').value.trim() : '';
@@ -6177,7 +8359,9 @@ window.handleAdminSaveUserSubmit = function(e) {
         registeredUsers[uIdx].full_name = fullName;
         registeredUsers[uIdx].phone = cleanPhone;
         registeredUsers[uIdx].role = role;
+        if (role === 'supplier' && storeType) registeredUsers[uIdx].store_type = storeType;
         registeredUsers[uIdx].city = city;
+        if (region) registeredUsers[uIdx].region = region;
         if (bannerImage) registeredUsers[uIdx].banner_image = bannerImage;
         if (menuCardImage) registeredUsers[uIdx].menu_card_image = menuCardImage;
         registeredUsers[uIdx].address = {
@@ -6199,6 +8383,7 @@ window.handleAdminSaveUserSubmit = function(e) {
             state.currentUser.phone = cleanPhone;
             state.currentUser.role = role;
             state.currentUser.city = city;
+            if (region) state.currentUser.region = region;
             if (bannerImage) state.currentUser.banner_image = bannerImage;
             if (menuCardImage) state.currentUser.menu_card_image = menuCardImage;
             state.currentUser.address = registeredUsers[uIdx].address;
@@ -6206,25 +8391,31 @@ window.handleAdminSaveUserSubmit = function(e) {
             updateUserAuthUI();
         }
 
-        // Sync store images to backend if supplier
-        if (role === 'supplier' || registeredUsers[uIdx].supplier_company_name) {
-            try {
-                const token = localStorage.getItem('dropzyy_auth_token');
-                const headers = { 'Content-Type': 'application/json' };
-                if (token) headers['Authorization'] = `Bearer ${token}`;
-                fetchWithTimeout(`${API_BASE_URL}/supplier/store-images`, {
-                    method: 'PUT',
-                    headers: headers,
-                    body: JSON.stringify({
-                        username: username,
-                        banner_image: bannerImage,
-                        menu_card_image: menuCardImage
-                    })
-                }, 5000).catch(() => {});
-            } catch (err) {}
-        }
+        // Sync user details, region, city & images to backend API
+        try {
+            const token = localStorage.getItem('dropzyy_auth_token') || (state.currentUser ? (state.currentUser.access_token || state.currentUser.token) : null);
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+            fetchWithTimeout(`${API_BASE_URL}/admin/users/${encodeURIComponent(username)}`, {
+                method: 'PUT',
+                headers: headers,
+                body: JSON.stringify({
+                    full_name: fullName,
+                    phone: cleanPhone || null,
+                    role: role,
+                    store_type: (role === 'supplier' && storeType) ? storeType : null,
+                    street_address: streetAddress,
+                    city: city,
+                    region: region || null,
+                    pincode: pincode,
+                    banner_image: bannerImage || null,
+                    menu_card_image: menuCardImage || null
+                })
+            }, 8000).catch(() => {});
+        } catch (err) {}
 
         if (typeof renderRestaurants === 'function') renderRestaurants();
+        if (typeof renderProducts === 'function') renderProducts();
 
         showToast(`Updated details & images for @${username}!`, 'success');
         closeModals();
@@ -6232,7 +8423,7 @@ window.handleAdminSaveUserSubmit = function(e) {
     }
 };
 
-async function createAccountByAdmin(username, password, fullName, role, supplierCompany = '', city = '', maxDevices = 1) {
+async function createAccountByAdmin(username, password, fullName, role, supplierCompany = '', city = '', maxDevices = 1, region = '', storeType = 'restaurant') {
     if (registeredUsers.some(u => u.username.toLowerCase() === username.toLowerCase())) {
         showToast(`Username <strong>@${username}</strong> already exists!`, 'info');
         return;
@@ -6246,7 +8437,13 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
     const cleanUser = username.trim().toLowerCase().replace(/\s+/g, '_');
     const email = `${cleanUser}@dropzyy.com`;
     const finalCity = (city || '').trim() || (role === 'supplier' ? 'Savda' : '');
+    let finalRegion = (region || '').trim();
+    if (finalRegion.toLowerCase() === 'savda') finalRegion = 'Jalgaon';
+    if (!finalRegion && role === 'supplier') {
+        finalRegion = typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion({ city: finalCity }) : 'Jalgaon';
+    }
 
+    const finalStoreType = role === 'supplier' ? (storeType || 'restaurant') : null;
     const newUser = {
         id: Date.now(),
         username: cleanUser,
@@ -6254,7 +8451,9 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
         password: password,
         full_name: fullName,
         role: role,
+        store_type: finalStoreType,
         city: finalCity,
+        region: finalRegion || (role === 'supplier' ? 'Jalgaon' : ''),
         max_devices: maxDevices,
         active_devices_count: 0,
         address: { fullName, phone: '', streetAddress: '', city: finalCity, pincode: '' },
@@ -6265,17 +8464,17 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
     persistRegisteredUsers();
 
     closeModals();
-    showToast(`Created <strong>${role.toUpperCase()}</strong> account for @${cleanUser} in ${finalCity}!`, 'success');
+    showToast(`Created <strong>${role.toUpperCase()}</strong> account for @${cleanUser}${finalRegion ? ' in <strong>' + finalRegion + '</strong>' : ''} (${finalCity})!`, 'success');
     openAdminControlCenter();
     if (typeof renderRestaurants === 'function') renderRestaurants();
+    if (typeof renderProducts === 'function') renderProducts();
 
     try {
         const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token)) 
             || sessionStorage.getItem('dropzyy_auth_token') 
             || localStorage.getItem('dropzyy_auth_token') || '';
-        const headers = { 
-            'Content-Type': 'application/json',
-            'X-Admin-Role': 'admin'
+        const headers = {
+            'Content-Type': 'application/json'
         };
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -6287,9 +8486,11 @@ async function createAccountByAdmin(username, password, fullName, role, supplier
                 email, 
                 password, 
                 full_name: fullName, 
-                role, 
+                role,
                 supplier_company_name: supplierCompany,
+                store_type: finalStoreType,
                 city: finalCity,
+                region: finalRegion || null,
                 max_devices: maxDevices
             })
         }, 15000);
@@ -6336,6 +8537,7 @@ function openSupplierDashboard() {
     if (state.currentUser.role !== 'supplier' && state.currentUser.role !== 'admin' && state.currentUser.role !== 'sub_admin') {
         return;
     }
+    if (typeof closeModals === 'function') closeModals();
     renderSupplierDashboard();
 }
 
@@ -6347,10 +8549,43 @@ function renderSupplierDashboard() {
 
     const companyName = state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username;
     const isSystemAdmin = state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin';
+    const isMandiMgr = !isSystemAdmin && window.isMandiAccountUser(state.currentUser);
+    const isKiranaSup = isMandiMgr || (!isSystemAdmin && window.getStoreType(state.currentUser) === 'kirana');
+
+    const supDashTitle = document.querySelector('#supplierDashboardModal .modal-header h2');
+    if (supDashTitle) {
+        supDashTitle.innerHTML = isMandiMgr
+            ? `<i class="fa-solid fa-basket-shopping text-primary"></i> Dropzyy — Kirana Control`
+            : `<i class="fa-solid fa-boxes-packing text-primary"></i> Supplier Dashboard`;
+    }
+    const listHeading = document.querySelector('#supplierDashboardModal .supplier-products-list-header h3');
+    if (listHeading) {
+        listHeading.textContent = isMandiMgr
+            ? 'Dropzyy — Kirana Catalog & Shelf Control'
+            : (isKiranaSup ? 'Uploaded Kirana & Grocery Products' : 'Uploaded Store & Menu Products');
+    }
+    const hoursHeading = document.getElementById('supplierHoursCardTitle');
+    if (hoursHeading) {
+        hoursHeading.innerHTML = isMandiMgr
+            ? `<i class="fa-solid fa-clock" style="color: #10B981; font-size: 1.15rem;"></i> Dropzyy Operating Hours &amp; Live Store Settings`
+            : `<i class="fa-solid fa-clock" style="color: #10B981; font-size: 1.15rem;"></i> Restaurant Operating Hours &amp; Live Status Settings`;
+    }
+    const addNewBtnEl = document.getElementById('supplierAddNewBtn');
+    if (addNewBtnEl) {
+        addNewBtnEl.innerHTML = isKiranaSup
+            ? `<i class="fa-solid fa-plus"></i> Add Kirana Product`
+            : `<i class="fa-solid fa-plus"></i> Add New Product`;
+    }
+    const dangerCard = document.getElementById('supplierDangerZoneCard');
+    if (dangerCard) dangerCard.style.display = isMandiMgr ? 'none' : '';
+    const storeImgCard = document.getElementById('supplierStoreImagesCard');
+    if (storeImgCard) storeImgCard.style.display = isMandiMgr ? 'none' : '';
 
     supplierCompanyTitle.textContent = isSystemAdmin 
         ? `Logged in as System Admin: Viewing All Supplier Products` 
-        : `Logged in as Supplier: ${companyName}`;
+        : (isMandiMgr
+            ? `Logged in as Kirana Owner: Dropzyy (Full Kirana Product, Shelf & Order Control)`
+            : `Logged in as Supplier: ${companyName}`);
 
     // Filter catalog: Suppliers ONLY see their own products, Admin sees all
     const supplierProducts = isSystemAdmin 
@@ -6360,6 +8595,9 @@ function renderSupplierDashboard() {
     statTotalProducts.textContent = supplierProducts.length;
     const totalVal = supplierProducts.reduce((sum, p) => sum + (p.price || 0), 0);
     statCatalogValue.textContent = `₹${totalVal.toLocaleString()}`;
+    if (typeof window.loadSupplierDashboardInsights === 'function') {
+        window.loadSupplierDashboardInsights();
+    }
 
     // Telegram Live Kitchen Alerts Card Sync
     if (typeof window.renderSupplierTelegramStatus === 'function') {
@@ -6471,17 +8709,42 @@ function renderSupplierDashboard() {
             list = list.filter(p => 
                 (p.title && p.title.toLowerCase().includes(q)) ||
                 (p.category && p.category.toLowerCase().includes(q)) ||
-                (p.price && String(p.price).includes(q))
+                (p.supplierName && p.supplierName.toLowerCase().includes(q)) ||
+                (p.supplier_name && p.supplier_name.toLowerCase().includes(q)) ||
+                (p.price && String(p.price).includes(q)) ||
+                (Array.isArray(p.variants) && p.variants.some(v => String(v?.name || '').toLowerCase().includes(q) || String(v?.price || '').includes(q)))
             );
         }
 
         // Filter by status
+        const insById = window._productInsightsById || {};
         if (stat === 'online') {
             list = list.filter(p => isProductOnline(p));
         } else if (stat === 'offline') {
             list = list.filter(p => !isProductOnline(p));
         } else if (stat === 'outofstock') {
             list = list.filter(p => (p.in_stock === false || (p.stock_quantity !== undefined && p.stock_quantity !== null && Number(p.stock_quantity) <= 0)));
+        } else if (stat === 'rated') {
+            list = list.filter(p => {
+                const ins = insById[String(p.id).replace(/__v_.*$/, '')];
+                const cnt = ins ? Number(ins.reviews_count || 0) : Number(p.reviewsCount || p.reviews_count || 0);
+                return cnt > 0;
+            }).sort((a, b) => {
+                const ia = insById[String(a.id).replace(/__v_.*$/, '')] || {};
+                const ib = insById[String(b.id).replace(/__v_.*$/, '')] || {};
+                const ra = Number(ia.average_rating ?? a.rating ?? 0);
+                const rb = Number(ib.average_rating ?? b.rating ?? 0);
+                return (rb - ra) || (Number(ib.reviews_count ?? b.reviewsCount ?? 0) - Number(ia.reviews_count ?? a.reviewsCount ?? 0));
+            });
+        } else if (stat === 'selling') {
+            list = list.filter(p => {
+                const ins = insById[String(p.id).replace(/__v_.*$/, '')];
+                return ins && Number(ins.units_sold || 0) > 0;
+            }).sort((a, b) => {
+                const ia = insById[String(a.id).replace(/__v_.*$/, '')] || {};
+                const ib = insById[String(b.id).replace(/__v_.*$/, '')] || {};
+                return (Number(ib.units_sold || 0) - Number(ia.units_sold || 0)) || (Number(ib.revenue || 0) - Number(ia.revenue || 0));
+            });
         }
 
         if (list.length === 0) {
@@ -6494,12 +8757,37 @@ function renderSupplierDashboard() {
         }
 
         const isSystemAdmin = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin');
+        const isMandiManager = state.currentUser && window.isMandiAccountUser(state.currentUser);
+        const canPinShelf = isSystemAdmin || isMandiManager;
         const companyName = (state.currentUser && (state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username)) || 'Store';
 
         container.innerHTML = list.map(p => {
             const isOnline = isProductOnline(p);
             const isOOS = (p.in_stock === false || (p.stock_quantity !== undefined && p.stock_quantity !== null && Number(p.stock_quantity) <= 0));
             const isCustVisible = p.show_stock_to_customer !== false;
+            const gShelf = String(p.grocery_shelf || '').toLowerCase();
+            const gShelfBadge = gShelf === 'top_picks'
+                ? `<span class="badge" style="background:#FEF3C7; color:#92400E; border:1px solid #FCD34D; font-size:0.7rem; padding:3px 7px; border-radius:6px; font-weight:800;">🔥 Top Picks</span>`
+                : gShelf === 'grab_or_gone'
+                    ? `<span class="badge" style="background:#FEE2E2; color:#991B1B; border:1px solid #FECACA; font-size:0.7rem; padding:3px 7px; border-radius:6px; font-weight:800;">⏳ Grab or Gone</span>`
+                    : gShelf === 'both'
+                        ? `<span class="badge" style="background:#ECFDF5; color:#065F46; border:1px solid #6EE7B7; font-size:0.7rem; padding:3px 7px; border-radius:6px; font-weight:800;">⭐ Both Shelves</span>`
+                        : '';
+            const ins = insById[String(p.id).replace(/__v_.*$/, '')] || null;
+            const revCnt = ins ? Number(ins.reviews_count || 0) : Number(p.reviewsCount || p.reviews_count || 0);
+            const avgRat = ins ? Number(ins.average_rating || 0) : Number(p.rating || 0);
+            const unitsSold = ins ? Number(ins.units_sold || 0) : 0;
+            const latestFb = ins && ins.latest_review ? String(ins.latest_review).trim() : '';
+            const ratingBadgeHtml = revCnt > 0
+                ? `<span class="sup-metric-pill-rating" title="${revCnt} customer review${revCnt === 1 ? '' : 's'}"><i class="fa-solid fa-star" style="color:#F59E0B;"></i> ${avgRat.toFixed(1)} (${revCnt})</span>`
+                : `<span class="badge" style="background:#F8FAFC; color:#94A3B8; border:1px solid #E2E8F0; font-size:0.7rem; padding:2px 7px; border-radius:6px; font-weight:700;">☆ 0 ratings</span>`;
+            const soldBadgeHtml = unitsSold > 0
+                ? `<span class="sup-metric-pill-sold" title="Units sold across non-cancelled orders"><i class="fa-solid fa-fire" style="color:#EA580C;"></i> ${unitsSold} sold</span>`
+                : '';
+            const hasPackVars = Array.isArray(p.variants) && p.variants.length > 0;
+            const packVarsBadgeHtml = hasPackVars
+                ? `<span class="badge" style="background:#EEF2FF; color:#4338CA; border:1px solid #C7D2FE; font-size:0.7rem; padding:3px 7px; border-radius:6px; font-weight:800;"><i class="fa-solid fa-layer-group"></i> ${p.variants.length} Pack Options</span>`
+                : '';
 
             return `
                 <div class="supplier-item-row" style="${!isOnline ? 'background: #FFF8F8; border: 1.5px solid #FECACA;' : ''}">
@@ -6519,12 +8807,18 @@ function renderSupplierDashboard() {
                                     ? `<span class="badge" style="background:#EFF6FF; color:#1E40AF; border:1px solid #BFDBFE; font-size:0.72rem; padding:3px 8px; border-radius:6px; font-weight:700; display: inline-flex; align-items: center; gap: 4px;"><i class="fa-solid fa-eye"></i> Visible</span>`
                                     : `<span class="badge" style="background:#F8FAFC; color:#64748B; border:1px solid #CBD5E1; font-size:0.72rem; padding:3px 8px; border-radius:6px; font-weight:700; display: inline-flex; align-items: center; gap: 4px;"><i class="fa-solid fa-eye-slash"></i> Hidden</span>`
                                 }
+                                ${gShelfBadge}
+                                ${packVarsBadgeHtml}
+                                ${ratingBadgeHtml}
+                                ${soldBadgeHtml}
                             </div>
                             <div class="supplier-item-meta" style="margin-top: 3px;">
                                 <span style="font-weight: 600; color: #475569;">${p.category || 'General'}</span>
-                                ${p.unit ? ` • <span style="color: #64748B;">${p.unit}</span>` : ''}
-                                • <strong style="color: #059669; font-size: 0.95rem;">₹${p.price}</strong>
+                                ${hasPackVars
+                                    ? ` • <span style="color: #4338CA; font-weight: 700;">${p.variants.map(v => `${window._escapeRatingText(v.name)} (₹${v.price})`).join(' • ')}</span>`
+                                    : `${p.unit ? ` • <span style="color: #64748B;">${p.unit}</span>` : ''} • <strong style="color: #059669; font-size: 0.95rem;">₹${p.price}</strong>`}
                                 ${(p.supplierName || companyName) ? ` • <span style="color: #6366F1; font-weight: 600;"><i class="fa-solid fa-store"></i> ${p.supplierName || companyName}</span>` : ''}
+                                ${latestFb ? `<div style="margin-top:3px; font-size:0.74rem; color:#854D0E; background:#FEFCE8; border:1px solid #FEF08A; padding:2px 8px; border-radius:6px; display:inline-block;"><i class="fa-solid fa-comment-dots"></i> "${window._escapeRatingText(latestFb)}"</div>` : ''}
                             </div>
                         </div>
                     </div>
@@ -6539,11 +8833,22 @@ function renderSupplierDashboard() {
                         <button type="button" class="btn btn-sm" onclick="toggleProductStockVisibility('${p.id}')" style="background: ${isCustVisible ? '#EFF6FF' : '#F8FAFC'}; color: ${isCustVisible ? '#1D4ED8' : '#64748B'}; border: 1px solid ${isCustVisible ? '#BFDBFE' : '#CBD5E1'};" title="Toggle customer stock visibility">
                             <i class="fa-solid ${isCustVisible ? 'fa-eye' : 'fa-eye-slash'}"></i> ${isCustVisible ? 'Cust: Visible' : 'Cust: Hidden'}
                         </button>
+                        ${canPinShelf ? `
+                            <select onchange="quickUpdateProductShelf('${p.id}', this.value)" style="font-size: 0.72rem; font-weight: 700; padding: 4px 6px; border-radius: 6px; border: 1px solid #FCD34D; background: #FFFBEB; color: #78350F; cursor: pointer;" title="Assign Grocery Shelf">
+                                <option value="" ${!gShelf ? 'selected' : ''}>Shelf: Standard</option>
+                                <option value="top_picks" ${gShelf === 'top_picks' ? 'selected' : ''}>🔥 Top Picks</option>
+                                <option value="grab_or_gone" ${gShelf === 'grab_or_gone' ? 'selected' : ''}>⏳ Grab or Gone</option>
+                                <option value="both" ${gShelf === 'both' ? 'selected' : ''}>⭐ Both Shelves</option>
+                            </select>
+                        ` : ''}
+                        <button type="button" class="btn btn-sm" onclick="openProductPackOptionsModal('${p.id}')" style="background: #ECFDF5; color: #065F46; border: 1px solid #6EE7B7; font-weight: 700;" title="Manage pack sizes & option prices">
+                            <i class="fa-solid fa-layer-group"></i> Pack Options
+                        </button>
                         <button type="button" class="btn btn-sm" onclick="openEditProductModal('${p.id}')" style="background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1;" title="Edit product details">
                             <i class="fa-solid fa-pen"></i> Edit
                         </button>
-                        <button type="button" class="btn btn-sm btn-delete-mobile-span" onclick="deleteProduct('${p.id}')" style="background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA;" title="Delete product">
-                            <i class="fa-solid fa-trash-can"></i>
+                        <button type="button" class="btn btn-sm btn-delete-mobile-span" onclick="deleteProduct('${p.id}')" style="background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; font-weight: 700;" title="Delete product">
+                            <i class="fa-solid fa-trash-can"></i> Delete
                         </button>
                     </div>
                 </div>
@@ -6564,7 +8869,17 @@ function renderSupplierDashboard() {
             'all': document.getElementById('btnFilterSupAll'),
             'online': document.getElementById('btnFilterSupOnline'),
             'offline': document.getElementById('btnFilterSupOffline'),
-            'outofstock': document.getElementById('btnFilterSupOOS')
+            'outofstock': document.getElementById('btnFilterSupOOS'),
+            'rated': document.getElementById('btnFilterSupRated'),
+            'selling': document.getElementById('btnFilterSupSelling')
+        };
+        const defaultStyles = {
+            'all': { bg: '#F1F5F9', fg: '#334155', bd: '1px solid #CBD5E1' },
+            'online': { bg: '#F1F5F9', fg: '#047857', bd: '1px solid #CBD5E1' },
+            'offline': { bg: '#F1F5F9', fg: '#DC2626', bd: '1px solid #CBD5E1' },
+            'outofstock': { bg: '#F1F5F9', fg: '#B45309', bd: '1px solid #CBD5E1' },
+            'rated': { bg: '#FEF9C3', fg: '#854D0E', bd: '1px solid #FDE047' },
+            'selling': { bg: '#ECFDF5', fg: '#065F46', bd: '1px solid #A7F3D0' }
         };
         Object.keys(btns).forEach(k => {
             const b = btns[k];
@@ -6574,9 +8889,10 @@ function renderSupplierDashboard() {
                 b.style.color = '#FFFFFF';
                 b.style.border = 'none';
             } else {
-                b.style.background = '#F1F5F9';
-                b.style.color = (k === 'online' ? '#047857' : (k === 'offline' ? '#DC2626' : (k === 'outofstock' ? '#B45309' : '#334155')));
-                b.style.border = '1px solid #CBD5E1';
+                const st = defaultStyles[k] || defaultStyles.all;
+                b.style.background = st.bg;
+                b.style.color = st.fg;
+                b.style.border = st.bd;
             }
         });
         if (typeof window.renderFilteredSupplierProductsList === 'function') {
@@ -6635,10 +8951,13 @@ function renderSupplierDashboard() {
     if (closeCheck) closeCheck.checked = !isStoreOpen;
 
     const curCity = currentTarget.city || (currentTarget.address && currentTarget.address.city) || 'Savda';
+    const curRegion = typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion(currentTarget) : (currentTarget.region || 'Jalgaon');
+    const regInput = document.getElementById('supplierRegionInput');
     const cityInput = document.getElementById('supplierCityInput');
     const cityDisp = document.getElementById('supplierCityFormatted');
+    if (regInput) regInput.value = curRegion;
     if (cityInput) cityInput.value = curCity;
-    if (cityDisp) cityDisp.textContent = curCity;
+    if (cityDisp) cityDisp.textContent = `${curCity} (${curRegion})`;
 
     // Populate Store Front Banner and Menu Card
     const curBanner = currentTarget.banner_image || currentTarget.cover_image || '';
@@ -6836,10 +9155,13 @@ window.switchAdminStoreTimings = function(storeId, syncCal = true) {
     if (closeCheck) closeCheck.checked = !isStoreOpen;
 
     const curCity = matched.city || 'Savda';
+    const curRegion = typeof window.getSupplierRegion === 'function' ? window.getSupplierRegion(matched) : (matched.region || 'Jalgaon');
+    const regInput = document.getElementById('supplierRegionInput');
     const cityInput = document.getElementById('supplierCityInput');
     const cityDisp = document.getElementById('supplierCityFormatted');
+    if (regInput) regInput.value = curRegion;
     if (cityInput) cityInput.value = curCity;
-    if (cityDisp) cityDisp.textContent = curCity;
+    if (cityDisp) cityDisp.textContent = `${curCity} (${curRegion})`;
 
     // Sync banner and menu card preview
     const curBanner = matched.banner_image || '';
@@ -6907,6 +9229,8 @@ window.saveSupplierTimings = async function() {
     const openTimeFormatted = `${openParsed.hour}:${openParsed.minute} ${openAmPm}`;
     const closeTimeFormatted = `${closeParsed.hour}:${closeParsed.minute} ${closeAmPm}`;
 
+    const regInput = document.getElementById('supplierRegionInput');
+    const regVal = regInput ? regInput.value.trim() : '';
     const cityInput = document.getElementById('supplierCityInput');
     const cityVal = cityInput ? cityInput.value.trim() : '';
 
@@ -6940,8 +9264,13 @@ window.saveSupplierTimings = async function() {
         targetStore.city = cityVal;
         if (!targetStore.address) targetStore.address = {};
         targetStore.address.city = cityVal;
-        const cityDisp = document.getElementById('supplierCityFormatted');
-        if (cityDisp) cityDisp.textContent = cityVal;
+    }
+    if (regVal) {
+        targetStore.region = regVal.toLowerCase() === 'savda' ? 'Jalgaon' : regVal;
+    }
+    const cityDisp = document.getElementById('supplierCityFormatted');
+    if (cityDisp && (cityVal || regVal)) {
+        cityDisp.textContent = `${cityVal || targetStore.city || 'Savda'} (${targetStore.region || 'Jalgaon'})`;
     }
     if (!isAdmin) {
         saveUserSession(state.currentUser);
@@ -6958,6 +9287,7 @@ window.saveSupplierTimings = async function() {
         registeredUsers[uIdx].close_time = closeTimeFormatted;
         registeredUsers[uIdx].store_open = targetStore.store_open;
         if (cityVal) registeredUsers[uIdx].city = cityVal;
+        if (targetStore.region) registeredUsers[uIdx].region = targetStore.region;
         persistRegisteredUsers();
     }
 
@@ -6967,7 +9297,6 @@ window.saveSupplierTimings = async function() {
                   sessionStorage.getItem('dropzyy_auth_token');
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    if (isAdmin) headers['x-admin-role'] = 'admin';
     if (targetStore.id) headers['x-supplier-id'] = String(targetStore.id);
 
     // Save to backend API
@@ -6982,7 +9311,8 @@ window.saveSupplierTimings = async function() {
                 open_time: openTimeFormatted,
                 close_time: closeTimeFormatted,
                 store_open: targetStore.store_open,
-                city: cityVal || targetStore.city || 'Savda'
+                city: cityVal || targetStore.city || 'Savda',
+                region: targetStore.region || regVal || null
             })
         }, 5000);
         if (res && res.ok) {
@@ -7101,9 +9431,6 @@ window.toggleSupplierStoreOnline = async function(forceState = null) {
             || localStorage.getItem('dropzyy_auth_token');
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin')) {
-            headers['X-Admin-Role'] = 'admin';
-        }
 
         await fetchWithTimeout(`${API_BASE_URL}/supplier/toggle-status`, {
             method: 'PUT',
@@ -7407,7 +9734,6 @@ window.toggleStoreEmergencyOfflineStatus = async function(newStatus, targetUsern
 
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (isAdmin) headers['X-Admin-Role'] = 'admin';
 
         const apiTargetUser = isSelf ? (state.currentUser.username || cleanTarget) : (targetUsername || cleanTarget);
 
@@ -7637,25 +9963,26 @@ window.compressImageFile = async function(file, targetMaxSizeBytes = 1000000, pr
                         stepIdx++;
                     }
 
-                    // If still exceeds 1 MB, downscale dimensions
+                    // If still exceeds target, downscale dimensions safely
                     if (blob && blob.size > targetMaxSizeBytes) {
-                        const downscaleFactors = [0.8, 0.65, 0.5];
+                        const downscaleFactors = [0.75, 0.55, 0.4, 0.25];
                         for (let factor of downscaleFactors) {
-                            const sw = Math.max(200, Math.round(w * factor));
-                            const sh = Math.max(200, Math.round(h * factor));
+                            const sw = Math.max(240, Math.round(w * factor));
+                            const sh = Math.max(240, Math.round(h * factor));
                             const sCanvas = document.createElement('canvas');
                             sCanvas.width = sw;
                             sCanvas.height = sh;
                             const sCtx = sCanvas.getContext('2d');
                             sCtx.drawImage(img, 0, 0, sw, sh);
 
-                            const sBlob = await new Promise(r => sCanvas.toBlob(r, 'image/jpeg', 0.6));
+                            const sBlob = await new Promise(r => sCanvas.toBlob(r, 'image/jpeg', 0.65));
                             if (sBlob) {
                                 blob = sBlob;
+                                canvas.width = sw;
+                                canvas.height = sh;
+                                ctx.drawImage(sCanvas, 0, 0);
+                                currentQuality = 0.65;
                                 if (blob.size <= targetMaxSizeBytes) {
-                                    canvas.width = sw;
-                                    canvas.height = sh;
-                                    ctx.drawImage(sCanvas, 0, 0);
                                     break;
                                 }
                             }
@@ -8045,7 +10372,7 @@ window.syncProductImageUrl = function(url) {
     const previewImg = document.getElementById('prodImagePreview');
     const clean = (url || '').trim();
     if (previewImg && previewWrap) {
-        if (clean && (clean.startsWith('http') || clean.startsWith('/api/images/') || clean.startsWith('/uploads/') || clean.startsWith('data:image/'))) {
+        if (clean && (clean.startsWith('http') || clean.startsWith('/api/images/') || clean.startsWith('/uploads/') || clean.startsWith('uploads/') || clean.startsWith('data:image/'))) {
             previewImg.src = clean;
             previewWrap.classList.remove('hidden');
         } else if (!clean) {
@@ -8177,6 +10504,36 @@ window.handleAdminStoreImageUpload = async function(event, type) {
 };
 
 // 11. ADMIN / SUPPLIER PRODUCT CREATE & EDIT
+window.quickUpdateProductShelf = function(productId, shelfVal) {
+    const product = state.products.find(p => String(p.id) === String(productId));
+    if (!product) return;
+    const isAdmOrMandi = state.currentUser && (
+        state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' ||
+        window.isMandiAccountUser(state.currentUser)
+    );
+    if (!isAdmOrMandi) {
+        showToast('Only Admin or Dropzyy Kirana Manager can pin items to Grocery shelves.', 'error');
+        return;
+    }
+    const cleanShelf = ['top_picks', 'grab_or_gone', 'both'].includes(String(shelfVal || '').toLowerCase()) ? String(shelfVal).toLowerCase() : '';
+    product.grocery_shelf = cleanShelf;
+    persistCustomProducts();
+    renderProducts();
+    if (document.getElementById('supplierDashboardModal') && document.getElementById('supplierDashboardModal').classList.contains('active')) {
+        if (typeof window.renderFilteredSupplierProductsList === 'function') window.renderFilteredSupplierProductsList();
+    }
+    const lbl = cleanShelf === 'top_picks' ? 'Top Picks for You' : (cleanShelf === 'grab_or_gone' ? 'Grab or Gone' : (cleanShelf === 'both' ? 'Both Shelves' : 'Standard Catalog'));
+    showToast(`Moved <strong>${product.title}</strong> to <strong>${lbl}</strong>`, 'success');
+    const token = localStorage.getItem('dropzyy_auth_token') || sessionStorage.getItem('dropzyy_auth_token');
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    fetchWithTimeout(`${API_BASE_URL}/products/${product.id}/stock`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ grocery_shelf: cleanShelf })
+    }, 12000).catch(() => {});
+};
+
 window.toggleProductOnlineStatus = function(productId) {
     const product = state.products.find(p => String(p.id) === String(productId));
     if (!product) return;
@@ -8235,6 +10592,25 @@ window.toggleProductOnlineStatus = function(productId) {
     } catch (e) {}
 };
 
+window.openProductPackOptionsModal = function(productId) {
+    if (typeof window.openEditProductModal === 'function') {
+        window.openEditProductModal(productId);
+    }
+    const hasVarEl = document.getElementById('prodHasVariants');
+    if (hasVarEl && !hasVarEl.checked) {
+        hasVarEl.checked = true;
+        if (typeof window.toggleProductVariantsUI === 'function') {
+            window.toggleProductVariantsUI(true);
+        }
+    }
+    setTimeout(() => {
+        const card = document.getElementById('prodVariantsCard');
+        if (card && typeof card.scrollIntoView === 'function') {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }, 120);
+};
+
 window.toggleProductVariantsUI = function(enabled) {
     const container = document.getElementById('prodVariantsContainer');
     const rowsList = document.getElementById('variantRowsList');
@@ -8244,31 +10620,87 @@ window.toggleProductVariantsUI = function(enabled) {
         container.classList.remove('hidden');
         if (rowsList.children.length === 0) {
             const basePrice = parseFloat(document.getElementById('prodPrice')?.value) || 99;
-            addVariantRow('Regular', basePrice);
-            addVariantRow('+ Cheese', basePrice + 20);
+            const baseMrp = parseFloat(document.getElementById('prodOriginalPrice')?.value) || '';
+            const baseUnit = String(document.getElementById('prodUnit')?.value || '').trim();
+            if (window._isKiranaProductModalContext && window._isKiranaProductModalContext()) {
+                const primaryLabel = baseUnit || '1 kg';
+                addVariantRow('500 g', Math.max(10, Math.round(basePrice * 0.55)), baseMrp ? Math.round(Number(baseMrp) * 0.55) : '');
+                if (primaryLabel.toLowerCase() !== '500 g') {
+                    addVariantRow(primaryLabel, basePrice, baseMrp);
+                } else {
+                    addVariantRow('1 kg', Math.round(basePrice * 1.9), baseMrp ? Math.round(Number(baseMrp) * 1.9) : '');
+                }
+            } else {
+                addVariantRow('Regular', basePrice, baseMrp);
+                addVariantRow('+ Cheese', basePrice + 20, '');
+            }
         }
     } else {
         container.classList.add('hidden');
     }
 };
 
-window.addVariantRow = function(name = '', price = '') {
+window.addVariantRow = function(name = '', price = '', origPrice = '') {
     const rowsList = document.getElementById('variantRowsList');
     if (!rowsList) return;
+    const isKiranaCtx = window._isKiranaProductModalContext && window._isKiranaProductModalContext();
+    const safeName = String(name ?? '').replace(/"/g, '&quot;');
     const row = document.createElement('div');
     row.className = 'variant-input-row';
-    row.style.cssText = 'display: flex; gap: 8px; align-items: center;';
+    row.style.cssText = 'display: grid; grid-template-columns: 1.4fr 1fr 1fr 34px; gap: 8px; align-items: center;';
     row.innerHTML = `
-        <input type="text" class="variant-name-input" placeholder="Option Name (e.g. Regular, + Cheese, Dbl Cheese)" value="${name}" style="flex: 1.5; padding: 7px 10px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.85rem;" required>
-        <div style="position: relative; flex: 1;">
-            <span style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: #64748B; font-weight: 700; font-size: 0.85rem;">₹</span>
-            <input type="number" step="0.5" class="variant-price-input" placeholder="Price" value="${price}" style="width: 100%; padding: 7px 10px 7px 22px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.85rem;" required>
+        <input type="text" class="variant-name-input" placeholder="${isKiranaCtx ? 'e.g. 500 g, 1 kg, 5 kg' : 'e.g. Half, Full, + Cheese'}" value="${safeName}" style="width: 100%; min-width: 0; padding: 7px 10px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.84rem;" required>
+        <div style="position: relative; min-width: 0;">
+            <span style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: #64748B; font-weight: 700; font-size: 0.82rem;">₹</span>
+            <input type="number" step="0.5" min="1" class="variant-price-input" placeholder="Price" value="${price}" style="width: 100%; min-width: 0; padding: 7px 8px 7px 20px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.84rem;" required>
+        </div>
+        <div style="position: relative; min-width: 0;">
+            <span style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: #94A3B8; font-weight: 700; font-size: 0.82rem;">₹</span>
+            <input type="number" step="0.5" min="0" class="variant-mrp-input" placeholder="MRP" value="${origPrice}" style="width: 100%; min-width: 0; padding: 7px 8px 7px 20px; border: 1.5px solid #E2E8F0; border-radius: 8px; font-size: 0.84rem;">
         </div>
         <button type="button" onclick="this.parentElement.remove()" style="background: #FEE2E2; color: #DC2626; border: none; border-radius: 6px; width: 32px; height: 32px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 0.85rem;" title="Remove this option">
             <i class="fa-solid fa-trash-can"></i>
         </button>
     `;
     rowsList.appendChild(row);
+};
+
+window.applyKiranaVariantPreset = function(presetType) {
+    const hasVariantsEl = document.getElementById('prodHasVariants');
+    if (hasVariantsEl && !hasVariantsEl.checked) {
+        hasVariantsEl.checked = true;
+        if (typeof toggleProductVariantsUI === 'function') toggleProductVariantsUI(true);
+    }
+    const rowsList = document.getElementById('variantRowsList');
+    if (!rowsList) return;
+    const basePrice = parseFloat(document.getElementById('prodPrice')?.value || '50') || 50;
+    const baseMrp = parseFloat(document.getElementById('prodOriginalPrice')?.value || '0') || 0;
+    const mrpMult = baseMrp > basePrice ? (baseMrp / basePrice) : 0;
+    const calcMrp = p => (mrpMult > 1 ? Math.round(p * mrpMult) : '');
+    const presets = {
+        grams: [
+            { name: '250 g', price: Math.max(10, Math.round(basePrice * 0.3)) },
+            { name: '500 g', price: Math.max(15, Math.round(basePrice * 0.55)) },
+            { name: '1 kg', price: Math.round(basePrice) }
+        ],
+        kg: [
+            { name: '1 kg', price: Math.round(basePrice) },
+            { name: '5 kg', price: Math.round(basePrice * 4.7) },
+            { name: '10 kg', price: Math.round(basePrice * 9.2) }
+        ],
+        litres: [
+            { name: '250 ml', price: Math.max(15, Math.round(basePrice * 0.3)) },
+            { name: '500 ml', price: Math.max(25, Math.round(basePrice * 0.55)) },
+            { name: '1 Litre', price: Math.round(basePrice) }
+        ],
+        portions: [
+            { name: 'Half', price: Math.max(20, Math.round(basePrice * 0.6)) },
+            { name: 'Full', price: Math.round(basePrice) }
+        ]
+    };
+    const items = presets[presetType] || presets.grams;
+    rowsList.innerHTML = '';
+    items.forEach(it => window.addVariantRow(it.name, it.price, calcMrp(it.price)));
 };
 
 window.collectProductVariants = function() {
@@ -8281,10 +10713,16 @@ window.collectProductVariants = function() {
     rows.forEach(r => {
         const nameInput = r.querySelector('.variant-name-input');
         const priceInput = r.querySelector('.variant-price-input');
+        const mrpInput = r.querySelector('.variant-mrp-input');
         const name = nameInput ? nameInput.value.trim() : '';
         const price = priceInput ? parseFloat(priceInput.value) : null;
-        if (name && price !== null && !isNaN(price)) {
-            variants.push({ name, price });
+        const mrp = mrpInput ? parseFloat(mrpInput.value) : null;
+        if (name && price !== null && !isNaN(price) && price > 0) {
+            const entry = { name, price };
+            if (mrp !== null && !isNaN(mrp) && mrp > 0) {
+                entry.original_price = Math.max(mrp, price);
+            }
+            variants.push(entry);
         }
     });
     return variants.length > 0 ? variants : null;
@@ -8292,11 +10730,28 @@ window.collectProductVariants = function() {
 
 window.openAddProductModal = function() {
     closeModals();
-    populateCategoryDropdowns();
+    const isKiranaSup = state.currentUser && state.currentUser.role === 'supplier' && (window.isMandiAccountUser(state.currentUser) || window.getStoreType(state.currentUser) === 'kirana');
+    populateCategoryDropdowns(isKiranaSup ? 'kirana' : null);
     if (editProductId) editProductId.value = '';
-    if (adminModalTitle) adminModalTitle.innerHTML = `<i class="fa-solid fa-plus-circle text-primary"></i> Add Product`;
-    if (adminModalSub) adminModalSub.textContent = `Add a new product or dish to catalog`;
+    const delBtn = document.getElementById('deleteProdModalBtn');
+    if (delBtn) delBtn.classList.add('hidden');
+    if (adminModalTitle) {
+        adminModalTitle.innerHTML = isKiranaSup
+            ? `<i class="fa-solid fa-basket-shopping text-primary"></i> Add Kirana / Grocery Product`
+            : `<i class="fa-solid fa-plus-circle text-primary"></i> Add Product`;
+    }
+    if (adminModalSub) {
+        adminModalSub.textContent = isKiranaSup
+            ? `Add fresh Kirana / Grocery product & configure shelf or ₹1 Steal Deal`
+            : `Add a new product or dish to catalog`;
+    }
     if (addProductForm) addProductForm.reset();
+    if (isKiranaSup && document.getElementById('prodCategory')) {
+        const catSel = document.getElementById('prodCategory');
+        if (Array.from(catSel.options).some(o => o.value === 'staples')) catSel.value = 'staples';
+    }
+    const foodTypeGrp = document.getElementById('prodFoodTypeGroup');
+    if (foodTypeGrp) foodTypeGrp.classList.toggle('hidden', Boolean(isKiranaSup));
 
     if (document.getElementById('prodStatus')) {
         document.getElementById('prodStatus').value = 'online';
@@ -8322,6 +10777,20 @@ window.openAddProductModal = function() {
     const varRows = document.getElementById('variantRowsList');
     if (varRows) varRows.innerHTML = '';
 
+    if (document.getElementById('prodServiceRegion')) document.getElementById('prodServiceRegion').value = 'All';
+    if (document.getElementById('prodServiceCities')) document.getElementById('prodServiceCities').value = '';
+    if (document.getElementById('prodGroceryShelf')) document.getElementById('prodGroceryShelf').value = '';
+    if (document.getElementById('prodShelfPriority')) document.getElementById('prodShelfPriority').value = '100';
+    if (document.getElementById('prodIsDealItem')) document.getElementById('prodIsDealItem').checked = false;
+    if (document.getElementById('prodDealMinOrder')) document.getElementById('prodDealMinOrder').value = '200';
+    if (document.getElementById('prodMaxQtyPerOrder')) document.getElementById('prodMaxQtyPerOrder').value = '1';
+    if (document.getElementById('prodDealFrequency')) document.getElementById('prodDealFrequency').value = 'daily';
+    if (document.getElementById('prodMfgDate')) document.getElementById('prodMfgDate').value = '';
+    if (document.getElementById('prodExpiryDate')) document.getElementById('prodExpiryDate').value = '';
+    if (typeof window.toggleProductDealConfigUI === 'function') window.toggleProductDealConfigUI();
+    if (typeof window.toggleProductDatesGroup === 'function') window.toggleProductDatesGroup(document.getElementById('prodCategory')?.value);
+    if (typeof window.syncProductDateClearButtons === 'function') window.syncProductDateClearButtons();
+
     if (typeof window.clearProductImagePreview === 'function') {
         window.clearProductImagePreview();
     }
@@ -8329,12 +10798,12 @@ window.openAddProductModal = function() {
     const supplierInput = document.getElementById('prodSupplierName');
     if (supplierInput) {
         if (state.currentUser && state.currentUser.role === 'supplier') {
-            const defaultSupplier = state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username;
-            supplierInput.value = defaultSupplier;
+            const rawSup = state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username;
+            supplierInput.value = window.formatDisplayStoreName(rawSup, state.currentUser);
             supplierInput.readOnly = true;
             supplierInput.title = "Supplier name is set to your registered business name";
         } else {
-            supplierInput.value = 'Dropzyy Direct';
+            supplierInput.value = 'Dropzyy';
             supplierInput.readOnly = false;
             supplierInput.title = "";
         }
@@ -8359,9 +10828,15 @@ window.openEditProductModal = function(productId) {
     }
 
     closeModals();
-    populateCategoryDropdowns();
+    const isKiranaProd = (window.getProductStoreSegment && window.getProductStoreSegment(product) === 'kirana');
+    const isKiranaSup = state.currentUser && state.currentUser.role === 'supplier' && (window.isMandiAccountUser(state.currentUser) || window.getStoreType(state.currentUser) === 'kirana');
+    populateCategoryDropdowns(isKiranaSup ? 'kirana' : (isKiranaProd ? 'kirana' : null));
+    const foodTypeGrp = document.getElementById('prodFoodTypeGroup');
+    if (foodTypeGrp) foodTypeGrp.classList.toggle('hidden', Boolean(isKiranaSup || isKiranaProd));
 
     if (editProductId) editProductId.value = product.id;
+    const delBtn = document.getElementById('deleteProdModalBtn');
+    if (delBtn) delBtn.classList.remove('hidden');
     if (adminModalTitle) adminModalTitle.innerHTML = `<i class="fa-solid fa-pen-to-square text-primary"></i> Edit Product Details`;
     if (adminModalSub) adminModalSub.textContent = `Update details, pricing & stock for "${product.title}"`;
 
@@ -8428,10 +10903,20 @@ window.openEditProductModal = function(productId) {
     const varRows = document.getElementById('variantRowsList');
     if (varRows) varRows.innerHTML = '';
 
+    if (document.getElementById('prodServiceRegion')) document.getElementById('prodServiceRegion').value = 'All';
+    if (document.getElementById('prodServiceCities')) document.getElementById('prodServiceCities').value = '';
+    if (document.getElementById('prodGroceryShelf')) document.getElementById('prodGroceryShelf').value = '';
+    if (document.getElementById('prodShelfPriority')) document.getElementById('prodShelfPriority').value = '100';
+    if (document.getElementById('prodIsDealItem')) document.getElementById('prodIsDealItem').checked = false;
+    if (document.getElementById('prodDealMinOrder')) document.getElementById('prodDealMinOrder').value = '200';
+    if (document.getElementById('prodMaxQtyPerOrder')) document.getElementById('prodMaxQtyPerOrder').value = '1';
+    if (document.getElementById('prodDealFrequency')) document.getElementById('prodDealFrequency').value = 'daily';
+    if (typeof window.toggleProductDealConfigUI === 'function') window.toggleProductDealConfigUI();
+
     if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
         if (hasVarEl) hasVarEl.checked = true;
         if (varCont) varCont.classList.remove('hidden');
-        product.variants.forEach(v => addVariantRow(v.name, v.price));
+        product.variants.forEach(v => addVariantRow(v.name, v.price, v.original_price ?? v.mrp ?? ''));
     } else {
         if (hasVarEl) hasVarEl.checked = false;
         if (varCont) varCont.classList.add('hidden');
@@ -8454,7 +10939,7 @@ window.openEditProductModal = function(productId) {
 
     const supplierInput = document.getElementById('prodSupplierName');
     if (supplierInput) {
-        supplierInput.value = product.supplierName || 'Dropzyy Direct';
+        supplierInput.value = window.formatDisplayStoreName(product.supplierName || product.supplier_name, product);
         if (state.currentUser && state.currentUser.role === 'supplier') {
             supplierInput.readOnly = true;
         } else {
@@ -8464,6 +10949,19 @@ window.openEditProductModal = function(productId) {
 
     if (document.getElementById('prodImage')) document.getElementById('prodImage').value = product.image;
     if (document.getElementById('prodDesc')) document.getElementById('prodDesc').value = product.description || '';
+    if (document.getElementById('prodServiceRegion')) document.getElementById('prodServiceRegion').value = product.service_region || 'All';
+    if (document.getElementById('prodServiceCities')) document.getElementById('prodServiceCities').value = product.service_cities || '';
+    if (document.getElementById('prodGroceryShelf')) document.getElementById('prodGroceryShelf').value = product.grocery_shelf || '';
+    if (document.getElementById('prodShelfPriority')) document.getElementById('prodShelfPriority').value = (product.shelf_priority !== undefined && product.shelf_priority !== null) ? product.shelf_priority : 100;
+    if (document.getElementById('prodIsDealItem')) document.getElementById('prodIsDealItem').checked = Boolean(product.is_deal_item);
+    if (document.getElementById('prodDealMinOrder')) document.getElementById('prodDealMinOrder').value = (product.deal_min_order !== undefined && product.deal_min_order !== null) ? product.deal_min_order : 200;
+    if (document.getElementById('prodMaxQtyPerOrder')) document.getElementById('prodMaxQtyPerOrder').value = (product.max_qty_per_order !== undefined && product.max_qty_per_order !== null) ? product.max_qty_per_order : 1;
+    if (document.getElementById('prodDealFrequency')) document.getElementById('prodDealFrequency').value = product.deal_frequency || 'daily';
+    if (document.getElementById('prodMfgDate')) document.getElementById('prodMfgDate').value = product.mfg_date || '';
+    if (document.getElementById('prodExpiryDate')) document.getElementById('prodExpiryDate').value = product.expiry_date || '';
+    if (typeof window.toggleProductDealConfigUI === 'function') window.toggleProductDealConfigUI();
+    if (typeof window.toggleProductDatesGroup === 'function') window.toggleProductDatesGroup(product.category);
+    if (typeof window.syncProductDateClearButtons === 'function') window.syncProductDateClearButtons();
 
     // Show image preview
     const previewWrap = document.getElementById('prodImagePreviewWrap');
@@ -8479,6 +10977,14 @@ window.openEditProductModal = function(productId) {
 
     if (adminOverlay) adminOverlay.classList.add('active');
     if (adminModal) adminModal.classList.add('active');
+};
+
+window.deleteProductFromEditModal = function() {
+    const pid = editProductId ? String(editProductId.value || '').trim() : '';
+    if (!pid) return;
+    window._previousRestaurantModalBeforeEdit = null;
+    if (typeof closeModals === 'function') closeModals();
+    deleteProduct(pid);
 };
 
 window.deleteProduct = function(productId) {
@@ -8584,6 +11090,14 @@ async function executeDeleteProductConfirmed(productId, product) {
     }
 }
 
+window.toggleProductDealConfigUI = function() {
+    const chk = document.getElementById('prodIsDealItem');
+    const row = document.getElementById('prodDealConfigRow');
+    if (row) {
+        row.classList.toggle('hidden', !(chk && chk.checked));
+    }
+};
+
 function saveProduct(productData, isEdit = false) {
     const isOnlineVal = isProductOnline({ is_online: productData.is_online, isOnline: productData.is_online });
     const sCompName = productData.supplier_company_name || (state.currentUser ? (state.currentUser.supplier_company_name || state.currentUser.full_name) : productData.supplier_name);
@@ -8617,7 +11131,18 @@ function saveProduct(productData, isEdit = false) {
                 stock_quantity: productData.stock_quantity !== undefined ? productData.stock_quantity : 50,
                 show_stock_to_customer: productData.show_stock_to_customer !== false,
                 variants: productData.variants || null,
+                _selectedVariantIndex: undefined,
                 food_type: productData.food_type || null,
+                service_region: productData.service_region || 'All',
+                service_cities: productData.service_cities || '',
+                is_deal_item: Boolean(productData.is_deal_item),
+                deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
+                max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
+                deal_frequency: productData.deal_frequency || 'daily',
+                grocery_shelf: productData.grocery_shelf || '',
+                shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100,
+                mfg_date: productData.mfg_date || '',
+                expiry_date: productData.expiry_date || '',
                 customAdded: true
             };
         }
@@ -8659,7 +11184,17 @@ function saveProduct(productData, isEdit = false) {
                     stock_quantity: productData.stock_quantity !== undefined ? productData.stock_quantity : 50,
                     show_stock_to_customer: productData.show_stock_to_customer !== false,
                     variants: productData.variants || null,
-                    food_type: productData.food_type || null
+                    food_type: productData.food_type || null,
+                    service_region: productData.service_region || 'All',
+                    service_cities: productData.service_cities || '',
+                    is_deal_item: Boolean(productData.is_deal_item),
+                    deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
+                    max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
+                    deal_frequency: productData.deal_frequency || 'daily',
+                    grocery_shelf: productData.grocery_shelf || '',
+                    shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100,
+                    mfg_date: productData.mfg_date || '',
+                    expiry_date: productData.expiry_date || ''
                 })
             }, 15000).then(() => {
                 persistCustomProducts();
@@ -8674,14 +11209,15 @@ function saveProduct(productData, isEdit = false) {
             price: productData.price,
             originalPrice: productData.original_price,
             unit: productData.unit,
-            rating: 5.0,
-            reviewsCount: 1,
+            rating: 0,
+            reviewsCount: 0,
+            reviews_count: 0,
             image: productData.image,
             badge: productData.badge || 'Fresh Produce',
             discount: productData.discount || '10% OFF',
             description: productData.description || '',
-            supplierName: productData.supplier_name || 'Dropzyy Direct',
-            supplier_name: productData.supplier_name || 'Dropzyy Direct',
+            supplierName: window.formatDisplayStoreName(productData.supplier_name || 'Dropzyy'),
+            supplier_name: window.formatDisplayStoreName(productData.supplier_name || 'Dropzyy'),
             supplier_company_name: sCompName,
             supplier_user_id: sUserId,
             isOnline: isOnlineVal,
@@ -8691,6 +11227,16 @@ function saveProduct(productData, isEdit = false) {
             show_stock_to_customer: productData.show_stock_to_customer !== false,
             variants: productData.variants || null,
             food_type: productData.food_type || null,
+            service_region: productData.service_region || 'All',
+            service_cities: productData.service_cities || '',
+            is_deal_item: Boolean(productData.is_deal_item),
+            deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
+            max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
+            deal_frequency: productData.deal_frequency || 'daily',
+            grocery_shelf: productData.grocery_shelf || '',
+            shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100,
+            mfg_date: productData.mfg_date || '',
+            expiry_date: productData.expiry_date || '',
             customAdded: true
         };
 
@@ -8733,7 +11279,17 @@ function saveProduct(productData, isEdit = false) {
                     stock_quantity: productData.stock_quantity !== undefined ? productData.stock_quantity : 50,
                     show_stock_to_customer: productData.show_stock_to_customer !== false,
                     variants: productData.variants || null,
-                    food_type: productData.food_type || null
+                    food_type: productData.food_type || null,
+                    service_region: productData.service_region || 'All',
+                    service_cities: productData.service_cities || '',
+                    is_deal_item: Boolean(productData.is_deal_item),
+                    deal_min_order: productData.deal_min_order !== undefined ? Number(productData.deal_min_order) : 200,
+                    max_qty_per_order: productData.max_qty_per_order !== undefined ? Number(productData.max_qty_per_order) : 1,
+                    deal_frequency: productData.deal_frequency || 'daily',
+                    grocery_shelf: productData.grocery_shelf || '',
+                    shelf_priority: productData.shelf_priority !== undefined ? Number(productData.shelf_priority) : 100,
+                    mfg_date: productData.mfg_date || '',
+                    expiry_date: productData.expiry_date || ''
                 })
             }, 15000).then(res => res && res.ok && res.json()).then(saved => {
                 if (saved && saved.id) {
@@ -8838,34 +11394,288 @@ function updateWishlistUI() {
     if (wishlistBadge) wishlistBadge.textContent = state.wishlist.size;
 }
 
-// 13. QUICK VIEW MODAL
-function openQuickView(productId) {
-    const product = state.products.find(p => String(p.id) === String(productId));
-    if (!product) return;
+// 13. QUICK VIEW MODAL & REAL CUSTOMER RATINGS SYSTEM
+window._getAuthTokenForRatings = function() {
+    return (typeof state !== 'undefined' && state.currentUser && (state.currentUser.access_token || state.currentUser.token))
+        || sessionStorage.getItem('dropzyy_auth_token')
+        || localStorage.getItem('dropzyy_auth_token')
+        || '';
+};
 
-    const sName = product.supplierName || product.supplier_name || 'Dropzyy Direct';
+window._applyProductRatingSummaryToState = function(productId, summary) {
+    if (!summary || typeof state === 'undefined' || !Array.isArray(state.products)) return;
+    const cleanId = String(productId || '').replace(/__v_.*$/, '');
+    const avg = Number(summary.average_rating || 0);
+    const cnt = Number(summary.reviews_count || 0);
+    state.products.forEach(p => {
+        if (String(p.id).replace(/__v_.*$/, '') === cleanId) {
+            p.rating = avg;
+            p.reviewsCount = cnt;
+            p.reviews_count = cnt;
+        }
+    });
+    if (typeof renderProducts === 'function') renderProducts();
+    if (typeof renderGroceryShowcases === 'function') renderGroceryShowcases();
+    if (state.activeModalRestaurant && typeof renderRestaurantMenuModalContent === 'function' && document.getElementById('restaurantMenuModal')?.classList.contains('active')) {
+        renderRestaurantMenuModalContent(state.activeModalRestaurant);
+    }
+};
+
+window.selectQuickViewStar = function(starVal) {
+    const picked = Math.max(1, Math.min(5, parseInt(starVal, 10) || 5));
+    window._qvSelectedRating = picked;
+    document.querySelectorAll('#qvStarPicker .qv-star-btn').forEach(btn => {
+        const v = parseInt(btn.dataset.star || '0', 10);
+        const active = v <= picked;
+        btn.classList.toggle('active', active);
+        const ic = btn.querySelector('i');
+        if (ic) ic.className = active ? 'fa-solid fa-star' : 'fa-regular fa-star';
+    });
+    const lbl = document.getElementById('qvSelectedRatingText');
+    if (lbl) {
+        const labels = { 1: '1★ Poor', 2: '2★ Fair', 3: '3★ Good', 4: '4★ Very Good', 5: '5★ Excellent' };
+        lbl.textContent = labels[picked] || `${picked}★`;
+    }
+};
+
+window._renderQuickViewRatingsSection = function(productId, summary) {
+    const wrap = document.getElementById('qvRatingsSection');
+    const inlineBadge = document.getElementById('qvRatingBadge');
+    const avg = Number(summary && summary.average_rating ? summary.average_rating : 0);
+    const cnt = Number(summary && summary.reviews_count ? summary.reviews_count : 0);
+    const userRating = summary ? summary.user_rating : null;
+    const ratings = (summary && Array.isArray(summary.ratings)) ? summary.ratings : [];
+
+    if (inlineBadge) {
+        if (cnt > 0 && avg > 0) {
+            inlineBadge.className = 'qv-rating-badge-inline';
+            inlineBadge.innerHTML = `<i class="fa-solid fa-star" style="color:#F59E0B;"></i> ${avg.toFixed(1)} (${cnt} Rating${cnt === 1 ? '' : 's'})`;
+        } else {
+            inlineBadge.className = 'qv-rating-badge-inline is-empty';
+            inlineBadge.innerHTML = `<i class="fa-regular fa-star"></i> No ratings yet`;
+        }
+    }
+
+    if (!wrap) return;
+    const selectedStar = userRating ? Math.max(1, Math.min(5, Math.round(Number(userRating.rating)))) : (window._qvSelectedRating || 0);
+    if (userRating) window._qvSelectedRating = selectedStar;
+    const safePid = String(productId || '').replace(/'/g, "\\'");
+    const isLoggedIn = Boolean(typeof state !== 'undefined' && state.currentUser && window._getAuthTokenForRatings());
+
+    const rateFormHtml = isLoggedIn ? `
+        <div class="qv-rate-box">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                <strong style="font-size:0.88rem; color:#065F46;">
+                    <i class="fa-solid fa-star text-warning"></i> ${userRating ? 'Your Rating & Review (Editable)' : 'Rate This Product'}
+                </strong>
+                <span id="qvSelectedRatingText" style="font-size:0.78rem; font-weight:800; color:#047857;">
+                    ${selectedStar > 0 ? `${selectedStar}★ Selected` : 'Tap a star (1–5)'}
+                </span>
+            </div>
+            <div class="qv-star-picker" id="qvStarPicker">
+                ${[1, 2, 3, 4, 5].map(st => `
+                    <button type="button" class="qv-star-btn ${st <= selectedStar ? 'active' : ''}" data-star="${st}" onclick="selectQuickViewStar(${st})" aria-label="${st} Star">
+                        <i class="${st <= selectedStar ? 'fa-solid' : 'fa-regular'} fa-star"></i>
+                    </button>
+                `).join('')}
+            </div>
+            <textarea id="qvReviewTextInput" class="qv-review-textarea" maxlength="400" placeholder="Optional: Share feedback about freshness, packaging, or quality...">${userRating ? window._escapeRatingText(userRating.review || '') : ''}</textarea>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="qvSubmitRatingBtn" class="btn btn-primary btn-sm" onclick="submitProductRating('${safePid}')" style="font-weight:800; padding:7px 14px; border-radius:8px;">
+                    <i class="fa-solid fa-paper-plane"></i> ${userRating ? 'Update Rating' : 'Submit Rating'}
+                </button>
+                ${userRating ? `
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="deleteMyProductRating('${safePid}')" style="color:#DC2626; border-color:#FECACA; background:#FEF2F2; font-weight:700; padding:6px 12px; border-radius:8px;">
+                        <i class="fa-solid fa-trash-can"></i> Remove Rating
+                    </button>
+                ` : ''}
+            </div>
+        </div>
+    ` : `
+        <div class="qv-rate-box" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+            <div>
+                <strong style="font-size:0.86rem; color:#065F46; display:block;"><i class="fa-solid fa-star text-warning"></i> Bought or tried this item?</strong>
+                <span style="font-size:0.78rem; color:#047857;">Log in to rate 1–5 stars and post a review saved to your account.</span>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="closeModals(); openAuthModal();" style="font-weight:800; border-radius:8px;">
+                <i class="fa-solid fa-right-to-bracket"></i> Log In to Rate
+            </button>
+        </div>
+    `;
+
+    const reviewsHtml = ratings.length > 0 ? ratings.map(r => {
+        const starNum = Math.max(1, Math.min(5, Math.round(Number(r.rating || 0))));
+        const starsDisplay = '<i class="fa-solid fa-star" style="color:#F59E0B;"></i>'.repeat(starNum)
+            + '<i class="fa-regular fa-star" style="color:#CBD5E1;"></i>'.repeat(5 - starNum);
+        const dateStr = r.updated_at ? new Date(r.updated_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+        return `
+            <div class="qv-review-item">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <strong style="font-size:0.84rem; color:#0F172A;">${window._escapeRatingText(r.reviewer_name || 'Customer')}</strong>
+                        ${r.verified_purchase ? `<span class="qv-verified-badge"><i class="fa-solid fa-circle-check"></i> Verified Buyer</span>` : ''}
+                    </div>
+                    <span style="font-size:0.74rem; color:#64748B;">${starsDisplay} ${dateStr ? `• ${dateStr}` : ''}</span>
+                </div>
+                ${r.review ? `<p style="margin:0; font-size:0.82rem; color:#334155; line-height:1.4;">${window._escapeRatingText(r.review)}</p>` : `<span style="font-size:0.76rem; color:#64748B;">Rated ${starNum}/5 stars</span>`}
+            </div>
+        `;
+    }).join('') : `
+        <div style="padding:12px; text-align:center; background:#F8FAFC; border:1px dashed #CBD5E1; border-radius:10px; font-size:0.82rem; color:#64748B;">
+            No customer ratings yet. Be the first shopper to rate this product!
+        </div>
+    `;
+
+    wrap.innerHTML = `
+        <div class="qv-ratings-header">
+            <h3 style="margin:0; font-size:1rem; font-weight:800; color:#0F172A; display:flex; align-items:center; gap:6px;">
+                <i class="fa-solid fa-star text-warning"></i> Customer Ratings &amp; Reviews
+            </h3>
+            <div class="qv-rating-score-card">
+                <div class="qv-score-big"><i class="fa-solid fa-star"></i> ${cnt > 0 ? avg.toFixed(1) : '—'}</div>
+                <div style="font-size:0.78rem; color:#475569; font-weight:700;">
+                    ${cnt > 0 ? `Based on <strong>${cnt}</strong> customer rating${cnt === 1 ? '' : 's'}` : '0 customer ratings so far'}
+                </div>
+            </div>
+        </div>
+        ${rateFormHtml}
+        <div class="qv-reviews-list" id="qvReviewsList">${reviewsHtml}</div>
+    `;
+};
+
+window.loadProductRatings = async function(productId) {
+    const cleanId = String(productId || '').replace(/__v_.*$/, '');
+    try {
+        const token = window._getAuthTokenForRatings();
+        const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+        const res = await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(cleanId)}/ratings?_t=${Date.now()}`, { headers }, 8000);
+        if (res && res.ok) {
+            const summary = await res.json();
+            window._renderQuickViewRatingsSection(cleanId, summary);
+            return summary;
+        }
+    } catch (e) {
+        console.warn('Could not load product ratings:', e);
+    }
+    const prod = (state.products || []).find(p => String(p.id).replace(/__v_.*$/, '') === cleanId);
+    window._renderQuickViewRatingsSection(cleanId, {
+        product_id: cleanId,
+        average_rating: Number(prod?.rating || 0),
+        reviews_count: Number(prod?.reviewsCount || 0),
+        user_rating: null,
+        ratings: []
+    });
+    return null;
+};
+
+window.submitProductRating = async function(productId) {
+    const token = window._getAuthTokenForRatings();
+    if (!state.currentUser || !token) {
+        showToast('Please log in to submit your rating.', 'info');
+        closeModals();
+        openAuthModal();
+        return;
+    }
+    const cleanId = String(productId || '').replace(/__v_.*$/, '');
+    const ratingVal = Number(window._qvSelectedRating || 0);
+    if (ratingVal < 1 || ratingVal > 5) {
+        showToast('Please select 1 to 5 stars first.', 'info');
+        return;
+    }
+    const reviewText = document.getElementById('qvReviewTextInput') ? document.getElementById('qvReviewTextInput').value.trim() : '';
+    const btn = document.getElementById('qvSubmitRatingBtn');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(cleanId)}/ratings`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ rating: ratingVal, review: reviewText })
+        }, 10000);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showToast(data.detail || 'Could not save rating.', 'info');
+            return;
+        }
+        window._renderQuickViewRatingsSection(cleanId, data);
+        window._applyProductRatingSummaryToState(cleanId, data);
+        showToast(`⭐ Saved ${ratingVal}/5 rating! Thank you for your feedback.`, 'success');
+    } catch (err) {
+        showToast('Unable to save rating right now. Please try again.', 'info');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
+window.deleteMyProductRating = async function(productId) {
+    const token = window._getAuthTokenForRatings();
+    if (!state.currentUser || !token) return;
+    const cleanId = String(productId || '').replace(/__v_.*$/, '');
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(cleanId)}/ratings`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, 10000);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showToast(data.detail || 'Could not remove rating.', 'info');
+            return;
+        }
+        window._qvSelectedRating = 0;
+        window._renderQuickViewRatingsSection(cleanId, data);
+        window._applyProductRatingSummaryToState(cleanId, data);
+        showToast('Your rating was removed.', 'info');
+    } catch (err) {
+        showToast('Unable to remove rating right now.', 'info');
+    }
+};
+
+function openQuickView(productId, opts = {}) {
+    const cleanTargetId = String(productId || '').replace(/__v_.*$/, '');
+    const product = state.products.find(p => String(p.id) === String(productId))
+        || state.products.find(p => String(p.id).replace(/__v_.*$/, '') === cleanTargetId);
+    if (!product) {
+        showToast('Product details are no longer available.', 'info');
+        return;
+    }
+
+    if (typeof closeModals === 'function') closeModals();
+    document.body.classList.add('modal-open');
+    window._qvSelectedRating = 0;
+
+    const sName = window.formatDisplayStoreName(product.supplierName || product.supplier_name, product);
     const storeCheck = isSupplierStoreOpen(product);
     const isOnline = isProductOnline(product);
     const inStock = product.in_stock !== false && (product.stock_quantity === undefined || product.stock_quantity === null || Number(product.stock_quantity) > 0);
     const stockQty = (product.stock_quantity !== undefined && product.stock_quantity !== null) ? Number(product.stock_quantity) : 50;
     const showStockToCust = product.show_stock_to_customer !== false;
 
-    const hasVariants = Array.isArray(product.variants) && product.variants.length > 0;
-    const selectedIdx = (hasVariants && product._selectedVariantIndex !== undefined && product._selectedVariantIndex < product.variants.length)
-        ? product._selectedVariantIndex
-        : 0;
-    const activeVariant = hasVariants ? product.variants[selectedIdx] : null;
-    const currentPrice = activeVariant ? Number(activeVariant.price) : Number(product.price);
+    const vInfo = window._getActiveProductVariant(product);
+    const hasVariants = vInfo.hasVariants;
+    const selectedIdx = vInfo.idx;
+    const currentPrice = vInfo.price;
+    const currentOrigPrice = vInfo.originalPrice;
+    const curRating = Number(product.rating || 0);
+    const curRevCnt = Number(product.reviewsCount !== undefined ? product.reviewsCount : (product.reviews_count || 0));
 
     quickViewContent.innerHTML = `
         <img src="${product.image}" alt="${product.title}" class="qv-image">
         <div class="qv-details">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px;">
-                <span class="product-badge badge-organic">${product.badge}</span>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <span class="product-badge badge-organic">${product.badge}</span>
+                    ${vInfo.discountPct > 0 ? `<span class="product-badge badge-discount">${vInfo.discountPct}% OFF</span>` : ''}
+                    <span id="qvRatingBadge" class="qv-rating-badge-inline ${curRevCnt > 0 && curRating > 0 ? '' : 'is-empty'}">
+                        ${curRevCnt > 0 && curRating > 0 ? `<i class="fa-solid fa-star" style="color:#F59E0B;"></i> ${curRating.toFixed(1)} (${curRevCnt} Rating${curRevCnt === 1 ? '' : 's'})` : `<i class="fa-regular fa-star"></i> No ratings yet`}
+                    </span>
+                </div>
                 ${window.renderFoodTypeBadge ? window.renderFoodTypeBadge(product.food_type) : ''}
             </div>
             <h2 class="qv-title">${product.title}</h2>
-            <div class="product-unit" style="margin-bottom: 6px;">Pack Size: ${product.unit}</div>
+            <div class="product-unit" style="margin-bottom: 6px;">Pack Size: ${vInfo.unit}</div>
+            ${window._buildProductDatesHtml(product, 'qv')}
             
             <div class="product-supplier-tag" style="margin-bottom: 12px; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <span><i class="fa-solid fa-truck-field text-primary"></i> Supplied by: <strong>${sName}</strong></span>
@@ -8913,17 +11723,26 @@ function openQuickView(productId) {
             <div class="product-footer" style="border: none; padding: 0;">
                 <div class="price-container">
                     <span class="current-price" style="font-size: 1.5rem;">₹${currentPrice}</span>
-                    <span class="original-price">₹${product.originalPrice}</span>
+                    ${currentOrigPrice > currentPrice ? `<span class="original-price">₹${currentOrigPrice}</span>` : ''}
                 </div>
                 <button class="btn btn-primary btn-lg" onclick="addToCart('${product.id}', 1, ${selectedIdx}); closeModals();" ${(!isOnline || !storeCheck.isOpen || !inStock) ? 'disabled style="opacity:0.5; cursor:not-allowed;" title="' + (!isOnline ? 'Product is offline' : (!inStock ? 'Out of Stock' : storeCheck.reason)) + '"' : ''}>
                     <i class="fa-solid fa-cart-shopping"></i> ${!isOnline ? 'Offline' : (!storeCheck.isOpen ? 'Store Closed' : (!inStock ? 'Out of Stock' : 'Add to Cart'))}
                 </button>
             </div>
         </div>
+        <div id="qvRatingsSection" class="qv-ratings-section">
+            <div style="font-size:0.82rem; color:#64748B;">Loading customer ratings...</div>
+        </div>
     `;
 
     quickViewOverlay.classList.add('active');
     quickViewModal.classList.add('active');
+    window.loadProductRatings(product.id).then(() => {
+        if (opts && opts.focusRating) {
+            const sec = document.getElementById('qvRatingsSection');
+            if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    });
 }
 
 window.openAuthModal = function() {
@@ -8931,6 +11750,7 @@ window.openAuthModal = function() {
         openProfileAddressModal();
         return;
     }
+    document.body.classList.add('modal-open');
     const authOverlay = document.getElementById('authOverlay');
     const authModal = document.getElementById('authModal');
     if (authOverlay) authOverlay.classList.add('active');
@@ -8985,6 +11805,9 @@ function setupEventListeners() {
         if (searchInput) searchInput.value = state.searchQuery;
         if (mobileSearchInput) mobileSearchInput.value = state.searchQuery;
         if (clearSearchBtn) clearSearchBtn.classList.toggle('hidden', state.searchQuery === '');
+        if (state.searchQuery.trim() !== '' && typeof window.closeFlipkartCategoriesView === 'function') {
+            window.closeFlipkartCategoriesView(false);
+        }
         renderProducts();
         renderSearchSuggestions(state.searchQuery, e.target.id === 'mobileSearchInput');
     };
@@ -9025,6 +11848,8 @@ function setupEventListeners() {
                 document.querySelectorAll('.pill-btn').forEach(btn => btn.classList.remove('active'));
                 e.target.classList.add('active');
                 state.activeCategory = e.target.dataset.category;
+                state.activeShelfFilter = null;
+                state.activeSubcategoryFilter = null;
                 renderCategories();
                 renderProducts();
             }
@@ -9036,6 +11861,8 @@ function setupEventListeners() {
             const card = e.target.closest('.category-card');
             if (card) {
                 state.activeCategory = card.dataset.category;
+                state.activeShelfFilter = null;
+                state.activeSubcategoryFilter = null;
                 document.querySelectorAll('.pill-btn').forEach(btn => {
                     btn.classList.toggle('active', btn.dataset.category === state.activeCategory);
                 });
@@ -9059,6 +11886,8 @@ function setupEventListeners() {
 
     function resetFilters() {
         state.activeCategory = 'all';
+        state.activeShelfFilter = null;
+        state.activeSubcategoryFilter = null;
         state.searchQuery = '';
         state.sortBy = 'popular';
         if (searchInput) searchInput.value = '';
@@ -9138,11 +11967,39 @@ function setupEventListeners() {
     if (closeAdminControlBtn) closeAdminControlBtn.addEventListener('click', closeModals);
     if (adminControlOverlay) adminControlOverlay.addEventListener('click', closeModals);
     
+window.syncAdminCreateStoreTypeUI = function(val) {
+    const cleanVal = (val === 'kirana' || val === 'restaurant' || val === 'both') ? val : 'kirana';
+    const sel = document.getElementById('adminRegStoreType');
+    if (sel && sel.value !== cleanVal) sel.value = cleanVal;
+    document.querySelectorAll('.store-type-choice-btn').forEach(btn => {
+        const active = btn.dataset.storeType === cleanVal;
+        btn.classList.toggle('active', active);
+        btn.style.border = active ? '2px solid #059669' : '1.5px solid #CBD5E1';
+        btn.style.background = active ? '#ECFDF5' : '#FFFFFF';
+        btn.style.color = active ? '#065F46' : '#334155';
+        btn.style.fontWeight = active ? '800' : '700';
+    });
+    const compInput = document.getElementById('adminRegSupplierCompany');
+    if (compInput) {
+        compInput.placeholder = cleanVal === 'kirana'
+            ? 'e.g. Ramesh Kirana & Grocery Store'
+            : (cleanVal === 'restaurant' ? 'e.g. Hotel Sai Palace / Cafe' : 'e.g. Anand Supermart & Cafe');
+    }
+};
+
+window.selectAdminCreateStoreType = function(val) {
+    window.syncAdminCreateStoreTypeUI(val);
+};
+
     // Admin Create User Modal
     if (adminCreateAccountBtn) {
         adminCreateAccountBtn.addEventListener('click', () => {
             closeModals();
+            document.body.classList.add('modal-open');
             if (adminCreateUserForm) adminCreateUserForm.reset();
+            if (typeof window.syncAdminCreateStoreTypeUI === 'function') window.syncAdminCreateStoreTypeUI('kirana');
+            if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
+            if (adminRegRole) adminRegRole.dispatchEvent(new Event('change'));
             if (adminCreateUserOverlay) adminCreateUserOverlay.classList.add('active');
             if (adminCreateUserModal) adminCreateUserModal.classList.add('active');
         });
@@ -9159,6 +12016,11 @@ function setupEventListeners() {
                 if (isSup) adminSupplierCompanyGroup.classList.remove('hidden');
                 else adminSupplierCompanyGroup.classList.add('hidden');
             }
+            const adminSupplierRegionGroup = document.getElementById('adminSupplierRegionGroup');
+            if (adminSupplierRegionGroup) {
+                if (isSup) adminSupplierRegionGroup.classList.remove('hidden');
+                else adminSupplierRegionGroup.classList.add('hidden');
+            }
             const adminSupplierCityGroup = document.getElementById('adminSupplierCityGroup');
             if (adminSupplierCityGroup) {
                 if (isSup) adminSupplierCityGroup.classList.remove('hidden');
@@ -9169,6 +12031,11 @@ function setupEventListeners() {
                 if (isSup) adminSupplierDeviceLimitGroup.classList.remove('hidden');
                 else adminSupplierDeviceLimitGroup.classList.add('hidden');
             }
+            const adminSupplierStoreTypeGroup = document.getElementById('adminSupplierStoreTypeGroup');
+            if (adminSupplierStoreTypeGroup) {
+                if (isSup) adminSupplierStoreTypeGroup.classList.remove('hidden');
+                else adminSupplierStoreTypeGroup.classList.add('hidden');
+            }
         });
     }
 
@@ -9178,20 +12045,27 @@ function setupEventListeners() {
             const role = document.getElementById('adminRegRole').value;
             const fullName = document.getElementById('adminRegFullName').value.trim();
             const supplierCompany = document.getElementById('adminRegSupplierCompany') ? document.getElementById('adminRegSupplierCompany').value.trim() : '';
+            const storeType = document.getElementById('adminRegStoreType') ? document.getElementById('adminRegStoreType').value : 'restaurant';
+            const region = document.getElementById('adminRegRegion') ? document.getElementById('adminRegRegion').value.trim() : '';
             const city = document.getElementById('adminRegCity') ? document.getElementById('adminRegCity').value.trim() : '';
             const maxDevicesEl = document.getElementById('adminRegMaxDevices');
             const maxDevices = maxDevicesEl ? (parseInt(maxDevicesEl.value, 10) || 1) : 1;
             const username = document.getElementById('adminRegUsername').value.trim();
             const password = document.getElementById('adminRegPassword').value.trim();
 
+            if (role === 'supplier' && !region && !city) {
+                showToast('Please select the Supplier Service Region & Village/City!', 'info');
+                if (document.getElementById('adminRegRegion')) document.getElementById('adminRegRegion').focus();
+                return;
+            }
             if (role === 'supplier' && !city) {
-                showToast('Please enter the Supplier Store City / Location!', 'info');
+                showToast('Please enter the Supplier Village / City Location!', 'info');
                 if (document.getElementById('adminRegCity')) document.getElementById('adminRegCity').focus();
                 return;
             }
 
             if (username && password && fullName) {
-                createAccountByAdmin(username, password, fullName, role, supplierCompany, city, maxDevices);
+                createAccountByAdmin(username, password, fullName, role, supplierCompany, city, maxDevices, region, storeType);
             }
         });
     }
@@ -9243,7 +12117,7 @@ function setupEventListeners() {
             const unit = document.getElementById('prodUnit').value.trim();
             const image = document.getElementById('prodImage').value.trim();
             const badge = document.getElementById('prodBadge').value.trim() || 'Fresh Produce';
-            const supplier_name = document.getElementById('prodSupplierName').value.trim() || 'Dropzyy Direct';
+            const supplier_name = document.getElementById('prodSupplierName').value.trim() || 'Dropzyy';
             const description = document.getElementById('prodDesc').value.trim();
             const is_online = document.getElementById('prodStatus') ? (document.getElementById('prodStatus').value === 'online') : true;
             const in_stock = document.getElementById('prodStockStatus') ? (document.getElementById('prodStockStatus').value === 'in_stock') : true;
@@ -9251,6 +12125,21 @@ function setupEventListeners() {
             const show_stock_to_customer = document.getElementById('prodShowStockToCustomer') ? (document.getElementById('prodShowStockToCustomer').value === 'true') : true;
             const food_type = document.getElementById('prodFoodType') ? (document.getElementById('prodFoodType').value || null) : null;
             const variants = typeof collectProductVariants === 'function' ? collectProductVariants() : null;
+            const service_region = (document.getElementById('prodServiceRegion')?.value || 'All').trim() || 'All';
+            const service_cities = (document.getElementById('prodServiceCities')?.value || '').trim();
+            const is_deal_item = Boolean(document.getElementById('prodIsDealItem')?.checked);
+            const deal_min_order = Math.max(0, parseFloat(document.getElementById('prodDealMinOrder')?.value || 200) || 200);
+            const max_qty_per_order = Math.max(1, parseInt(document.getElementById('prodMaxQtyPerOrder')?.value || 1, 10) || 1);
+            const deal_frequency = document.getElementById('prodDealFrequency')?.value || 'daily';
+            const grocery_shelf = (document.getElementById('prodGroceryShelf')?.value || '').trim().toLowerCase();
+            const shelf_priority = Math.max(1, parseInt(document.getElementById('prodShelfPriority')?.value || 100, 10) || 100);
+            const mfg_date = (document.getElementById('prodMfgDate')?.value || '').trim();
+            const expiry_date = (document.getElementById('prodExpiryDate')?.value || '').trim();
+
+            if (mfg_date && expiry_date && expiry_date < mfg_date) {
+                showToast('Expiry date cannot be earlier than Manufacturing date.', 'warning');
+                return;
+            }
 
             if (title && category && price && image) {
                 const supplier_user_id = state.currentUser ? String(state.currentUser.id || state.currentUser.username) : null;
@@ -9265,7 +12154,17 @@ function setupEventListeners() {
                     stock_quantity,
                     show_stock_to_customer,
                     food_type,
-                    variants
+                    variants,
+                    service_region,
+                    service_cities,
+                    is_deal_item,
+                    deal_min_order,
+                    max_qty_per_order,
+                    deal_frequency,
+                    grocery_shelf,
+                    shelf_priority,
+                    mfg_date,
+                    expiry_date
                 };
                 saveProduct(productData, Boolean(id));
             }
@@ -9274,6 +12173,7 @@ function setupEventListeners() {
 
     // Cart Toggles
     const openCart = () => {
+        document.body.classList.add('modal-open');
         cartOverlay.classList.add('active');
         cartDrawer.classList.add('active');
     };
@@ -9390,6 +12290,13 @@ function setupEventListeners() {
                 showToast('Aapki cart khali hai!', 'info');
                 return;
             }
+            if (typeof window.getCartDealStatus === 'function') {
+                const dCheck = window.getCartDealStatus();
+                if (!dCheck.isValidForCheckout) {
+                    showToast(dCheck.invalidReason, 'warning');
+                    return;
+                }
+            }
 
             // Require Sign In or Sign Up before booking
             if (!state.currentUser) {
@@ -9415,7 +12322,7 @@ function setupEventListeners() {
     }
 
     if (checkoutForm) {
-        checkoutForm.addEventListener('submit', (e) => {
+        checkoutForm.addEventListener('submit', async (e) => {
             e.preventDefault();
 
             // Require Sign In or Sign Up before booking
@@ -9484,22 +12391,59 @@ function setupEventListeners() {
             const subtotal = state.cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
             const totalItems = state.cart.reduce((sum, item) => sum + item.qty, 0);
 
-            // Resolve exact destination village & validate per-village (or global fallback) Minimum Order Value
+            // Resolve exact destination village & validate region compatibility + min order value
             const checkoutDest = (typeof window.findMatchingLocation === 'function' ? window.findMatchingLocation(state.serviceableLocations, city, pincode, null) : null)
                 || (typeof window.getActiveOrderDestination === 'function' ? window.getActiveOrderDestination() : null);
+            const cartLockedRegion = typeof window.getCartRegion === 'function' ? window.getCartRegion() : null;
+            const destRegCheck = checkoutDest ? (typeof window.getLocationRegion === 'function' ? window.getLocationRegion(checkoutDest) : (checkoutDest.region || 'Savda')) : null;
+            if (cartLockedRegion && destRegCheck && cartLockedRegion.toLowerCase() !== destRegCheck.toLowerCase()) {
+                showToast(`🌐 <strong>Region Mismatch!</strong><br>Your Food Cart contains items from <strong>${cartLockedRegion}</strong>, but the selected address is in <strong>${destRegCheck}</strong>. Please select a ${cartLockedRegion} village or clear cart to order in ${destRegCheck}.`, 'error');
+                return;
+            }
             const destLabel = checkoutDest ? (checkoutDest.area || checkoutDest.city || city) : city;
             const minCartVal = typeof window.getEffectiveMinOrderValue === 'function'
                 ? window.getEffectiveMinOrderValue(checkoutDest)
                 : parseFloat((state.deliverySettings && state.deliverySettings.min_order_value) || 50);
-            if (subtotal < minCartVal) {
+            const hasParchiCheckout = state.cart.some(i => i && (i.id === 'kirana_parchi' || String(i.id || '').startsWith('kirana_parchi__')));
+            if (hasParchiCheckout && typeof window.isParchiEnabledForLocation === 'function' && !window.isParchiEnabledForLocation(checkoutDest)) {
+                showToast(`🔴 <strong>Kirana Parchi service is currently OFFLINE</strong> for ${destLabel}.`, 'error');
+                return;
+            }
+            if (typeof window.isDirectMandiOnlineForLocation === 'function' && !window.isDirectMandiOnlineForLocation(checkoutDest)) {
+                const hasDirectMandiItem = state.cart.some(i => {
+                    if (!i) return false;
+                    const sName = String(i.supplier_company_name || i.supplier_name || i.supplierName || '').trim();
+                    const iid = String(i.id || '');
+                    return (typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(sName)) ||
+                        (!sName && (iid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(iid)));
+                });
+                if (hasDirectMandiItem) {
+                    showToast(`🔴 <strong>Dropzyy Kirana is currently OFFLINE</strong> for ${destLabel}. Please remove Dropzyy items or choose another online store.`, 'error');
+                    return;
+                }
+            }
+            if (typeof window.getCartDealStatus === 'function') {
+                const dealStatus = window.getCartDealStatus();
+                if (!dealStatus.isValidForCheckout) {
+                    showToast(dealStatus.invalidReason, 'warning');
+                    return;
+                }
+            }
+            if (!hasParchiCheckout && subtotal < minCartVal) {
                 showToast(`Minimum order amount for <strong>${destLabel}</strong> is <strong>₹${minCartVal}</strong>! Please add ₹${Math.ceil(minCartVal - subtotal)} more items.`, 'warning');
                 return;
             }
 
             const discountAmount = window.calculateCouponDiscount(subtotal);
-            const shipping = window.calculateOrderDeliveryFee(subtotal, totalItems, checkoutDest);
-            const grandTotal = Math.max(0, subtotal - discountAmount + (subtotal > 0 ? shipping : 0));
+            const shipping = window.calculateOrderDeliveryFee(subtotal > 0 ? subtotal : (hasParchiCheckout ? 1 : 0), totalItems, checkoutDest);
+            const grandTotal = Math.max(0, subtotal - discountAmount + ((subtotal > 0 || hasParchiCheckout) ? shipping : 0));
             const appliedCouponCode = state.appliedCoupon ? state.appliedCoupon.code : null;
+
+            // Attach live GPS pin + region for delivery rider & multi-region tracking
+            let gpsPin = null;
+            try { gpsPin = JSON.parse(sessionStorage.getItem('dropzyy_customer_gps') || 'null'); } catch (e) {}
+            const destRegion = checkoutDest && checkoutDest.region ? String(checkoutDest.region).trim() : (typeof window.getSelectedRegion === 'function' ? (window.getSelectedRegion() || 'Jalgaon') : 'Jalgaon');
+            const gpsValid = gpsPin && typeof gpsPin.latitude === 'number' && typeof gpsPin.longitude === 'number';
 
             // Save order to history
             const orderObj = {
@@ -9519,20 +12463,26 @@ function setupEventListeners() {
                     name: fullName,
                     phone: phone,
                     address: `${streetAddress}, ${city} - ${pincode}`,
+                    city: city,
+                    pincode: pincode,
+                    region: destRegion,
+                    latitude: gpsValid ? gpsPin.latitude : null,
+                    longitude: gpsValid ? gpsPin.longitude : null,
+                    gps_accuracy: gpsValid && gpsPin.accuracy ? gpsPin.accuracy : null,
                     payment: paymentMethod,
                     email: state.currentUser ? (state.currentUser.email || '') : (window._verified_email || ''),
                     subtotal: subtotal,
                     discount: discountAmount,
                     couponCode: appliedCouponCode,
                     coupon_code: appliedCouponCode,
-                    shipping: shipping
+                    shipping: shipping,
+                    ...( (() => {
+                        const pItem = state.cart.find(i => i && (i.id === 'kirana_parchi' || String(i.id || '').startsWith('kirana_parchi__')));
+                        return pItem ? { parchi_note: pItem.parchi_note || '', parchi_image: pItem.parchi_image || '' } : {};
+                    })() )
                 }
             };
-            window._lastPlacedOrder = orderObj;
-            state.ordersHistory.unshift(orderObj);
-            // Orders persisted in SQLite
-
-            // Sync order with backend database for cross-device visibility (Render, Laptop, Mobile)
+            // Sync order with backend database and strictly await server validation (price, location, coupon, blocklist)
             const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token))
                 || sessionStorage.getItem('dropzyy_auth_token')
                 || localStorage.getItem('dropzyy_auth_token');
@@ -9540,18 +12490,62 @@ function setupEventListeners() {
             const orderHeaders = { 'Content-Type': 'application/json' };
             if (token) orderHeaders['Authorization'] = `Bearer ${token}`;
 
-            fetchWithTimeout(`${API_BASE_URL}/orders`, {
-                method: 'POST',
-                headers: orderHeaders,
-                body: JSON.stringify(orderObj)
-            }, 10000).then(res => {
-                if (res && res.ok) {
-                    console.log('[ORDER CREATED] Order successfully synced to backend & cloud MongoDB Atlas!');
+            const submitBtn = checkoutForm.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.dataset.origHtml = submitBtn.innerHTML;
+                submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Placing Order...';
+            }
+
+            let serverOrder = null;
+            try {
+                const res = await fetchWithTimeout(`${API_BASE_URL}/orders`, {
+                    method: 'POST',
+                    headers: orderHeaders,
+                    body: JSON.stringify(orderObj)
+                }, 12000);
+                if (!res || !res.ok) {
+                    let errMsg = 'Order could not be placed. Please verify items, address, and try again.';
+                    if (res) {
+                        try {
+                            const errJson = await res.json();
+                            if (errJson && errJson.detail) errMsg = errJson.detail;
+                        } catch (e) {}
+                    }
+                    showToast(errMsg, 'error');
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = submitBtn.dataset.origHtml || 'Place Order';
+                    }
+                    return;
                 }
-                if (typeof fetchOrdersFromAPI === 'function') {
-                    fetchOrdersFromAPI();
+                serverOrder = await res.json();
+                console.log('[ORDER CREATED] Server-verified order synced to backend & MongoDB Atlas!');
+            } catch (err) {
+                showToast('Unable to verify order with server. Please check your connection and try again.', 'error');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = submitBtn.dataset.origHtml || 'Place Order';
                 }
-            }).catch(err => console.warn('Backend orders sync offline:', err));
+                return;
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    if (submitBtn.dataset.origHtml) submitBtn.innerHTML = submitBtn.dataset.origHtml;
+                }
+            }
+
+            if (serverOrder && typeof serverOrder === 'object') {
+                orderObj.total = serverOrder.total !== undefined ? serverOrder.total : orderObj.total;
+                orderObj.status = serverOrder.status || orderObj.status;
+                orderObj.delivery = serverOrder.delivery || orderObj.delivery;
+                orderObj.items = Array.isArray(serverOrder.items) && serverOrder.items.length ? serverOrder.items : orderObj.items;
+            }
+            window._lastPlacedOrder = orderObj;
+            state.ordersHistory.unshift(orderObj);
+            if (typeof fetchOrdersFromAPI === 'function') {
+                fetchOrdersFromAPI();
+            }
 
             // Record one-time coupon usage in backend & MongoDB Atlas
             if (appliedCouponCode && state.currentUser) {
@@ -9737,14 +12731,9 @@ window.sendRegistrationOTP = async function() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email })
-        }, 8000);
+        }, 12000);
 
         if (response && response.ok) {
-            const data = await response.json();
-            window._registration_email_otp = data.otp_preview || '';
-            if (window._registration_email_otp) {
-                sendOTPViaEmailJS(email, window._registration_email_otp, fullName);
-            }
             success = true;
         } else {
             errorMsg = 'Failed to send OTP code. Please check your email address.';
@@ -9754,11 +12743,11 @@ window.sendRegistrationOTP = async function() {
             } catch (e) {}
         }
     } catch (e) {
-        success = true;
+        errorMsg = 'Unable to connect to server to send verification code.';
     }
 
     if (success) {
-        showToast(`📩 Verification code sent to <strong>${email}</strong> via EmailJS! Check your inbox / spam folder.`, 'success');
+        showToast(`📩 Verification code sent to <strong>${email}</strong>! Check your inbox / spam folder.`, 'success');
         if (notice) {
             notice.style.color = '#059669';
             notice.innerHTML = `<i class="fa-solid fa-envelope"></i> Verification code sent to <strong>${email}</strong>! Check inbox / spam folder.`;
@@ -9773,25 +12762,51 @@ window.sendRegistrationOTP = async function() {
     }
 };
 
-window.verifyOTPCode = function() {
+window.verifyOTPCode = async function() {
+    const regEmailEl = document.getElementById('regEmail') || document.getElementById('regUsername');
     const regOtpInput = document.getElementById('regOtp');
     const notice = document.getElementById('otpStatusNotice');
+    const email = regEmailEl ? regEmailEl.value.trim().toLowerCase() : '';
     const typedOtp = regOtpInput ? regOtpInput.value.trim() : '';
 
+    if (!email || !email.includes('@')) {
+        showToast('Please enter your email address first!', 'info');
+        return;
+    }
     if (!typedOtp) {
         showToast('Please enter the 6-digit verification code from your email!', 'info');
         return;
     }
 
-    if (window._registration_email_otp && typedOtp !== window._registration_email_otp && typedOtp !== '123456') {
-        showToast('Invalid verification code! Please check the code sent to your email.', 'error');
-        if (notice) {
-            notice.style.color = '#DC2626';
-            notice.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> Invalid Verification Code';
+    try {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/auth/verify-otp`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, otp: typedOtp })
+        }, 12000);
+        if (!response || !response.ok) {
+            let errText = 'Invalid or expired verification code! Please check the code sent to your email.';
+            if (response) {
+                try {
+                    const errJson = await response.json();
+                    if (errJson && errJson.detail) errText = errJson.detail;
+                } catch (e) {}
+            }
+            showToast(errText, 'error');
+            if (notice) {
+                notice.style.color = '#DC2626';
+                notice.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> Invalid Verification Code';
+            }
+            return;
         }
+    } catch (e) {
+        showToast('Network error while verifying code. Please try again.', 'error');
         return;
     }
 
+    window._is_email_verified = true;
+    window._verified_email = email;
+    window._verified_otp = typedOtp;
     window._registration_otp_verified = true;
     showToast('Email verified successfully! Click Create Account to finish.', 'success');
     if (notice) {
@@ -9830,10 +12845,6 @@ window.sendForgotPasswordOTP = async function() {
         if (response && response.ok) {
             const data = await response.json();
             targetEmailDisplay = data.email || ident;
-            window._forgot_email_otp = data.otp_preview || '';
-            if (window._forgot_email_otp) {
-                sendOTPViaEmailJS(targetEmailDisplay, window._forgot_email_otp, 'Valued Customer');
-            }
             success = true;
         } else {
             errorMsg = 'Failed to send reset code. Please check your email or username.';
@@ -9850,6 +12861,7 @@ window.sendForgotPasswordOTP = async function() {
         showToast(`📩 Verification code sent to <strong>${targetEmailDisplay}</strong>! Check your inbox / spam folder.`, 'success');
         if (notice) {
             notice.classList.remove('hidden');
+            notice.style.color = '#059669';
             notice.innerHTML = `<i class="fa-solid fa-circle-check"></i> Verification code sent to <strong>${targetEmailDisplay}</strong>! Check inbox / spam folder.`;
         }
     } else if (errorMsg) {
@@ -9867,16 +12879,50 @@ window.sendForgotPasswordOTP = async function() {
     }
 };
 
-window.verifyForgotPasswordOTP = function() {
+window.verifyForgotPasswordOTP = async function() {
+    const emailInput = document.getElementById('forgotEmail');
     const otpInput = document.getElementById('forgotOTP');
     const verifyNotice = document.getElementById('forgotOTPVerifyNotice');
 
-    if (!otpInput || !otpInput.value.trim()) {
+    const ident = (emailInput ? emailInput.value : '').trim();
+    const typedCode = (otpInput ? otpInput.value : '').trim();
+    if (!ident) {
+        showToast('Please enter your email or username first!', 'info');
+        return;
+    }
+    if (!typedCode) {
         showToast('Please enter the 6-digit verification code!', 'info');
         return;
     }
 
-    const typedCode = otpInput.value.trim();
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/auth/forgot-password/verify-otp`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: ident, otp: typedCode })
+        }, 12000);
+        if (!res || !res.ok) {
+            let errText = 'Invalid or expired verification code!';
+            if (res) {
+                try {
+                    const errJson = await res.json();
+                    if (errJson && errJson.detail) errText = errJson.detail;
+                } catch (e) {}
+            }
+            showToast(errText, 'error');
+            if (verifyNotice) {
+                verifyNotice.classList.remove('hidden');
+                verifyNotice.style.color = '#DC2626';
+                verifyNotice.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> ${errText}`;
+            }
+            window._forgot_otp_verified = false;
+            return;
+        }
+    } catch (err) {
+        showToast('Unable to verify code with server. Please try again.', 'error');
+        return;
+    }
+
     showToast('Code verified! Please set your new password.', 'success');
     if (verifyNotice) {
         verifyNotice.classList.remove('hidden');
@@ -9939,19 +12985,7 @@ window.handleForgotPasswordSubmit = async function(e) {
             showToast(errText, 'error');
         }
     } catch (err) {
-        // Fallback for local state
-        const uIdx = registeredUsers.findIndex(u => u.email && u.email.toLowerCase() === email);
-        if (uIdx > -1) {
-            registeredUsers[uIdx].password = newPass;
-            state.currentUser = registeredUsers[uIdx];
-            saveUserSession(state.currentUser);
-            updateUserAuthUI();
-            closeModals();
-            showToast(`Password updated successfully! Welcome <strong>${state.currentUser.full_name}</strong>.`, 'success');
-        } else {
-            showToast('Account reset successfully. Please sign in with your new password.', 'success');
-            closeModals();
-        }
+        showToast('Network error while resetting password. Please check your connection and try again.', 'error');
     } finally {
         if (resetBtn) {
             resetBtn.disabled = false;
@@ -9962,9 +12996,11 @@ window.handleForgotPasswordSubmit = async function(e) {
 
 window.closeModals = function() {
     document.body.classList.remove('checkout-active', 'modal-open');
-    document.querySelectorAll('.modal-overlay, .quick-view-modal, .checkout-modal, .order-success-modal, .auth-modal, .admin-modal, .supplier-dashboard-modal, .cart-drawer, .cart-overlay').forEach(el => {
+    document.querySelectorAll('.modal-overlay, .quick-view-modal, .checkout-modal, .order-success-modal, .auth-modal, .admin-modal, .supplier-dashboard-modal, .restaurant-menu-modal, .cart-drawer, .cart-overlay').forEach(el => {
         el.classList.remove('active');
     });
+    if (typeof window.closeParchiPhotoViewer === 'function') window.closeParchiPhotoViewer();
+    if (typeof window.closeMenuCardViewerModal === 'function') window.closeMenuCardViewerModal();
     if (typeof updateCartUI === 'function') {
         updateCartUI();
     }
@@ -10913,6 +13949,203 @@ window.closeLiveNotificationModal = function() {
     stopOrderAlertRing();
 };
 
+window._escParchiHtml = function(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+};
+
+window.toggleParchiPhotoZoom = function(forceState) {
+    const stage = document.getElementById('parchiPhotoStage');
+    const zoomBtn = document.getElementById('parchiPhotoZoomBtn');
+    if (!stage) return;
+    const nextZoomed = typeof forceState === 'boolean' ? forceState : !stage.classList.contains('parchi-zoomed');
+    stage.classList.toggle('parchi-zoomed', nextZoomed);
+    if (zoomBtn) {
+        zoomBtn.innerHTML = nextZoomed
+            ? '<i class="fa-solid fa-magnifying-glass-minus"></i> Fit Screen'
+            : '<i class="fa-solid fa-magnifying-glass-plus"></i> Zoom In';
+    }
+};
+
+window.closeParchiPhotoViewer = function() {
+    const modal = document.getElementById('parchiPhotoViewerModal');
+    const overlay = document.getElementById('parchiPhotoViewerOverlay');
+    if (modal) modal.classList.remove('active');
+    if (overlay) overlay.classList.remove('active');
+    if (typeof window.toggleParchiPhotoZoom === 'function') {
+        window.toggleParchiPhotoZoom(false);
+    }
+};
+
+window.openParchiPhotoViewer = function(imageUrl, title = 'Uploaded Kirana Parchi', note = '') {
+    const resolved = window._resolveParchiImgUrl ? window._resolveParchiImgUrl(imageUrl) : String(imageUrl || '').trim();
+    if (!resolved) return;
+
+    const overlay = document.getElementById('parchiPhotoViewerOverlay');
+    const modal = document.getElementById('parchiPhotoViewerModal');
+    const imgEl = document.getElementById('parchiPhotoViewerImg');
+    const titleEl = document.getElementById('parchiPhotoViewerTitle');
+    const spinner = document.getElementById('parchiPhotoViewerSpinner');
+    const noteBox = document.getElementById('parchiPhotoViewerNoteBox');
+    const rawLink = document.getElementById('parchiPhotoOpenRawLink');
+
+    if (!modal || !overlay || !imgEl) {
+        if (!resolved.startsWith('data:image/')) {
+            window.open(resolved, '_blank', 'noopener');
+        }
+        return;
+    }
+
+    if (titleEl) titleEl.textContent = String(title || 'Uploaded Kirana Parchi');
+
+    if (noteBox) {
+        const cleanNote = String(note || '').trim();
+        if (cleanNote) {
+            noteBox.innerHTML = `<strong><i class="fa-solid fa-pen-to-square"></i> List Note:</strong> ${window._escParchiHtml(cleanNote).replace(/\n/g, '<br>')}`;
+            noteBox.style.display = 'block';
+        } else {
+            noteBox.innerHTML = '';
+            noteBox.style.display = 'none';
+        }
+    }
+
+    if (rawLink) {
+        rawLink.href = resolved;
+        if (resolved.startsWith('data:image/')) {
+            rawLink.download = 'kirana-parchi.jpg';
+            rawLink.removeAttribute('target');
+            rawLink.innerHTML = '<i class="fa-solid fa-download"></i> Download Photo';
+        } else {
+            rawLink.removeAttribute('download');
+            rawLink.target = '_blank';
+            rawLink.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square"></i> Open Original';
+        }
+    }
+
+    window.toggleParchiPhotoZoom(false);
+
+    imgEl.style.display = 'none';
+    if (spinner) {
+        spinner.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color: #10B981;"></i> Loading Parchi Photo...';
+        spinner.style.display = 'flex';
+    }
+    imgEl.onload = function() {
+        if (spinner) spinner.style.display = 'none';
+        imgEl.style.display = 'block';
+    };
+    imgEl.onerror = function() {
+        if (spinner) {
+            spinner.innerHTML = '<span style="color:#FCA5A5; font-size:0.88rem;"><i class="fa-solid fa-triangle-exclamation"></i> Could not load full Parchi photo.</span>';
+            spinner.style.display = 'flex';
+        }
+    };
+    imgEl.src = resolved;
+    if (imgEl.complete && imgEl.naturalWidth > 0) {
+        if (spinner) spinner.style.display = 'none';
+        imgEl.style.display = 'block';
+    }
+
+    overlay.classList.add('active');
+    modal.classList.add('active');
+};
+
+window.openParchiPhotoViewerFromEl = function(el) {
+    if (!el) return;
+    const url = el.getAttribute('data-parchi-url') || '';
+    const title = el.getAttribute('data-parchi-title') || 'Uploaded Kirana Parchi';
+    const note = el.getAttribute('data-parchi-note') || '';
+    if (url) {
+        window.openParchiPhotoViewer(url, title, note);
+    }
+};
+
+window._parchiThumbAttrs = function(item, title) {
+    if (!item || !item.parchi_image) return '';
+    const resolvedUrl = window._resolveParchiImgUrl ? window._resolveParchiImgUrl(item.parchi_image) : String(item.parchi_image || '').trim();
+    if (!resolvedUrl) return '';
+    return ` data-parchi-url="${window._escParchiHtml(resolvedUrl)}" data-parchi-title="${window._escParchiHtml(title || 'Uploaded Kirana Parchi')}" data-parchi-note="${window._escParchiHtml(item.parchi_note || '')}" onclick="window.openParchiPhotoViewerFromEl(this)" title="View full photo"`;
+};
+
+if (!window.__parchiViewerEscBound) {
+    window.__parchiViewerEscBound = true;
+    document.addEventListener('keydown', function(e) {
+        if (e.key !== 'Escape') return;
+        const pModal = document.getElementById('parchiPhotoViewerModal');
+        if (pModal && pModal.classList.contains('active')) {
+            window.closeParchiPhotoViewer();
+            return;
+        }
+        const mModal = document.getElementById('menuCardViewerModal');
+        if (mModal && mModal.classList.contains('active') && typeof window.closeMenuCardViewerModal === 'function') {
+            window.closeMenuCardViewerModal();
+        }
+    });
+}
+
+window._resolveParchiImgUrl = function(rawUrl) {
+    const val = String(rawUrl || '').trim();
+    if (!val) return '';
+    if (val.startsWith('data:image/') || val.startsWith('http://') || val.startsWith('https://')) {
+        return val;
+    }
+    const baseOrigin = (typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api\/?$/, '') : '');
+    if (val.startsWith('/api/images/')) {
+        return `${baseOrigin}${val}`;
+    }
+    if (val.startsWith('/uploads/') || val.startsWith('uploads/')) {
+        const cleanPath = val.startsWith('/') ? val : `/${val}`;
+        return baseOrigin ? `${baseOrigin}${cleanPath}` : val;
+    }
+    return val;
+};
+
+window._buildOrderParchiCardHtml = function(order, scopedItems = null) {
+    if (!order) return '';
+    const items = Array.isArray(scopedItems)
+        ? scopedItems
+        : (Array.isArray(order.items) ? order.items : (typeof order.items === 'string' ? (() => { try { return JSON.parse(order.items || '[]'); } catch (e) { return []; } })() : []));
+    const deliv = (order.delivery && typeof order.delivery === 'object') ? order.delivery : {};
+    let parchiImg = String(deliv.parchi_image || '').trim();
+    let parchiNote = String(deliv.parchi_note || '').trim();
+    for (const it of items) {
+        if (!it || typeof it !== 'object') continue;
+        if (!parchiImg) {
+            parchiImg = String(it.parchi_image || (String(it.id || '').startsWith('kirana_parchi') && it.image && it.image !== '/dropzyy-logo.png' && it.image !== 'dropzyy-logo.png' ? it.image : '') || '').trim();
+        }
+        if (!parchiNote && it.parchi_note) {
+            parchiNote = String(it.parchi_note).trim();
+        }
+    }
+    if (!parchiImg && !parchiNote) return '';
+    const resolvedUrl = parchiImg ? window._resolveParchiImgUrl(parchiImg) : '';
+    const escNote = window._escParchiHtml(parchiNote).replace(/\n/g, '<br>');
+    const viewerTitle = order.id ? `Kirana Parchi — Order #${order.id}` : 'Uploaded Kirana Parchi';
+    const dataAttrs = resolvedUrl
+        ? `data-parchi-url="${window._escParchiHtml(resolvedUrl)}" data-parchi-title="${window._escParchiHtml(viewerTitle)}" data-parchi-note="${window._escParchiHtml(parchiNote)}"`
+        : '';
+    return `
+        <div class="order-parchi-card" style="background: #ECFDF5; border: 1.5px solid #6EE7B7; border-radius: 12px; padding: 10px 12px; margin: 10px 0;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: ${resolvedUrl || escNote ? '8px' : '0'};">
+                <span style="font-size: 0.84rem; font-weight: 800; color: #065F46; display: inline-flex; align-items: center; gap: 6px;">
+                    <i class="fa-solid fa-camera text-success"></i> Uploaded Kirana Parchi
+                </span>
+                ${resolvedUrl ? `<button type="button" class="parchi-view-full-btn" ${dataAttrs} onclick="window.openParchiPhotoViewerFromEl(this)" style="background: #047857; color: #FFFFFF; border: none; border-radius: 7px; padding: 4px 10px; font-size: 0.76rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;"><i class="fa-solid fa-expand"></i> View Full Photo</button>` : ''}
+            </div>
+            ${resolvedUrl ? `
+                <div style="margin-bottom: ${escNote ? '8px' : '0'}; text-align: center;">
+                    <img src="${window._escParchiHtml(resolvedUrl)}" alt="Uploaded Kirana Parchi" ${dataAttrs} onclick="window.openParchiPhotoViewerFromEl(this)" onerror="this.style.display='none'" style="max-width: 100%; max-height: 240px; border-radius: 10px; border: 2px solid #10B981; cursor: pointer; object-fit: contain; background: #FFFFFF;">
+                    <div style="font-size: 0.72rem; color: #047857; margin-top: 4px; font-weight: 600;">Tap photo to view full size &amp; zoom</div>
+                </div>
+            ` : ''}
+            ${escNote ? `<div style="font-size: 0.82rem; color: #064E3B; background: #FFFFFF; border: 1px solid #A7F3D0; border-radius: 8px; padding: 7px 10px;"><strong><i class="fa-solid fa-pen-to-square"></i> List Note:</strong> ${escNote}</div>` : ''}
+        </div>
+    `;
+};
+
 function renderLiveNotificationsList() {
     const container = document.getElementById('liveNotificationsList');
     if (!container) return;
@@ -10983,6 +14216,7 @@ function renderLiveNotificationsList() {
                             <div><i class="fa-solid fa-location-dot text-danger"></i> <strong>Address:</strong> ${cAddr}</div>
                             <div><i class="fa-solid fa-cart-flatbed text-success"></i> <strong>Your Items:</strong> ${itemsStr || 'Kirana items'}</div>
                         </div>
+                        ${window._buildOrderParchiCardHtml(o, relevantItems)}
 
                         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                             <button class="btn btn-primary btn-sm" onclick="closeLiveNotificationModal(); openBookingTrackingModal();">
@@ -11594,25 +14828,34 @@ function renderMyOrders() {
                             return '<p style="color: #64748B; font-size: 0.8rem; margin: 4px 0;">Item details unavailable</p>';
                         }
                         return rawItems.map(item => {
-                            const img = item.image || 'dropzyy-logo.png';
+                            const rawImg = item.parchi_image || item.image || 'dropzyy-logo.png';
+                            const img = window._resolveParchiImgUrl ? window._resolveParchiImgUrl(rawImg) : rawImg;
+                            const thumbAttrs = window._parchiThumbAttrs ? window._parchiThumbAttrs(item, `Kirana Parchi — Order #${order.id || ''}`) : '';
                             const title = item.title || item.baseTitle || 'Product';
                             const sup = item.supplierName || item.supplier_company_name || item.supplier_name || 'Dropzyy Partner';
                             const q = item.qty || item.quantity || 1;
                             const p = parseFloat(item.price || 0);
                             const lineTotal = (p * q).toFixed(2);
+                            const rawPid = String(item.baseProductId || item.product_id || item.id || '').replace(/__v_.*$/, '');
+                            const isParchi = Boolean(item.is_parchi || item.parchi_image || rawPid.startsWith('parchi_'));
+                            const canRateItem = order.status !== 'Cancelled' && !isParchi && rawPid && state.products.some(pr => String(pr.id).replace(/__v_.*$/, '') === rawPid);
+                            const safeRatePid = rawPid.replace(/'/g, "\\'");
                             return `
                                 <div class="order-item-row" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #FFF; border: 1px solid #E2E8F0; border-radius: 8px;">
                                     <div style="display: flex; align-items: center; gap: 8px;">
-                                        <img src="${img}" alt="${title}" onerror="this.src='dropzyy-logo.png'" class="order-item-img" style="width: 40px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid #E2E8F0; flex-shrink: 0;">
+                                        <img src="${img}" alt="${title}"${thumbAttrs} onerror="this.src='dropzyy-logo.png'" class="order-item-img" style="width: 40px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid #E2E8F0; flex-shrink: 0;${thumbAttrs ? ' cursor: pointer;' : ''}">
                                         <div class="order-item-info">
                                             <h5 style="margin: 0; font-size: 0.86rem; font-weight: 700; color: #0F172A;">${title}</h5>
                                             <span class="order-item-supplier" style="font-size: 0.72rem; color: #64748B;">Supplier: <strong>${sup}</strong> • ₹${p} × ${q}</span>
                                         </div>
                                     </div>
-                                    <strong style="font-size: 0.88rem; color: #0F172A; white-space: nowrap;">₹${lineTotal}</strong>
+                                    <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                                        ${canRateItem ? `<button type="button" class="order-rate-item-btn" onclick="openQuickView('${safeRatePid}', { focusRating: true })"><i class="fa-solid fa-star"></i> Rate</button>` : ''}
+                                        <strong style="font-size: 0.88rem; color: #0F172A; white-space: nowrap;">₹${lineTotal}</strong>
+                                    </div>
                                 </div>
                             `;
-                        }).join('');
+                        }).join('') + window._buildOrderParchiCardHtml(order, rawItems);
                     })()}
                 </div>
                 <div class="order-footer">
@@ -12068,7 +15311,6 @@ window.exportAdminOrdersToExcel = function() {
     // Direct link trigger with authorization header or fallback link
     fetch(`${API_BASE_URL}/admin/orders/export-excel`, {
         headers: {
-            'X-Admin-Role': 'admin',
             ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         }
     })
@@ -12171,7 +15413,6 @@ window.executeClearAdminOrders = async function() {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-Admin-Role': 'admin',
                 ...(token ? { 'Authorization': `Bearer ${token}` } : {})
             },
             body: JSON.stringify({ scope: 'all' })
@@ -12425,7 +15666,9 @@ function renderBookingTracking(searchQuery = '') {
                         return '<p style="color: #64748B; font-size: 0.8rem; margin: 4px 0;">No items from your store in this order.</p>';
                     }
                     return rawItems.map(item => {
-                        const img = item.image || 'dropzyy-logo.png';
+                        const rawImg = item.parchi_image || item.image || 'dropzyy-logo.png';
+                        const img = window._resolveParchiImgUrl ? window._resolveParchiImgUrl(rawImg) : rawImg;
+                        const thumbAttrs = window._parchiThumbAttrs ? window._parchiThumbAttrs(item, `Kirana Parchi — Order #${order.id || ''}`) : '';
                         const title = item.title || item.baseTitle || 'Product';
                         const sup = item.supplierName || item.supplier_company_name || item.supplier_name || 'Dropzyy Partner';
                         const q = item.qty || item.quantity || 1;
@@ -12434,7 +15677,7 @@ function renderBookingTracking(searchQuery = '') {
                         return `
                             <div class="order-item-row" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; background-color: #fff; border: 1px solid var(--border-light); padding: 6px 10px; border-radius: 8px;">
                                 <div style="display: flex; align-items: center; gap: 8px;">
-                                    <img src="${img}" alt="${title}" class="order-item-img" onerror="this.src='dropzyy-logo.png'" style="width: 40px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid #E2E8F0; flex-shrink: 0;">
+                                    <img src="${img}" alt="${title}"${thumbAttrs} class="order-item-img" onerror="this.src='dropzyy-logo.png'" style="width: 40px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid #E2E8F0; flex-shrink: 0;${thumbAttrs ? ' cursor: pointer;' : ''}">
                                     <div class="order-item-info">
                                         <h5 style="margin: 0; font-size: 0.86rem; font-weight: 700; color: #0F172A;">${title} (x${q})</h5>
                                         <span class="order-item-supplier" style="font-size: 0.72rem; color: #64748B;">Supplier: <strong>${sup}</strong> • ₹${p} each</span>
@@ -12445,7 +15688,7 @@ function renderBookingTracking(searchQuery = '') {
                                 </div>
                             </div>
                         `;
-                    }).join('');
+                    }).join('') + window._buildOrderParchiCardHtml(order, rawItems);
                 })()}
             </div>
 
@@ -12580,21 +15823,41 @@ window.resendOrderEmailJSBill = function(orderId) {
     });
 };
 
-window.downloadOrderPDF = function(orderId) {
+window.downloadOrderPDF = async function(orderId) {
     const order = state.ordersHistory.find(o => o.id === orderId);
     if (!order) return;
 
     showToast(`📩 Downloading PDF Bill Invoice for Order #${orderId}...`, 'info');
 
-    // Direct File Download Trigger
-    const downloadUrl = `${API_BASE_URL}/orders/${orderId}/pdf`;
-    const a = document.createElement('a');
-    a.href = downloadUrl;
-    a.download = `Dropzyy_Invoice_${order.id}.pdf`;
-    a.target = '_blank';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    const downloadUrl = `${API_BASE_URL}/orders/${encodeURIComponent(orderId)}/pdf`;
+    try {
+        const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token))
+            || sessionStorage.getItem('dropzyy_auth_token')
+            || localStorage.getItem('dropzyy_auth_token');
+        const headers = {};
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        const res = await fetch(downloadUrl, { headers });
+        if (!res.ok) {
+            let errMsg = 'Unable to download PDF invoice. Please sign in and try again.';
+            try {
+                const ej = await res.json();
+                if (ej && ej.detail) errMsg = ej.detail;
+            } catch (e) {}
+            showToast(errMsg, 'error');
+            return;
+        }
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `Dropzyy_Invoice_${order.id}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err) {
+        showToast('Network error downloading PDF invoice.', 'error');
+    }
 };
 
 function renderSearchSuggestions(query, isMobile) {
@@ -12607,63 +15870,103 @@ function renderSearchSuggestions(query, isMobile) {
     }
 
     const search = query.toLowerCase();
+    const curMode = (typeof state !== 'undefined' && state.storeMode) ? state.storeMode : 'kirana';
+    const isAdminOrSup = Boolean(state.currentUser && ['admin', 'sub_admin', 'supplier'].includes(String(state.currentUser.role || '').toLowerCase()));
     const suggestions = state.products.filter(p => {
-        return isProductOnline(p) && (
-            (p.title && p.title.toLowerCase().includes(search)) || 
-            (p.category && p.category.toLowerCase().includes(search))
+        if (!isProductOnline(p)) return false;
+        if (!isAdminOrSup && typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(p)) return false;
+        if (curMode && curMode !== 'all' && typeof window.getProductStoreSegment === 'function') {
+            if (window.getProductStoreSegment(p) !== curMode) return false;
+        }
+        return (
+            (p.title && p.title.toLowerCase().includes(search)) ||
+            (p.category && p.category.toLowerCase().includes(search)) ||
+            (p.description && p.description.toLowerCase().includes(search)) ||
+            (p.unit && p.unit.toLowerCase().includes(search)) ||
+            (Array.isArray(p.variants) && p.variants.some(v => String(v?.name || '').toLowerCase().includes(search))) ||
+            (p.badge && p.badge.toLowerCase().includes(search))
         );
-    }).slice(0, 5); // Max 5 suggestions
+    }).slice(0, 6); // Max 6 mode-scoped suggestions
 
     if (suggestions.length === 0) {
-        container.innerHTML = '<div style="padding: 14px 16px; color: #64748B; font-weight: 600; background: #FFFFFF; text-align: center;">No matching Kirana items found...</div>';
+        const emptySearchText = curMode === 'kirana'
+            ? 'No matching Kirana or Grocery items found...'
+            : (curMode === 'food' ? 'No matching Food dishes or Hotels found...' : 'No matching items found...');
+        container.innerHTML = `<div style="padding: 14px 16px; color: #64748B; font-weight: 600; background: #FFFFFF; text-align: center;">${emptySearchText}</div>`;
     } else {
-        container.innerHTML = suggestions.map(product => `
+        container.innerHTML = suggestions.map(product => {
+            const vInfo = window._getActiveProductVariant(product);
+            const unitLabel = vInfo.hasVariants ? product.variants.map(v => v.name).join(' / ') : (product.unit || '');
+            return `
             <div class="search-suggestion-item" onclick="selectSuggestion('${product.id}')" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #FFFFFF; border-bottom: 1px solid #F1F5F9; cursor: pointer;">
                 <div style="display: flex; align-items: center; gap: 12px;">
-                    <img src="${product.image}" class="search-suggestion-img" style="width: 44px; height: 44px; border-radius: 8px; object-fit: cover; border: 1px solid #E2E8F0;" alt="">
+                    <img src="${product.image}" class="search-suggestion-img" style="width: 44px; height: 44px; border-radius: 8px; object-fit: contain; background: #FFFFFF; border: 1px solid #E2E8F0;" alt="">
                     <div class="search-suggestion-info">
                         <span class="search-suggestion-title" style="font-weight: 700; font-size: 0.95rem; color: #0F172A;">${product.title}</span>
-                        <span class="search-suggestion-category" style="font-size: 0.78rem; color: #059669; font-weight: 600;">${product.category.toUpperCase()} • ${product.unit || ''}</span>
+                        <span class="search-suggestion-category" style="font-size: 0.78rem; color: #059669; font-weight: 600;">${String(product.category || '').toUpperCase()} • ${unitLabel}</span>
                     </div>
                 </div>
                 <div style="font-weight: 800; font-size: 1rem; color: #059669; background: #ECFDF5; padding: 4px 10px; border-radius: 20px;">
-                    ₹${product.price}
+                    ₹${vInfo.price}
                 </div>
             </div>
-        `).join('');
+        `;
+        }).join('');
     }
     container.classList.remove('hidden');
 }
 
 window.selectSuggestion = function(productId) {
-    const product = state.products.find(p => p.id === productId);
+    const product = state.products.find(p => String(p.id) === String(productId));
     if (!product) return;
-    
+
     state.searchQuery = product.title;
+    state.activeCategory = 'all';
+    state.activeShelfFilter = null;
     if (searchInput) searchInput.value = product.title;
     if (mobileSearchInput) mobileSearchInput.value = product.title;
     if (clearSearchBtn) clearSearchBtn.classList.remove('hidden');
-    
+
     if (searchSuggestions) searchSuggestions.classList.add('hidden');
     if (mobileSearchSuggestions) mobileSearchSuggestions.classList.add('hidden');
-    
+
+    if (typeof renderCategories === 'function') renderCategories();
+    if (typeof renderCategoryPills === 'function') renderCategoryPills();
     renderProducts();
-    
+
     const section = document.getElementById('productsSection');
-    if(section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
 
 /* ==========================================
    Category Management (Supplier & Admin Feature)
    ========================================== */
-window.populateCategoryDropdowns = function() {
+window.populateCategoryDropdowns = function(modeHint = null) {
     const select = document.getElementById('prodCategory');
     if (!select) return;
     const currentVal = select.value;
-    const activeCats = CATEGORIES.filter(c => c.id !== 'all');
+    let activeCats = CATEGORIES.filter(c => c.id !== 'all');
     const isSupplier = state.currentUser && state.currentUser.role === 'supplier';
+    const isMandiMgr = state.currentUser && window.isMandiAccountUser(state.currentUser);
+    const supStoreType = isSupplier ? window.getStoreType(state.currentUser) : null;
+    const isKiranaScope = modeHint === 'kirana' || isMandiMgr || supStoreType === 'kirana';
+    const isFoodScope = modeHint === 'food' || (!isMandiMgr && supStoreType === 'restaurant');
     const currentSupplierName = isSupplier ? (state.currentUser.supplier_company_name || state.currentUser.full_name || state.currentUser.username) : null;
+
+    if (isKiranaScope) {
+        const filtered = activeCats.filter(c => {
+            const seg = window.getCategorySegment(c);
+            return seg === 'kirana' || seg === 'both' || seg === 'all';
+        });
+        if (filtered.length > 0) activeCats = filtered;
+    } else if (isFoodScope) {
+        const filtered = activeCats.filter(c => {
+            const seg = window.getCategorySegment(c);
+            return seg === 'food' || seg === 'both' || seg === 'all';
+        });
+        if (filtered.length > 0) activeCats = filtered;
+    }
 
     if (isSupplier && currentSupplierName) {
         const myCats = activeCats.filter(c => c.created_by_supplier && c.created_by_supplier.toLowerCase() === currentSupplierName.toLowerCase());
@@ -12675,7 +15978,7 @@ window.populateCategoryDropdowns = function() {
             html += myCats.map(c => `<option value="${c.id}">⭐ ${c.name}</option>`).join('');
             html += `</optgroup>`;
         }
-        html += `<optgroup label="🌐 Global & Other Categories">`;
+        html += `<optgroup label="${isKiranaScope ? '🛒 Kirana & Grocery Categories' : '🌐 Global & Other Categories'}">`;
         html += otherCats.map(c => `<option value="${c.id}">${c.name}${c.created_by_supplier ? ` (${c.created_by_supplier})` : ''}</option>`).join('');
         html += `</optgroup>`;
         select.innerHTML = html;
@@ -12717,8 +16020,11 @@ window.openAdminCategoriesModal = async function() {
     }
 
     const subtitle = document.getElementById('adminCategoriesSubtitle');
+    const isKiranaSup = isSupplier && (window.isMandiAccountUser(state.currentUser) || window.getStoreType(state.currentUser) === 'kirana');
     if (subtitle) {
-        if (isSupplier) {
+        if (isKiranaSup) {
+            subtitle.innerHTML = `Add &amp; manage Kirana &amp; Grocery categories for <strong style="color: #047857;">${companyName}</strong>`;
+        } else if (isSupplier) {
             subtitle.innerHTML = `Add & manage menu categories for your restaurant: <strong style="color: #047857;">${companyName}</strong>`;
         } else {
             subtitle.textContent = 'Add new store categories (e.g. Hotel Dishes, Cold Drinks, Bakery) for products';
@@ -12731,11 +16037,11 @@ window.openAdminCategoriesModal = async function() {
             scopeContainer.innerHTML = `
                 <div style="background: #ECFDF5; border: 1.5px solid #10B981; border-radius: 10px; padding: 12px 16px; display: flex; align-items: center; gap: 12px;">
                     <div style="width: 38px; height: 38px; border-radius: 50%; background: #10B981; color: white; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0;">
-                        <i class="fa-solid fa-store"></i>
+                        <i class="fa-solid ${isKiranaSup ? 'fa-basket-shopping' : 'fa-store'}"></i>
                     </div>
                     <div>
-                        <div style="font-weight: 800; color: #065F46; font-size: 0.95rem;">Restaurant Category Creator</div>
-                        <div style="font-size: 0.82rem; color: #047857;">Categories created here are automatically linked to <strong>${companyName}</strong>! When customers select your restaurant, they can view your menu grouped by these categories.</div>
+                        <div style="font-weight: 800; color: #065F46; font-size: 0.95rem;">${isKiranaSup ? 'Kirana Category Creator' : 'Restaurant Category Creator'}</div>
+                        <div style="font-size: 0.82rem; color: #047857;">Categories created here are automatically linked to <strong>${companyName}</strong>!</div>
                     </div>
                 </div>
             `;
@@ -12894,7 +16200,7 @@ function renderCategoryPills() {
     const pillsContainer = document.getElementById('categoryPills');
     if (!pillsContainer) return;
     
-    let catsToDisplay = CATEGORIES.filter(c => c.id === 'all' || (window.getCategoryItemCount ? window.getCategoryItemCount(c.id) > 0 : true));
+    let catsToDisplay = CATEGORIES.filter(c => window.getCategoryForMode(c) && (c.id === 'all' || (window.getCategoryItemCount ? window.getCategoryItemCount(c.id) > 0 : true)));
     if (state.activeSupplierFilter) {
         const restProducts = state.products.filter(p => doesProductBelongToSupplier(p, state.activeSupplierFilter) && isProductOnline(p));
         const restCatKeys = new Set(restProducts.map(p => (p.category || 'general').toLowerCase()));
@@ -12912,6 +16218,7 @@ function renderCategoryPills() {
             pillsContainer.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             state.activeCategory = btn.dataset.category;
+            state.activeShelfFilter = null;
             renderProducts();
         });
     });
@@ -13294,10 +16601,18 @@ window.fetchDeliverySettingsFromAPI = async function() {
                     description: data.description || '',
                     per_km_rate: parseFloat(data.per_km_rate !== undefined ? data.per_km_rate : 10),
                     base_km: parseFloat(data.base_km !== undefined ? data.base_km : 2),
-                    base_delivery_fee: parseFloat(data.base_delivery_fee !== undefined ? data.base_delivery_fee : 20)
+                    base_delivery_fee: parseFloat(data.base_delivery_fee !== undefined ? data.base_delivery_fee : 20),
+                    direct_mandi_open: data.direct_mandi_open !== false,
+                    parchi_enabled: data.parchi_enabled !== false
                 };
                 /* cleaned */
-if (typeof updateCartUI === 'function') updateCartUI();
+                if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+                if (typeof window.renderAdminPlatformControls === 'function') window.renderAdminPlatformControls();
+                if (typeof renderRestaurants === 'function') renderRestaurants();
+                if (typeof renderCategories === 'function') renderCategories();
+                if (typeof renderCategoryPills === 'function') renderCategoryPills();
+                if (typeof renderProducts === 'function') renderProducts();
+                if (typeof updateCartUI === 'function') updateCartUI();
             }
         }
     } catch (e) {
@@ -13561,6 +16876,8 @@ window.saveDeliverySettings = async function(event) {
         base_km: baseKmVal,
         base_delivery_fee: baseFeeVal,
         per_km_rate: perKmRateVal,
+        direct_mandi_open: (typeof window.isDirectMandiOnline === 'function') ? window.isDirectMandiOnline() : true,
+        parchi_enabled: (typeof window.isParchiFeatureEnabled === 'function') ? window.isParchiFeatureEnabled() : true,
         description: `Configured: ${cType} mode (Threshold: ${thresholdVal}, Fee: ${feeVal}, PerKM: ${perKmRateVal}/km)`
     };
 
@@ -13763,7 +17080,7 @@ async function renderDataAnalyticsDashboard() {
     const partnerSuppliers = registeredUsers.filter(u => u.role === 'supplier' || u.supplier_company_name);
     partnerSuppliers.forEach(sup => {
         const sName = (sup.supplier_company_name || sup.username || sup.full_name || '').trim();
-        if (sName && !sName.toLowerCase().includes('dropzyy direct') && !sName.toLowerCase().includes('direct mandi')) {
+        if (sName && !window.isPlatformDirectName(sName)) {
             restaurantsMap[sName] = {
                 name: sName,
                 total_orders: 0,
@@ -13815,7 +17132,7 @@ async function renderDataAnalyticsDashboard() {
             const cat = i.category || 'Kirana Staples';
             categoryMap[cat] = (categoryMap[cat] || 0) + (i.qty || i.quantity || 1);
 
-            const rName = (i.supplier_company_name || i.supplier_name || i.supplierName || 'Dropzyy Direct Mandi').trim();
+            const rName = window.formatDisplayStoreName(i.supplier_company_name || i.supplier_name || i.supplierName || 'Dropzyy');
             seenRestaurantsInOrder.add(rName);
 
             const itemPrice = parseFloat(i.price || 0);
@@ -14106,7 +17423,320 @@ async function renderDataAnalyticsDashboard() {
             }
         });
     }
+
+    if (typeof window.loadAdminProductInsights === 'function') {
+        window.loadAdminProductInsights();
+    }
 }
+
+
+/* ==========================================
+   Shared Product Ratings, Feedback & Best-Selling Insights
+   ========================================== */
+window._insightsPanelUiState = window._insightsPanelUiState || {};
+window._productInsightsById = window._productInsightsById || {};
+window._latestProductInsightsData = null;
+
+window.fetchProductInsights = async function(storeFilter = '') {
+    const token = typeof window._getAuthTokenForRatings === 'function' ? window._getAuthTokenForRatings() : '';
+    if (!token) return null;
+    try {
+        const cleanStore = String(storeFilter || '').trim();
+        const qs = cleanStore && cleanStore !== 'all' ? `?store=${encodeURIComponent(cleanStore)}` : '';
+        const res = await fetchWithTimeout(`${API_BASE_URL}/analytics/product-insights${qs}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, 10000);
+        if (!res || !res.ok) return null;
+        const data = await res.json();
+        window._latestProductInsightsData = data;
+        if (!cleanStore || cleanStore === 'all') {
+            const map = {};
+            (data.all_products || []).forEach(p => {
+                if (p && p.product_id) map[String(p.product_id).replace(/__v_.*$/, '')] = p;
+            });
+            window._productInsightsById = map;
+        }
+        return data;
+    } catch (err) {
+        console.warn('Product insights fetch warning:', err);
+        return null;
+    }
+};
+
+window.switchInsightsPanelTab = function(containerId, tabName) {
+    const st = window._insightsPanelUiState[containerId] || { tab: 'overview', starFilter: 'all', store: 'all', data: null, opts: {} };
+    st.tab = tabName || 'overview';
+    window._insightsPanelUiState[containerId] = st;
+    if (st.data) window.renderInsightsPanel(containerId, st.data, st.opts);
+};
+
+window.setInsightsFeedbackFilter = function(containerId, starFilter) {
+    const st = window._insightsPanelUiState[containerId] || { tab: 'overview', starFilter: 'all', store: 'all', data: null, opts: {} };
+    st.starFilter = starFilter || 'all';
+    window._insightsPanelUiState[containerId] = st;
+    if (st.data) window.renderInsightsPanel(containerId, st.data, st.opts);
+};
+
+window.onAdminInsightsStoreChange = async function(containerId, storeVal) {
+    const st = window._insightsPanelUiState[containerId] || { tab: 'overview', starFilter: 'all', store: 'all', data: null, opts: {} };
+    st.store = storeVal || 'all';
+    window._insightsPanelUiState[containerId] = st;
+    const data = await window.fetchProductInsights(st.store);
+    if (data) window.renderInsightsPanel(containerId, data, st.opts);
+};
+
+window.adminRemoveInsightFeedback = async function(productId, ratingId, containerId) {
+    const token = typeof window._getAuthTokenForRatings === 'function' ? window._getAuthTokenForRatings() : '';
+    if (!token) return;
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(productId)}/ratings?rating_id=${encodeURIComponent(ratingId)}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, 8000);
+        if (!res || !res.ok) {
+            showToast('Could not remove rating entry.', 'info');
+            return;
+        }
+        const summary = await res.json();
+        if (typeof window._applyProductRatingSummaryToState === 'function') {
+            window._applyProductRatingSummaryToState(productId, summary);
+        }
+        const st = window._insightsPanelUiState[containerId] || {};
+        const data = await window.fetchProductInsights(st.store || '');
+        if (data) window.renderInsightsPanel(containerId, data, st.opts || {});
+        if (typeof window.renderFilteredSupplierProductsList === 'function') window.renderFilteredSupplierProductsList();
+        showToast('Customer rating removed.', 'info');
+    } catch (e) {
+        showToast('Error deleting feedback.', 'info');
+    }
+};
+
+window._buildInsightsProductRowHtml = function(item, mode, rankIdx) {
+    const esc = window._escapeRatingText || (s => String(s || ''));
+    const safePid = String(item.product_id || '').replace(/'/g, "\\'");
+    const ratNum = Number(item.average_rating || 0);
+    const revCnt = Number(item.reviews_count || 0);
+    const soldNum = Number(item.units_sold || 0);
+    const revVal = Number(item.revenue || 0);
+    const badgeRight = mode === 'rated'
+        ? `<span class="sup-metric-pill-rating"><i class="fa-solid fa-star" style="color:#F59E0B;"></i> ${ratNum.toFixed(1)} (${revCnt})</span>`
+        : `<span class="sup-metric-pill-sold">#${rankIdx + 1} • ${soldNum} sold • ₹${Math.round(revVal)}</span>`;
+    const subMetric = mode === 'rated'
+        ? `${soldNum > 0 ? `${soldNum} sold • ₹${Math.round(revVal)}` : '0 units sold yet'}${item.latest_review ? ` • "${esc(item.latest_review.slice(0, 60))}"` : ''}`
+        : `${revCnt > 0 ? `⭐ ${ratNum.toFixed(1)} (${revCnt} reviews)` : '☆ No ratings yet'} • ${item.orders_count || 0} order${(item.orders_count || 0) === 1 ? '' : 's'}`;
+    return `
+        <div class="insights-row">
+            <img src="${esc(item.image || 'dropzyy-logo.png')}" alt="${esc(item.title)}" onerror="this.src='dropzyy-logo.png'">
+            <div class="insights-row-main">
+                <div class="insights-row-title" title="${esc(item.title)}">${esc(item.title)}</div>
+                <div class="insights-row-meta">${esc(item.supplier_name || 'Dropzyy')} • ${subMetric}</div>
+            </div>
+            <div style="display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0;">
+                ${badgeRight}
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openQuickView('${safePid}', { focusRating: true })" style="padding:2px 8px; font-size:0.7rem; border-radius:6px; font-weight:700;">View</button>
+            </div>
+        </div>
+    `;
+};
+
+window.renderInsightsPanel = function(containerId, data, opts = {}) {
+    const el = document.getElementById(containerId);
+    if (!el || !data) return;
+    const esc = window._escapeRatingText || (s => String(s || ''));
+    const prev = window._insightsPanelUiState[containerId] || {};
+    const uiState = {
+        tab: prev.tab || 'overview',
+        starFilter: prev.starFilter || 'all',
+        store: prev.store || 'all',
+        data: data,
+        opts: opts
+    };
+    window._insightsPanelUiState[containerId] = uiState;
+
+    const sum = data.summary || {};
+    const topRated = Array.isArray(data.top_rated_products) ? data.top_rated_products : [];
+    const topSelling = Array.isArray(data.top_selling_products) ? data.top_selling_products : [];
+    const rawFeedback = Array.isArray(data.recent_feedback) ? data.recent_feedback : [];
+    const filteredFeedback = rawFeedback.filter(f => {
+        const rv = Number(f.rating || 0);
+        if (uiState.starFilter === '5') return rv >= 4.5;
+        if (uiState.starFilter === '4plus') return rv >= 4.0;
+        if (uiState.starFilter === 'low') return rv <= 3.0;
+        return true;
+    });
+
+    const isAdminUser = Boolean(opts.isAdmin && state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin'));
+    const stores = Array.isArray(sum.stores) ? sum.stores : [];
+    const storePickerHtml = isAdminUser ? `
+        <select id="${containerId}_storeSelect" onchange="window.onAdminInsightsStoreChange('${containerId}', this.value)" style="padding:6px 10px; border-radius:8px; border:1.5px solid #CBD5E1; font-size:0.78rem; font-weight:700; background:#FFFFFF; color:#0F172A;">
+            <option value="all" ${uiState.store === 'all' ? 'selected' : ''}>All Stores (${stores.length})</option>
+            ${stores.map(s => `<option value="${esc(s)}" ${uiState.store.toLowerCase() === s.toLowerCase() ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+        </select>
+    ` : '';
+
+    const tabBtn = (key, label, icon) => `
+        <button type="button" class="insights-tab-btn ${uiState.tab === key ? 'active' : ''}" onclick="window.switchInsightsPanelTab('${containerId}', '${key}')">
+            <i class="${icon}"></i> ${label}
+        </button>
+    `;
+
+    const highRatedBlock = `
+        <div class="insights-subcard">
+            <h5><span><i class="fa-solid fa-star text-warning"></i> High-Rated Items</span><span style="font-size:0.72rem; color:#64748B;">${topRated.length} rated</span></h5>
+            <div class="insights-list">
+                ${topRated.length ? topRated.slice(0, uiState.tab === 'overview' ? 5 : 25).map((it, i) => window._buildInsightsProductRowHtml(it, 'rated', i)).join('') : '<div style="padding:14px; text-align:center; color:#64748B; font-size:0.8rem;">No customer ratings submitted yet.</div>'}
+            </div>
+        </div>
+    `;
+
+    const bestSellingBlock = `
+        <div class="insights-subcard">
+            <h5><span><i class="fa-solid fa-fire text-danger"></i> Best / Large Selling Items</span><span style="font-size:0.72rem; color:#64748B;">${topSelling.length} selling</span></h5>
+            <div class="insights-list">
+                ${topSelling.length ? topSelling.slice(0, uiState.tab === 'overview' ? 5 : 25).map((it, i) => window._buildInsightsProductRowHtml(it, 'selling', i)).join('') : '<div style="padding:14px; text-align:center; color:#64748B; font-size:0.8rem;">No active/delivered sales recorded yet.</div>'}
+            </div>
+        </div>
+    `;
+
+    const feedbackBlock = `
+        <div class="insights-subcard" style="grid-column: 1 / -1;">
+            <h5>
+                <span><i class="fa-solid fa-comments text-primary"></i> Customer Feedback &amp; Reviews (${filteredFeedback.length})</span>
+                <span style="display:inline-flex; gap:4px; flex-wrap:wrap;">
+                    <button type="button" class="insights-tab-btn ${uiState.starFilter === 'all' ? 'active' : ''}" style="padding:3px 8px; font-size:0.7rem;" onclick="window.setInsightsFeedbackFilter('${containerId}', 'all')">All</button>
+                    <button type="button" class="insights-tab-btn ${uiState.starFilter === '5' ? 'active' : ''}" style="padding:3px 8px; font-size:0.7rem;" onclick="window.setInsightsFeedbackFilter('${containerId}', '5')">5★</button>
+                    <button type="button" class="insights-tab-btn ${uiState.starFilter === '4plus' ? 'active' : ''}" style="padding:3px 8px; font-size:0.7rem;" onclick="window.setInsightsFeedbackFilter('${containerId}', '4plus')">4★+</button>
+                    <button type="button" class="insights-tab-btn ${uiState.starFilter === 'low' ? 'active' : ''}" style="padding:3px 8px; font-size:0.7rem;" onclick="window.setInsightsFeedbackFilter('${containerId}', 'low')">≤3★ Alert</button>
+                </span>
+            </h5>
+            <div class="insights-list">
+                ${filteredFeedback.length ? filteredFeedback.slice(0, uiState.tab === 'overview' ? 6 : 50).map(fb => {
+                    const sNum = Math.max(1, Math.min(5, Math.round(Number(fb.rating || 0))));
+                    const starsHtml = '<i class="fa-solid fa-star" style="color:#F59E0B;"></i>'.repeat(sNum) + '<i class="fa-regular fa-star" style="color:#CBD5E1;"></i>'.repeat(5 - sNum);
+                    const dStr = fb.updated_at ? new Date(fb.updated_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+                    const safePid = String(fb.product_id || '').replace(/'/g, "\\'");
+                    const safeRid = String(fb.id || '').replace(/'/g, "\\'");
+                    return `
+                        <div class="insights-feedback-card">
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                    <strong style="font-size:0.82rem; color:#0F172A;">${esc(fb.reviewer_name)}</strong>
+                                    ${fb.verified_purchase ? '<span class="qv-verified-badge"><i class="fa-solid fa-circle-check"></i> Verified Buyer</span>' : ''}
+                                    <span style="font-size:0.74rem; color:#059669; font-weight:700;">on ${esc(fb.product_title)}</span>
+                                    <span style="font-size:0.7rem; background:#EFF6FF; color:#1D4ED8; padding:1px 6px; border-radius:6px; font-weight:700;">${esc(fb.supplier_name)}</span>
+                                </div>
+                                <div style="display:flex; align-items:center; gap:6px;">
+                                    <span style="font-size:0.74rem; color:#64748B;">${starsHtml} ${dStr ? `• ${dStr}` : ''}</span>
+                                    ${isAdminUser ? `<button type="button" onclick="window.adminRemoveInsightFeedback('${safePid}', '${safeRid}', '${containerId}')" title="Admin: Remove review" style="border:1px solid #FECACA; background:#FEF2F2; color:#DC2626; border-radius:6px; padding:2px 7px; font-size:0.68rem; font-weight:700; cursor:pointer;">Remove</button>` : ''}
+                                </div>
+                            </div>
+                            <div style="font-size:0.8rem; color:#334155;">
+                                ${fb.review ? `"${esc(fb.review)}"` : `<em>Rated ${sNum}/5 stars (no written comment)</em>`}
+                            </div>
+                        </div>
+                    `;
+                }).join('') : '<div style="padding:14px; text-align:center; color:#64748B; font-size:0.8rem;">No matching customer feedback yet.</div>'}
+            </div>
+        </div>
+    `;
+
+    let bodyHtml = '';
+    if (uiState.tab === 'rated') {
+        bodyHtml = `<div class="insights-split-grid">${highRatedBlock}</div>`;
+    } else if (uiState.tab === 'selling') {
+        bodyHtml = `<div class="insights-split-grid">${bestSellingBlock}</div>`;
+    } else if (uiState.tab === 'feedback') {
+        bodyHtml = `<div class="insights-split-grid">${feedbackBlock}</div>`;
+    } else {
+        bodyHtml = `<div class="insights-split-grid">${highRatedBlock}${bestSellingBlock}${feedbackBlock}</div>`;
+    }
+
+    el.innerHTML = `
+        <div class="insights-head-row">
+            <div>
+                <h4 style="margin:0; font-size:1rem; font-weight:800; color:#0F172A; display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                    <i class="fa-solid fa-award text-warning"></i> Customer Ratings, Feedback &amp; Best Sellers
+                    <span class="badge" style="background:#ECFDF5; color:#065F46; border:1px solid #A7F3D0; font-size:0.7rem; padding:2px 8px; border-radius:999px;">${esc(data.scope || 'All Stores')}</span>
+                </h4>
+                <span style="font-size:0.76rem; color:#64748B;">Live product ratings, customer reviews &amp; highest selling items from orders</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                ${storePickerHtml}
+            </div>
+        </div>
+
+        <div class="insights-kpi-row">
+            <div class="insights-kpi-box">
+                <div class="kpi-lbl">Avg Customer Rating</div>
+                <div class="kpi-val" style="color:#B45309;">${sum.total_reviews > 0 ? `${Number(sum.average_rating).toFixed(1)} ★` : '—'}</div>
+                <div class="kpi-sub">${sum.total_reviews || 0} total review${(sum.total_reviews || 0) === 1 ? '' : 's'}</div>
+            </div>
+            <div class="insights-kpi-box">
+                <div class="kpi-lbl">Rated Products</div>
+                <div class="kpi-val">${sum.rated_products_count || 0}</div>
+                <div class="kpi-sub">Products with feedback</div>
+            </div>
+            <div class="insights-kpi-box">
+                <div class="kpi-lbl">Highest Rated Item</div>
+                <div class="kpi-val" title="${esc(sum.highest_rated_title || 'N/A')}">${esc(sum.highest_rated_title || 'N/A')}</div>
+                <div class="kpi-sub">${sum.highest_rated_score > 0 ? `${Number(sum.highest_rated_score).toFixed(1)} ★ customer score` : 'Awaiting first rating'}</div>
+            </div>
+            <div class="insights-kpi-box">
+                <div class="kpi-lbl">Large / Best Selling</div>
+                <div class="kpi-val" title="${esc(sum.top_selling_title || 'N/A')}">${esc(sum.top_selling_title || 'N/A')}</div>
+                <div class="kpi-sub">${sum.top_selling_units || 0} sold • ₹${Math.round(sum.top_selling_revenue || 0)}</div>
+            </div>
+        </div>
+
+        <div class="insights-tabs-row">
+            ${tabBtn('overview', 'Overview', 'fa-solid fa-layer-group')}
+            ${tabBtn('rated', `High Rated (${topRated.length})`, 'fa-solid fa-star')}
+            ${tabBtn('selling', `Best Sellers (${topSelling.length})`, 'fa-solid fa-fire')}
+            ${tabBtn('feedback', `Customer Feedback (${rawFeedback.length})`, 'fa-solid fa-comments')}
+        </div>
+
+        ${bodyHtml}
+    `;
+};
+
+window.loadAdminProductInsights = async function() {
+    const st = window._insightsPanelUiState['adminProductInsightsSection'] || {};
+    const data = await window.fetchProductInsights(st.store || '');
+    if (data) window.renderInsightsPanel('adminProductInsightsSection', data, { isAdmin: true });
+};
+
+window.loadSupplierDashboardInsights = async function() {
+    const isAdminUser = Boolean(state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin'));
+    const st = window._insightsPanelUiState['supplierDashboardInsightsWrap'] || {};
+    const data = await window.fetchProductInsights(isAdminUser ? (st.store || '') : '');
+    if (!data) return;
+    const sum = data.summary || {};
+    const ratEl = document.getElementById('statSupplierAvgRating');
+    const ratSub = document.getElementById('statSupplierRatingSub');
+    const soldEl = document.getElementById('statSupplierUnitsSold');
+    const soldSub = document.getElementById('statSupplierTopSellerSub');
+    if (ratEl) ratEl.textContent = sum.total_reviews > 0 ? `${Number(sum.average_rating).toFixed(1)} ★` : '—';
+    if (ratSub) ratSub.textContent = `${sum.total_reviews || 0} review${(sum.total_reviews || 0) === 1 ? '' : 's'}`;
+    if (soldEl) soldEl.textContent = `${sum.total_units_sold || 0}`;
+    if (soldSub) soldSub.textContent = sum.top_selling_units > 0 ? `Top: ${sum.top_selling_title} (${sum.top_selling_units})` : 'No sales yet';
+
+    window.renderInsightsPanel('supplierDashboardInsightsWrap', data, { isAdmin: isAdminUser });
+    if (typeof window.renderFilteredSupplierProductsList === 'function') {
+        window.renderFilteredSupplierProductsList();
+    }
+};
+
+window.loadSupplierAnalyticsInsights = async function() {
+    const isAdminUser = Boolean(state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin'));
+    const data = await window.fetchProductInsights('');
+    if (!data) return;
+    const sum = data.summary || {};
+    const avgEl = document.getElementById('supplierStatAvgRating');
+    const subEl = document.getElementById('supplierStatReviewsSub');
+    if (avgEl) avgEl.textContent = sum.total_reviews > 0 ? `${Number(sum.average_rating).toFixed(1)} ★` : '—';
+    if (subEl) subEl.textContent = `${sum.total_reviews || 0} Customer Review${(sum.total_reviews || 0) === 1 ? '' : 's'}`;
+    window.renderInsightsPanel('supplierAnalyticsInsightsSection', data, { isAdmin: isAdminUser });
+};
 
 
 /* ==========================================
@@ -14141,6 +17771,7 @@ window.openSupplierAnalyticsModal = async function() {
     }
 
     await fetchOrdersFromAPI();
+    await window.loadSupplierAnalyticsInsights();
     renderSupplierAnalyticsDashboard();
 };
 
@@ -14153,6 +17784,7 @@ window.closeSupplierAnalyticsModal = function() {
 
 window.refreshSupplierAnalyticsCharts = async function() {
     await fetchOrdersFromAPI();
+    await window.loadSupplierAnalyticsInsights();
     renderSupplierAnalyticsDashboard();
     showToast('📊 Supplier Analytics Dashboard Refreshed!', 'success');
 };
@@ -14209,11 +17841,15 @@ function renderSupplierAnalyticsDashboard() {
         if (isOffline) offlineCount++;
         else onlineCount++;
 
+        if (st === 'Cancelled') return;
+
         // Filter items to ONLY items supplied by this supplier
         const items = isSupplier ? (o.items || []).filter(i => isItemFromSupplier(i)) : (o.items || []);
 
         items.forEach(i => {
-            const pTitle = i.title || i.name || 'Kirana Product';
+            const basePid = String(i.baseProductId || i.product_id || i.id || '').replace(/__v_.*$/, '');
+            if (basePid.startsWith('parchi') || i.is_parchi) return;
+            const pTitle = i.baseTitle || i.title || i.name || 'Kirana Product';
             const qty = parseInt(i.qty || i.quantity || 1);
             const price = parseFloat(i.price || 0);
             const lineTotal = qty * price;
@@ -14222,6 +17858,7 @@ function renderSupplierAnalyticsDashboard() {
 
             if (!productMetricsMap[pTitle]) {
                 productMetricsMap[pTitle] = {
+                    productId: basePid,
                     title: pTitle,
                     category: i.category || 'Kirana Items',
                     unitsSold: 0,
@@ -14249,19 +17886,31 @@ function renderSupplierAnalyticsDashboard() {
     if (cancOrdEl) cancOrdEl.textContent = `${cancelledCount} Cancelled`;
     if (chanEl) chanEl.textContent = `${onlineCount} Online / ${offlineCount} Offline`;
 
-    // Render Product Performance Table
+    // Render Product Performance Table with live Rating & Latest Feedback
     const tableBody = document.getElementById('supplierProductTableBody');
     if (tableBody) {
-        const sortedProducts = Object.values(productMetricsMap).sort((a,b) => b.revenue - a.revenue);
-        tableBody.innerHTML = sortedProducts.map(p => `
-            <tr style="border-bottom: 1px solid #E2E8F0;">
-                <td style="padding: 10px; font-weight: 700; color: #0F172A;">${p.title}</td>
-                <td style="padding: 10px; color: #475569;">${p.category}</td>
-                <td style="padding: 10px; color: #334155; font-weight: 600;">${p.unitsSold} units</td>
-                <td style="padding: 10px; color: #059669; font-weight: 600;">${p.completedOrders} orders</td>
-                <td style="padding: 10px; font-weight: 700; color: #047857;">₹${p.revenue.toFixed(2)}</td>
-            </tr>
-        `).join('') || '<tr><td colspan="5" style="padding: 14px; text-align: center; color: #64748B;">No product sales recorded yet for your supplier account.</td></tr>';
+        const insById = window._productInsightsById || {};
+        const esc = window._escapeRatingText || (s => String(s || ''));
+        const sortedProducts = Object.values(productMetricsMap).sort((a,b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue);
+        tableBody.innerHTML = sortedProducts.map(p => {
+            const ins = insById[p.productId] || null;
+            const avgR = ins ? Number(ins.average_rating || 0) : 0;
+            const rCnt = ins ? Number(ins.reviews_count || 0) : 0;
+            const fbNote = ins && ins.latest_review ? `"${esc(ins.latest_review.slice(0, 65))}"` : '';
+            const ratCell = rCnt > 0
+                ? `<span class="sup-metric-pill-rating">⭐ ${avgR.toFixed(1)} (${rCnt})</span>${fbNote ? `<div style="font-size:0.72rem; color:#475569; margin-top:2px;">${fbNote}</div>` : ''}`
+                : `<span style="color:#94A3B8; font-size:0.76rem;">No ratings yet</span>`;
+            return `
+                <tr style="border-bottom: 1px solid #E2E8F0;">
+                    <td style="padding: 10px; font-weight: 700; color: #0F172A;">${esc(p.title)}</td>
+                    <td style="padding: 10px; color: #475569;">${esc(p.category)}</td>
+                    <td style="padding: 10px; color: #334155; font-weight: 600;">${p.unitsSold} units</td>
+                    <td style="padding: 10px; color: #059669; font-weight: 600;">${p.completedOrders} orders</td>
+                    <td style="padding: 10px; font-weight: 700; color: #047857;">₹${p.revenue.toFixed(2)}</td>
+                    <td style="padding: 10px;">${ratCell}</td>
+                </tr>
+            `;
+        }).join('') || '<tr><td colspan="6" style="padding: 14px; text-align: center; color: #64748B;">No product sales recorded yet for your supplier account.</td></tr>';
     }
 
     if (typeof Chart === 'undefined') return;
@@ -14342,10 +17991,6 @@ function renderSupplierAnalyticsDashboard() {
                       localStorage.getItem('dropzyy_auth_token') ||
                       sessionStorage.getItem('dropzyy_auth_token');
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (typeof state !== 'undefined' && state && state.currentUser && 
-            (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin')) {
-            headers['x-admin-role'] = 'admin';
-        }
         if (calState.supplierId) {
             headers['x-supplier-id'] = String(calState.supplierId);
         }
@@ -14729,8 +18374,140 @@ function renderSupplierAnalyticsDashboard() {
 // ============================================================
 
 window._headerLocationZone = { desktop: 'all', mobile: 'all' };
+window._headerLocationRegion = { desktop: null, mobile: null };
 window._headerLocationSearch = { desktop: '', mobile: '' };
 window._cartPromptZone = 'all';
+window._cartPromptRegion = null;
+
+window.getLocationRegion = function(loc) {
+    const raw = (loc && loc.region && String(loc.region).trim()) ? String(loc.region).trim() : '';
+    if (!raw || raw.toLowerCase() === 'savda') return 'Jalgaon';
+    return raw;
+};
+
+window.getAvailableRegions = function(activeOnly = true) {
+    const locs = activeOnly
+        ? (typeof window.getActiveServiceableLocations === 'function' ? window.getActiveServiceableLocations() : DEFAULT_LOCATIONS)
+        : ((typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0) ? state.serviceableLocations : DEFAULT_LOCATIONS);
+    const seen = new Set();
+    locs.forEach(l => seen.add(window.getLocationRegion(l)));
+    const arr = Array.from(seen);
+    arr.sort((a, b) => a.toLowerCase() === 'jalgaon' ? -1 : b.toLowerCase() === 'jalgaon' ? 1 : a.localeCompare(b));
+    return arr.length > 0 ? arr : ['Jalgaon'];
+};
+
+window.getSelectedRegion = function() {
+    const locations = typeof window.getActiveServiceableLocations === 'function' ? window.getActiveServiceableLocations() : DEFAULT_LOCATIONS;
+    let rawSel = null;
+    try { rawSel = JSON.parse(sessionStorage.getItem("dropzyy_selected_location") || 'null'); } catch (e) {}
+    if (rawSel) {
+        const matched = typeof window.findMatchingLocation === 'function'
+            ? window.findMatchingLocation(locations, rawSel.area || rawSel.city, rawSel.pincode, rawSel.id)
+            : null;
+        if (matched) return window.getLocationRegion(matched);
+        if (rawSel.region) return window.getLocationRegion(rawSel);
+    }
+    return null;
+};
+
+window.getSupplierRegion = function(sup) {
+    if (!sup) return 'Jalgaon';
+    if (sup.region && String(sup.region).trim()) {
+        const sr = String(sup.region).trim();
+        return sr.toLowerCase() === 'savda' ? 'Jalgaon' : sr;
+    }
+    const supCity = String(sup.city || sup.location || '').trim().toLowerCase();
+    if (!supCity) return 'Jalgaon';
+
+    // Match against all configured serviceable villages or regions (so city="Lonikand" OR city="Pune" resolves to "Pune")
+    const locs = (typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0)
+        ? state.serviceableLocations
+        : DEFAULT_LOCATIONS;
+    for (const loc of locs) {
+        const lReg = window.getLocationRegion(loc);
+        const lName = String(loc.area || loc.city || '').trim().toLowerCase();
+        if (lName && (supCity === lName || supCity.includes(lName))) {
+            return lReg;
+        }
+    }
+
+    const regions = window.getAvailableRegions(false).filter(r => r.toLowerCase() !== 'jalgaon' && r.toLowerCase() !== 'savda');
+    for (const r of regions) {
+        if (supCity.includes(r.toLowerCase())) return r;
+    }
+    return 'Jalgaon';
+};
+
+window.getCartRegion = function() {
+    if (typeof state === 'undefined' || !Array.isArray(state.cart) || state.cart.length === 0) return null;
+    for (const item of state.cart) {
+        if (item.region && String(item.region).trim()) return String(item.region).trim();
+        const sName = String(item.supplier_name || item.supplierName || '').trim().toLowerCase();
+        if (!sName) continue;
+        // Platform groceries without a partner restaurant stay region-neutral unless explicitly tagged
+        const matchedSup = (typeof registeredUsers !== 'undefined' ? registeredUsers : []).find(u =>
+            u && u.role === 'supplier' && (
+                (u.supplier_company_name && u.supplier_company_name.toLowerCase() === sName) ||
+                (u.username && u.username.toLowerCase() === sName)
+            )
+        );
+        if (matchedSup) return window.getSupplierRegion(matchedSup);
+    }
+    return null;
+};
+
+function haversineDistanceKm(lat1, lon1, lat2, lon2) {
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function refreshStorefrontForRegionChange(prevRegion, newRegion, forceCityRefresh = false) {
+    if (!forceCityRefresh && String(prevRegion || '').toLowerCase() === String(newRegion || '').toLowerCase()) return;
+    if (typeof state !== 'undefined' && state.activeSupplierFilter) {
+        state.activeSupplierFilter = null;
+    }
+    if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+    if (typeof window.renderRestaurants === 'function') window.renderRestaurants();
+    if (typeof renderProducts === 'function') renderProducts();
+    if (typeof renderCategoryPills === 'function') renderCategoryPills();
+}
+
+function clearCartForRegionSwitch(targetRegion) {
+    if (typeof state !== 'undefined') {
+        state.cart = [];
+        state.appliedCoupon = null;
+        if (typeof activeRestaurantFilter !== 'undefined' && activeRestaurantFilter) {
+            if (typeof clearRestaurantFilter === 'function') clearRestaurantFilter();
+        }
+        if (state.currentUser) {
+            const uid = state.currentUser.id || state.currentUser.username;
+            fetch(`${API_BASE_URL}/cart/clear/${uid}`, { method: 'DELETE' }).catch(() => {});
+        }
+    }
+    if (typeof showToast === 'function') {
+        showToast(`Cart cleared to switch delivery region to <strong>${targetRegion}</strong>.`, 'info');
+    }
+}
+
+window.confirmRegionSwitchIfNeeded = function(targetLoc) {
+    if (!targetLoc) return true;
+    const cartReg = window.getCartRegion();
+    const targetReg = window.getLocationRegion(targetLoc);
+    if (cartReg && targetReg && cartReg.toLowerCase() !== targetReg.toLowerCase()) {
+        const ok = window.confirm(
+            `Your Food Cart currently has items from ${cartReg} region.\n\nSwitching delivery to ${targetLoc.area || targetLoc.city} (${targetReg}) will clear your current cart. Continue?`
+        );
+        if (!ok) return false;
+        clearCartForRegionSwitch(targetReg);
+    }
+    return true;
+};
 
 function isLocInZone(loc, zone) {
     if (!zone || zone === 'all') return true;
@@ -14772,6 +18549,12 @@ window.filterHeaderLocationDropdown = function(query, mode) {
     window.renderHeaderLocationSelector();
 };
 
+window.setHeaderLocationRegion = function(regionVal, mode) {
+    const key = mode === 'mobile' ? 'mobile' : 'desktop';
+    window._headerLocationRegion[key] = regionVal || 'all';
+    window.renderHeaderLocationSelector();
+};
+
 window.setHeaderLocationZone = function(zone, mode, btnEl) {
     const key = mode === 'mobile' ? 'mobile' : 'desktop';
     window._headerLocationZone[key] = zone || 'all';
@@ -14795,12 +18578,13 @@ window.renderHeaderLocationSelector = function() {
     const locations = typeof window.getActiveServiceableLocations === 'function'
         ? window.getActiveServiceableLocations()
         : ((typeof state !== 'undefined' && Array.isArray(state.serviceableLocations) && state.serviceableLocations.length > 0) ? state.serviceableLocations : DEFAULT_LOCATIONS);
+    const regions = window.getAvailableRegions(true);
 
-    const countText = `${locations.length} Online`;
+    const countText = regions.length > 1 ? `${regions.length} Regions • ${locations.length}` : `${locations.length} Online`;
     if (badge) badge.textContent = countText;
     if (mBadge) mBadge.textContent = countText;
 
-    // Load active selected location from sessionStorage or default to first active (Savda)
+    // Load active selected location ONLY if user already picked or GPS-detected one in this session
     let rawSel = null;
     try {
         rawSel = JSON.parse(sessionStorage.getItem("dropzyy_selected_location") || 'null');
@@ -14810,37 +18594,81 @@ window.renderHeaderLocationSelector = function() {
     if (rawSel && typeof window.findMatchingLocation === 'function') {
         selectedLoc = window.findMatchingLocation(locations, rawSel.area || rawSel.city, rawSel.pincode, rawSel.id);
     }
-    if (!selectedLoc) {
-        selectedLoc = locations[0] || { id: '1', area: 'Savda', city: 'Savda', pincode: '425502', distance_km: 0, delivery_charge: 29 };
-    }
 
-    const areaName = selectedLoc.area || selectedLoc.city || 'Savda';
-    const subText = selectedLoc.pincode ? `Pincode: ${selectedLoc.pincode}` : 'Savda, MH';
+    const dIcon = document.getElementById('headerLocationIcon');
+    const mIcon = document.getElementById('mobileLocationIcon');
+    const selectedRegion = selectedLoc ? window.getLocationRegion(selectedLoc) : (regions.includes('Jalgaon') ? 'Jalgaon' : (regions[0] || 'Jalgaon'));
+    const areaName = selectedLoc ? (selectedLoc.area || selectedLoc.city || 'Detect Location') : 'Detect Location';
+    const subText = selectedLoc
+        ? (regions.length > 1 ? `${selectedRegion} • Pin ${selectedLoc.pincode}` : (selectedLoc.pincode ? `Pincode: ${selectedLoc.pincode}` : `${selectedRegion}, MH`))
+        : 'Tap GPS or pick village';
 
     if (dArea) dArea.textContent = areaName;
     if (dCity) dCity.textContent = subText;
     if (mArea) mArea.textContent = areaName;
     if (mCity) mCity.textContent = subText;
+    if (dIcon) dIcon.className = selectedLoc ? 'fa-solid fa-location-dot location-pin-icon text-danger' : 'fa-solid fa-location-crosshairs location-pin-icon text-danger';
+    if (mIcon) mIcon.className = selectedLoc ? 'fa-solid fa-location-dot location-pin-icon text-danger' : 'fa-solid fa-location-crosshairs location-pin-icon text-danger';
+
+    const buildRegionChips = (mode) => {
+        const el = document.getElementById(mode === 'mobile' ? 'headerRegionChipsMobile' : 'headerRegionChipsDesktop');
+        if (!el) return selectedRegion;
+        if (!window._headerLocationRegion[mode] || (window._headerLocationRegion[mode] !== 'all' && !regions.includes(window._headerLocationRegion[mode]))) {
+            window._headerLocationRegion[mode] = selectedRegion;
+        }
+        const activeReg = window._headerLocationRegion[mode];
+        if (regions.length <= 1) {
+            el.innerHTML = `<span style="font-size:0.7rem; font-weight:800; color:#047857; background:#ECFDF5; border:1px solid #A7F3D0; padding:2px 8px; border-radius:10px;">🌐 Region: ${regions[0]}</span>`;
+            return regions[0];
+        }
+        el.innerHTML = regions.map(r => {
+            const safeR = String(r).replace(/'/g, "\\'");
+            const countR = locations.filter(l => window.getLocationRegion(l) === r).length;
+            return `<button type="button" class="loc-zone-chip ${activeReg === r ? 'active' : ''}" onclick="event.stopPropagation(); setHeaderLocationRegion('${safeR}', '${mode}')">🌐 ${r} (${countR})</button>`;
+        }).join('');
+        return activeReg;
+    };
 
     const buildRowsHtml = (mode) => {
+        const activeReg = buildRegionChips(mode);
         const searchQ = (window._headerLocationSearch[mode] || '').trim().toLowerCase();
         const zone = window._headerLocationZone[mode] || 'all';
         const filtered = locations.filter(loc => {
+            if (regions.length > 1 && activeReg && activeReg !== 'all' && window.getLocationRegion(loc) !== activeReg) return false;
             if (!isLocInZone(loc, zone)) return false;
             if (!searchQ) return true;
             const a = String(loc.area || loc.city || '').toLowerCase();
             const p = String(loc.pincode || '').toLowerCase();
-            return a.includes(searchQ) || p.includes(searchQ);
+            const r = window.getLocationRegion(loc).toLowerCase();
+            return a.includes(searchQ) || p.includes(searchQ) || r.includes(searchQ);
         });
         if (filtered.length === 0) {
+            // Cross-region search fallback hint
+            if (searchQ && regions.length > 1) {
+                const crossMatches = locations.filter(loc => {
+                    const a = String(loc.area || loc.city || '').toLowerCase();
+                    const p = String(loc.pincode || '').toLowerCase();
+                    return a.includes(searchQ) || p.includes(searchQ);
+                });
+                if (crossMatches.length > 0) {
+                    const otherReg = window.getLocationRegion(crossMatches[0]);
+                    const safeOther = String(otherReg).replace(/'/g, "\\'");
+                    return `
+                        <div style="padding: 12px; text-align: center; font-size: 0.8rem;">
+                            <div style="color: #64748B; margin-bottom: 6px;">No matches in <strong>${activeReg}</strong>.</div>
+                            <button type="button" onclick="event.stopPropagation(); setHeaderLocationRegion('${safeOther}', '${mode}')" style="background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; border-radius:8px; padding:5px 10px; font-weight:700; cursor:pointer;">
+                                Found ${crossMatches.length} in ${otherReg} → Switch Region
+                            </button>
+                        </div>`;
+                }
+            }
             return `<div style="padding: 14px; text-align: center; color: #64748B; font-size: 0.82rem;">No matching villages found</div>`;
         }
         return filtered.map(loc => {
             const aName = loc.area || loc.city;
-            const isSel = (String(loc.id) === String(selectedLoc.id)) ||
-                (String(loc.pincode) === String(selectedLoc.pincode) && String(aName).toLowerCase() === String(areaName).toLowerCase());
-            const fee = getEffectiveVillageFee(loc);
-            const kmText = (loc.distance_km !== undefined && loc.distance_km !== null && loc.distance_km !== '') ? ` • ${loc.distance_km} KM` : '';
+            const locReg = window.getLocationRegion(loc);
+            const isSel = Boolean(selectedLoc) && ((String(loc.id) === String(selectedLoc.id)) ||
+                (String(loc.pincode) === String(selectedLoc.pincode) && String(aName).toLowerCase() === String(areaName).toLowerCase()));
             const safeId = String(loc.id || '').replace(/'/g, "\\'");
             const safeName = String(aName).replace(/'/g, "\\'");
             const safePin = String(loc.pincode || '').replace(/'/g, "\\'");
@@ -14850,11 +18678,10 @@ window.renderHeaderLocationSelector = function() {
                         <i class="fa-solid fa-location-dot ${isSel ? 'text-primary' : 'text-danger'}"></i>
                         <div class="location-item-text">
                             <strong>${aName}</strong>
-                            <small>Pincode: ${loc.pincode}${kmText}</small>
+                            <small>${regions.length > 1 ? locReg + ' • ' : ''}Pin: ${loc.pincode}</small>
                         </div>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px;">
-                        <span class="location-delivery-tag">₹${fee}</span>
                         ${isSel ? '<i class="fa-solid fa-circle-check text-primary" style="font-size:0.9rem;"></i>' : ''}
                     </div>
                 </div>
@@ -14880,19 +18707,22 @@ window.selectDeliveryLocation = function(locIdOrPin, areaName, pincode) {
     }
 
     if (loc) {
-        try {
-            sessionStorage.setItem("dropzyy_selected_location", JSON.stringify(loc));
-            sessionStorage.setItem("dropzyy_location_confirmed", "1");
-        } catch(e) {}
+        const prevRegion = window.getSelectedRegion() || '';
+        if (!window.confirmRegionSwitchIfNeeded(loc)) return;
+
+        const newRegion = window.getLocationRegion(loc);
+        window._headerLocationRegion.desktop = newRegion;
+        window._headerLocationRegion.mobile = newRegion;
+        window._persistConfirmedDeliveryLocation(loc);
         window.renderHeaderLocationSelector();
+        refreshStorefrontForRegionChange(prevRegion, newRegion, true);
         if (typeof updateCartUI === 'function') updateCartUI();
         const dDropdown = document.getElementById('headerLocationDropdown');
         const mDropdown = document.getElementById('mobileLocationDropdown');
         if (dDropdown) dDropdown.classList.add('hidden');
         if (mDropdown) mDropdown.classList.add('hidden');
-        const fee = getEffectiveVillageFee(loc);
         if (typeof showToast === 'function') {
-            showToast(`📍 Delivery set to <strong>${loc.area || loc.city} (${loc.pincode})</strong> • Delivery Fee: ₹${fee}`, 'success');
+            showToast(`📍 Delivery set to <strong>${loc.area || loc.city} (${loc.pincode})</strong> [${newRegion}]`, 'success');
         }
     }
 };
@@ -14906,6 +18736,10 @@ window.openCartAddressPromptModal = function(addedProductName = null, fromCartCh
     if (!overlay || !modal) return;
 
     window._cartPromptZone = 'all';
+    const cartReg = window.getCartRegion();
+    const selReg = window.getSelectedRegion();
+    const regions = window.getAvailableRegions(true);
+    window._cartPromptRegion = cartReg || selReg || (regions.includes('Jalgaon') ? 'Jalgaon' : regions[0]);
     const chips = document.querySelectorAll('#cartPromptZoneChips .loc-zone-chip');
     chips.forEach((b, i) => b.classList.toggle('active', i === 0));
 
@@ -14944,7 +18778,7 @@ window.openCartAddressPromptModal = function(addedProductName = null, fromCartCh
                 const fee = getEffectiveVillageFee(matched);
                 const mName = matched.area || matched.city;
                 const sAddr = saved.streetAddress || saved.street_address || '';
-                savedText.textContent = `${sAddr ? sAddr + ', ' : ''}${mName} (${matched.pincode}) • ₹${fee} Fee`;
+                savedText.textContent = `${sAddr ? sAddr + ', ' : ''}${mName} (${matched.pincode})`;
                 savedBtn.onclick = () => window.selectCartPromptVillage(matched.id, mName, matched.pincode);
                 savedBanner.classList.remove('hidden');
                 shownSaved = true;
@@ -14965,6 +18799,11 @@ window.closeCartAddressPromptModal = function() {
     if (modal) modal.classList.remove('active');
 };
 
+window.setCartPromptRegion = function(regionVal) {
+    window._cartPromptRegion = regionVal || 'all';
+    window.renderCartAddressPromptList();
+};
+
 window.setCartPromptZone = function(zone, btnEl) {
     window._cartPromptZone = zone || 'all';
     if (btnEl && btnEl.parentElement) {
@@ -14981,6 +18820,26 @@ window.renderCartAddressPromptList = function() {
     const locations = typeof window.getActiveServiceableLocations === 'function'
         ? window.getActiveServiceableLocations()
         : DEFAULT_LOCATIONS;
+    const regions = window.getAvailableRegions(true);
+    const cartReg = window.getCartRegion();
+    if (!window._cartPromptRegion || (window._cartPromptRegion !== 'all' && !regions.includes(window._cartPromptRegion))) {
+        window._cartPromptRegion = cartReg || window.getSelectedRegion() || (regions.includes('Jalgaon') ? 'Jalgaon' : regions[0]);
+    }
+    const activeReg = window._cartPromptRegion;
+
+    const regionChipsEl = document.getElementById('cartPromptRegionChips');
+    if (regionChipsEl) {
+        if (regions.length <= 1) {
+            regionChipsEl.innerHTML = `<span style="font-size:0.74rem; font-weight:800; color:#047857; background:#ECFDF5; border:1px solid #A7F3D0; padding:3px 10px; border-radius:12px;">🌐 Region: ${regions[0]}</span>`;
+        } else {
+            regionChipsEl.innerHTML = regions.map(r => {
+                const safeR = String(r).replace(/'/g, "\\'");
+                const countR = locations.filter(l => window.getLocationRegion(l) === r).length;
+                return `<button type="button" class="loc-zone-chip ${activeReg === r ? 'active' : ''}" onclick="setCartPromptRegion('${safeR}')">🌐 ${r} (${countR})</button>`;
+            }).join('');
+        }
+    }
+
     const searchEl = document.getElementById('cartPromptSearchInput');
     const q = searchEl ? String(searchEl.value || '').trim().toLowerCase() : '';
     const zone = window._cartPromptZone || 'all';
@@ -14990,34 +18849,51 @@ window.renderCartAddressPromptList = function() {
     const activeDest = typeof window.getActiveOrderDestination === 'function' ? window.getActiveOrderDestination() : null;
 
     const filtered = locations.filter(loc => {
+        if (regions.length > 1 && activeReg && activeReg !== 'all' && window.getLocationRegion(loc) !== activeReg) return false;
         if (!isLocInZone(loc, zone)) return false;
         if (!q) return true;
         const a = String(loc.area || loc.city || '').toLowerCase();
         const p = String(loc.pincode || '').toLowerCase();
-        return a.includes(q) || p.includes(q);
+        const r = window.getLocationRegion(loc).toLowerCase();
+        return a.includes(q) || p.includes(q) || r.includes(q);
     });
 
     if (filtered.length === 0) {
+        if (q && regions.length > 1) {
+            const crossMatches = locations.filter(loc => {
+                const a = String(loc.area || loc.city || '').toLowerCase();
+                const p = String(loc.pincode || '').toLowerCase();
+                return a.includes(q) || p.includes(q);
+            });
+            if (crossMatches.length > 0) {
+                const otherReg = window.getLocationRegion(crossMatches[0]);
+                const safeOther = String(otherReg).replace(/'/g, "\\'");
+                listEl.innerHTML = `
+                    <div style="padding: 18px; text-align: center; font-size: 0.85rem;">
+                        <div style="color: #64748B; margin-bottom: 8px;">No matches in <strong>${activeReg}</strong>.</div>
+                        <button type="button" onclick="setCartPromptRegion('${safeOther}')" class="btn btn-secondary btn-sm" style="font-weight:700;">
+                            Found ${crossMatches.length} in ${otherReg} → Switch Region
+                        </button>
+                    </div>`;
+                return;
+            }
+        }
         listEl.innerHTML = `<div style="padding: 18px; text-align: center; color: #64748B; font-size: 0.85rem;">No matching villages found. Try searching Savda, Faizpur, or pincode 425502.</div>`;
         return;
     }
 
     listEl.innerHTML = filtered.map(loc => {
         const aName = loc.area || loc.city;
-        const fee = (subtotal > 0 && typeof window.calculateOrderDeliveryFee === 'function')
-            ? window.calculateOrderDeliveryFee(subtotal, totalItems, loc)
-            : getEffectiveVillageFee(loc);
-        const baseFee = getEffectiveVillageFee(loc);
+        const locReg = window.getLocationRegion(loc);
         const minOrderVal = typeof window.getEffectiveMinOrderValue === 'function' ? window.getEffectiveMinOrderValue(loc) : null;
-        const kmText = (loc.distance_km !== undefined && loc.distance_km !== null && loc.distance_km !== '') ? `${loc.distance_km} KM` : '';
         const isSel = activeDest && (String(activeDest.id) === String(loc.id) || (String(activeDest.pincode) === String(loc.pincode) && String(activeDest.area || activeDest.city).toLowerCase() === String(aName).toLowerCase()));
         const safeId = String(loc.id || '').replace(/'/g, "\\'");
         const safeName = String(aName).replace(/'/g, "\\'");
         const safePin = String(loc.pincode || '').replace(/'/g, "\\'");
 
-        const feeBadge = fee === 0 && subtotal > 0
-            ? `<span style="background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; padding: 4px 10px; border-radius: 12px; font-weight: 800; font-size: 0.78rem;">FREE Delivery</span>`
-            : `<span style="background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; padding: 4px 10px; border-radius: 12px; font-weight: 800; font-size: 0.78rem;">₹${baseFee} Delivery</span>`;
+        const selectBadge = isSel
+            ? `<span style="background: #10B981; color: #FFFFFF; padding: 4px 10px; border-radius: 12px; font-weight: 800; font-size: 0.76rem;">Selected ✓</span>`
+            : `<span style="background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; padding: 4px 10px; border-radius: 12px; font-weight: 700; font-size: 0.76rem;">Select</span>`;
 
         return `
             <div onclick="selectCartPromptVillage('${safeId}', '${safeName}', '${safePin}')" style="padding: 11px 14px; border-bottom: 1px solid #E2E8F0; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: ${isSel ? '#ECFDF5' : '#FFFFFF'}; transition: background 0.15s;">
@@ -15025,14 +18901,15 @@ window.renderCartAddressPromptList = function() {
                     <div style="font-weight: 800; font-size: 0.92rem; color: #0F172A; display: flex; align-items: center; gap: 6px;">
                         <i class="fa-solid fa-location-dot ${isSel ? 'text-primary' : 'text-danger'}"></i>
                         <span>${aName}</span>
+                        ${regions.length > 1 ? `<span style="font-size:0.68rem; font-weight:700; color:#3730A3; background:#EEF2FF; padding:1px 6px; border-radius:8px;">${locReg}</span>` : ''}
                         ${isSel ? '<i class="fa-solid fa-circle-check text-primary" style="font-size: 0.8rem;"></i>' : ''}
                     </div>
                     <div style="font-size: 0.75rem; color: #64748B; margin-top: 2px;">
-                        Pincode: <strong>${loc.pincode}</strong>${kmText ? ` • <strong>${kmText}</strong>` : ''}${minOrderVal !== null ? ` • Min Order: <strong>₹${minOrderVal}</strong>` : ''}
+                        Pincode: <strong>${loc.pincode}</strong>${minOrderVal !== null ? ` • Min Order: <strong>₹${minOrderVal}</strong>` : ''}
                     </div>
                 </div>
                 <div style="flex-shrink: 0; text-align: right;">
-                    ${feeBadge}
+                    ${selectBadge}
                 </div>
             </div>
         `;
@@ -15054,10 +18931,14 @@ window.selectCartPromptVillage = function(locId, areaName, pincode) {
     }
 
     if (loc) {
-        try {
-            sessionStorage.setItem("dropzyy_selected_location", JSON.stringify(loc));
-            sessionStorage.setItem("dropzyy_location_confirmed", "1");
-        } catch(e) {}
+        const prevRegion = window.getSelectedRegion() || '';
+        if (!window.confirmRegionSwitchIfNeeded(loc)) return;
+        const newRegion = window.getLocationRegion(loc);
+        window._headerLocationRegion.desktop = newRegion;
+        window._headerLocationRegion.mobile = newRegion;
+        window._cartPromptRegion = newRegion;
+
+        window._persistConfirmedDeliveryLocation(loc);
 
         // Also sync checkout inputs if present
         const cityEl = document.getElementById('city');
@@ -15068,6 +18949,7 @@ window.selectCartPromptVillage = function(locId, areaName, pincode) {
         if (stEl && streetEl && streetEl.value.trim()) stEl.value = streetEl.value.trim();
 
         if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
+        refreshStorefrontForRegionChange(prevRegion, newRegion, true);
         if (typeof updateCartUI === 'function') updateCartUI();
 
         const subtotal = (state && Array.isArray(state.cart)) ? state.cart.reduce((sum, item) => sum + (item.price * item.qty), 0) : 0;
@@ -15078,11 +18960,316 @@ window.selectCartPromptVillage = function(locId, areaName, pincode) {
         const feeMsg = calculatedFee === 0 && subtotal > 0 ? 'FREE' : `₹${calculatedFee}`;
 
         if (typeof showToast === 'function') {
-            showToast(`📍 Delivery set to <strong>${loc.area || loc.city} (${loc.pincode})</strong> • Delivery Fee: <strong>${feeMsg}</strong>`, 'success');
+            showToast(`📍 Delivery set to <strong>${loc.area || loc.city} (${loc.pincode})</strong> [${newRegion}] • Delivery Fee: <strong>${feeMsg}</strong>`, 'success');
         }
     }
 
     window.closeCartAddressPromptModal();
+};
+
+// ============================================================
+// 📡 CUSTOMER LIVE GPS LOCATION DETECTION + NATIVE ANDROID CAPABILITIES
+// ============================================================
+window._isNativeCapacitorApp = function() {
+    return Boolean(typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+};
+
+window._persistConfirmedDeliveryLocation = function(loc) {
+    if (!loc) return;
+    try {
+        sessionStorage.setItem("dropzyy_selected_location", JSON.stringify(loc));
+        sessionStorage.setItem("dropzyy_location_confirmed", "1");
+        if (window._isNativeCapacitorApp()) {
+            localStorage.setItem("dropzyy_native_saved_location", JSON.stringify(loc));
+            localStorage.setItem("dropzyy_native_loc_prompted", "1");
+        }
+    } catch (e) {}
+};
+
+window._restoreNativeLocationIfNeeded = function() {
+    if (!window._isNativeCapacitorApp()) return false;
+    try {
+        if (sessionStorage.getItem('dropzyy_location_confirmed') === '1') return true;
+        const rawSaved = localStorage.getItem('dropzyy_native_saved_location');
+        if (!rawSaved) return false;
+        const parsed = JSON.parse(rawSaved);
+        const locations = typeof window.getActiveServiceableLocations === 'function'
+            ? window.getActiveServiceableLocations()
+            : DEFAULT_LOCATIONS;
+        const matched = (parsed && typeof window.findMatchingLocation === 'function')
+            ? window.findMatchingLocation(locations, parsed.area || parsed.city, parsed.pincode, parsed.id)
+            : null;
+        if (matched && typeof window.getLocationRegion === 'function') {
+            const reg = window.getLocationRegion(matched);
+            if (window._headerLocationRegion) {
+                window._headerLocationRegion.desktop = reg;
+                window._headerLocationRegion.mobile = reg;
+            }
+            sessionStorage.setItem("dropzyy_selected_location", JSON.stringify(matched));
+            sessionStorage.setItem("dropzyy_location_confirmed", "1");
+            return true;
+        }
+    } catch (e) {}
+    return false;
+};
+
+window.openNativeLocationOnboarding = function() {
+    const overlay = document.getElementById('nativeLocationOnboardingOverlay');
+    const modal = document.getElementById('nativeLocationOnboardingModal');
+    const stEl = document.getElementById('nativeLocOnboardingStatus');
+    if (!overlay || !modal) return;
+    if (stEl) { stEl.classList.add('hidden'); stEl.textContent = ''; }
+    overlay.classList.add('active');
+    modal.classList.add('active');
+};
+
+window.closeNativeLocationOnboarding = function(markPrompted = true) {
+    const overlay = document.getElementById('nativeLocationOnboardingOverlay');
+    const modal = document.getElementById('nativeLocationOnboardingModal');
+    if (overlay) overlay.classList.remove('active');
+    if (modal) modal.classList.remove('active');
+    if (markPrompted) {
+        try { localStorage.setItem('dropzyy_native_loc_prompted', '1'); } catch (e) {}
+    }
+};
+
+window._handleNativeLocationOnboardingAllow = function(event) {
+    try { localStorage.setItem('dropzyy_native_loc_prompted', '1'); } catch (e) {}
+    window.detectCustomerLiveLocation('onboarding', event);
+};
+
+window._handleNativeLocationOnboardingManual = function() {
+    window.closeNativeLocationOnboarding(true);
+    if (typeof window.openCartAddressPromptModal === 'function') {
+        window.openCartAddressPromptModal(null, true);
+    }
+};
+
+window.maybePromptNativeLocationOnboarding = function() {
+    if (!window._isNativeCapacitorApp()) return false;
+    try {
+        if (sessionStorage.getItem('dropzyy_location_confirmed') === '1') return false;
+        if (localStorage.getItem('dropzyy_native_loc_prompted') === '1') return false;
+    } catch (e) {}
+    if (document.querySelector('.modal-overlay.active, .admin-modal.active, .auth-modal.active')) return false;
+    window.openNativeLocationOnboarding();
+    return true;
+};
+
+window._fetchDeviceCoordinates = async function() {
+    const isNative = window._isNativeCapacitorApp();
+    const NativeGeo = (isNative && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation)
+        ? window.Capacitor.Plugins.Geolocation
+        : null;
+
+    if (NativeGeo) {
+        let perm = null;
+        try {
+            perm = await NativeGeo.checkPermissions();
+        } catch (e) {}
+        const locState = String(perm?.location || '').toLowerCase();
+        const coarseState = String(perm?.coarseLocation || '').toLowerCase();
+        if (locState !== 'granted' && coarseState !== 'granted') {
+            try {
+                perm = await NativeGeo.requestPermissions({ permissions: ['location'] });
+            } catch (reqErr) {
+                const errMsg = String(reqErr?.message || '').toLowerCase();
+                if (errMsg.includes('disabled') || errMsg.includes('location services')) {
+                    throw { code: 2, gpsDisabled: true, message: reqErr.message };
+                }
+                throw { code: 1, nativeDenied: true, message: reqErr?.message || 'Permission denied' };
+            }
+            const nextLoc = String(perm?.location || '').toLowerCase();
+            const nextCoarse = String(perm?.coarseLocation || '').toLowerCase();
+            if (nextLoc !== 'granted' && nextCoarse !== 'granted') {
+                throw { code: 1, nativeDenied: true, isPermanent: nextLoc === 'denied' && nextCoarse === 'denied' };
+            }
+        }
+        try {
+            const pos = await NativeGeo.getCurrentPosition({ enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 });
+            return { latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy || 0 };
+        } catch (highErr) {
+            const lowMsg = String(highErr?.message || '').toLowerCase();
+            if (lowMsg.includes('permission') || lowMsg.includes('denied')) {
+                throw { code: 1, nativeDenied: true, message: highErr.message };
+            }
+            if (lowMsg.includes('disabled') || lowMsg.includes('not enabled') || lowMsg.includes('provider')) {
+                throw { code: 2, gpsDisabled: true, message: highErr.message };
+            }
+            // Retry with network/coarse location if high-accuracy GPS timed out indoors
+            try {
+                const pos2 = await NativeGeo.getCurrentPosition({ enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+                return { latitude: pos2.coords.latitude, longitude: pos2.coords.longitude, accuracy: pos2.coords.accuracy || 0 };
+            } catch (fallbackErr) {
+                const fMsg = String(fallbackErr?.message || '').toLowerCase();
+                if (fMsg.includes('disabled') || fMsg.includes('not enabled')) {
+                    throw { code: 2, gpsDisabled: true, message: fallbackErr.message };
+                }
+                throw { code: 3, message: fallbackErr?.message || 'GPS timeout' };
+            }
+        }
+    }
+
+    if (!navigator.geolocation) {
+        throw { code: 0, unsupported: true, message: 'Geolocation not supported' };
+    }
+    const getWebPos = (highAcc, timeoutMs) => new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+            p => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy || 0 }),
+            e => reject(e),
+            { enableHighAccuracy: highAcc, timeout: timeoutMs, maximumAge: highAcc ? 15000 : 60000 }
+        );
+    });
+    try {
+        return await getWebPos(true, 10000);
+    } catch (err) {
+        if (err && err.code === 3) {
+            return await getWebPos(false, 8000);
+        }
+        throw err;
+    }
+};
+
+window.detectCustomerLiveLocation = async function(source = 'header', event) {
+    if (event) event.stopPropagation();
+
+    const checkoutStatusEl = document.getElementById('checkoutGpsStatusText');
+    const cartPromptStatusEl = document.getElementById('cartPromptGpsStatus');
+    const onboardingStatusEl = document.getElementById('nativeLocOnboardingStatus');
+    if (source === 'checkout' && checkoutStatusEl) {
+        checkoutStatusEl.textContent = 'Detecting your live GPS location...';
+    }
+    if (source === 'cartPrompt' && cartPromptStatusEl) {
+        cartPromptStatusEl.classList.remove('hidden');
+        cartPromptStatusEl.textContent = '📡 Detecting your live GPS coordinates...';
+    }
+    if (source === 'onboarding' && onboardingStatusEl) {
+        onboardingStatusEl.classList.remove('hidden');
+        onboardingStatusEl.textContent = '📡 Requesting GPS permission & detecting your village...';
+    }
+    if (typeof showToast === 'function') {
+        showToast('📡 Detecting your live GPS location...', 'info');
+    }
+
+    try {
+        const coords = await window._fetchDeviceCoordinates();
+        const lat = Number(Number(coords.latitude).toFixed(6));
+        const lng = Number(Number(coords.longitude).toFixed(6));
+        const acc = Math.round(coords.accuracy || 0);
+
+        const locations = typeof window.getActiveServiceableLocations === 'function'
+            ? window.getActiveServiceableLocations()
+            : DEFAULT_LOCATIONS;
+
+        let nearest = null;
+        let nearestDist = Infinity;
+        locations.forEach(loc => {
+            const lLat = parseFloat(loc.latitude);
+            const lLng = parseFloat(loc.longitude);
+            if (!isNaN(lLat) && !isNaN(lLng)) {
+                const d = haversineDistanceKm(lat, lng, lLat, lLng);
+                if (d < nearestDist) {
+                    nearestDist = d;
+                    nearest = loc;
+                }
+            }
+        });
+
+        try {
+            sessionStorage.setItem('dropzyy_customer_gps', JSON.stringify({
+                latitude: lat,
+                longitude: lng,
+                accuracy: acc,
+                capturedAt: Date.now(),
+                nearestArea: nearest ? (nearest.area || nearest.city) : null
+            }));
+        } catch (e) {}
+
+        if (source === 'checkout' && checkoutStatusEl) {
+            checkoutStatusEl.innerHTML = `✅ Live GPS Pin attached (${lat.toFixed(4)}, ${lng.toFixed(4)}${acc ? ', ±' + acc + 'm' : ''})`;
+        }
+
+        if (nearest && nearestDist <= 25) {
+            const prevRegion = window.getSelectedRegion() || '';
+            if (!window.confirmRegionSwitchIfNeeded(nearest)) {
+                if (cartPromptStatusEl && source === 'cartPrompt') {
+                    cartPromptStatusEl.textContent = `📍 GPS pinned (${lat.toFixed(4)}, ${lng.toFixed(4)}), kept existing region.`;
+                }
+                return;
+            }
+            const nName = nearest.area || nearest.city;
+            const nRegion = window.getLocationRegion(nearest);
+            const fee = getEffectiveVillageFee(nearest);
+
+            window._headerLocationRegion.desktop = nRegion;
+            window._headerLocationRegion.mobile = nRegion;
+            window._cartPromptRegion = nRegion;
+            window._persistConfirmedDeliveryLocation(nearest);
+
+            const cityEl = document.getElementById('city');
+            const pinEl = document.getElementById('pincode');
+            if (cityEl) cityEl.value = nName;
+            if (pinEl) pinEl.value = nearest.pincode;
+
+            if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
+            if (typeof window.renderCartAddressPromptList === 'function') window.renderCartAddressPromptList();
+            refreshStorefrontForRegionChange(prevRegion, nRegion);
+            if (typeof updateCartUI === 'function') updateCartUI();
+
+            const accNote = acc > 3000 ? ' (coarse Wi-Fi GPS — please verify village)' : '';
+            if (cartPromptStatusEl && source === 'cartPrompt') {
+                cartPromptStatusEl.classList.remove('hidden');
+                cartPromptStatusEl.textContent = `📍 GPS matched: ${nName} (${nearest.pincode}) • ₹${fee} Fee${accNote}`;
+            }
+            if (source === 'onboarding') {
+                window.closeNativeLocationOnboarding(true);
+            }
+            if (source === 'header' || source === 'mobile') {
+                if (typeof window.closeAllLocationDropdowns === 'function') window.closeAllLocationDropdowns();
+            }
+            if (typeof showToast === 'function') {
+                const feePart = (source === 'cartPrompt' || source === 'checkout') ? ` • Delivery Fee: <strong>₹${fee}</strong>` : '';
+                showToast(`📍 GPS detected near <strong>${nName}</strong> [${nRegion}]${feePart}${accNote}`, 'success');
+            }
+        } else {
+            if (source === 'onboarding') {
+                window.closeNativeLocationOnboarding(true);
+                if (typeof window.openCartAddressPromptModal === 'function') window.openCartAddressPromptModal(null, true);
+            }
+            if (cartPromptStatusEl && source === 'cartPrompt') {
+                cartPromptStatusEl.classList.remove('hidden');
+                cartPromptStatusEl.textContent = `⚠️ Current GPS location is outside our active delivery hubs. Please pick a village below.`;
+            }
+            if (typeof showToast === 'function') {
+                showToast(`📍 Current GPS location appears outside serviceable villages. Please select your delivery village manually from the list.`, 'info');
+            }
+        }
+    } catch (err) {
+        let msg = 'Unable to fetch live GPS location. Please pick your village manually.';
+        if (err && err.unsupported) {
+            msg = 'Live GPS is not supported on this device. Please select your village manually.';
+        } else if (err && err.gpsDisabled) {
+            msg = 'Phone GPS / Location is turned OFF. Please switch on Location in Quick Settings or choose your village manually.';
+        } else if (err && err.code === 1) {
+            msg = window._isNativeCapacitorApp()
+                ? 'Location permission denied. Allow Location in Phone Settings → Apps → Dropzyy → Permissions, or pick your village manually.'
+                : 'Location permission denied. Please allow location access or choose your village manually.';
+        } else if (err && err.code === 3) {
+            msg = 'GPS request timed out. Please try again or pick your village manually.';
+        }
+        if (source === 'checkout' && checkoutStatusEl) {
+            checkoutStatusEl.textContent = '⚠️ ' + msg;
+        }
+        if (source === 'cartPrompt' && cartPromptStatusEl) {
+            cartPromptStatusEl.classList.remove('hidden');
+            cartPromptStatusEl.textContent = '⚠️ ' + msg;
+        }
+        if (source === 'onboarding' && onboardingStatusEl) {
+            onboardingStatusEl.classList.remove('hidden');
+            onboardingStatusEl.textContent = '⚠️ ' + msg;
+        }
+        if (typeof showToast === 'function') showToast(msg, 'info');
+    }
 };
 
 window.closeAllLocationDropdowns = function() {
@@ -15188,11 +19375,26 @@ window.startVoiceSearch = function(inputId) {
     }
 };
 
-// Initialize location selector once DOM is ready
+// Initialize location selector & native onboarding once DOM is ready
+function _initDropzyyLocationLifecycle() {
+    if (typeof window._restoreNativeLocationIfNeeded === 'function') {
+        window._restoreNativeLocationIfNeeded();
+    }
+    if (typeof window.renderHeaderLocationSelector === 'function') {
+        window.renderHeaderLocationSelector();
+    }
+    if (window._isNativeCapacitorApp && window._isNativeCapacitorApp()) {
+        setTimeout(() => {
+            if (typeof window.maybePromptNativeLocationOnboarding === 'function') {
+                window.maybePromptNativeLocationOnboarding();
+            }
+        }, 1600);
+    }
+}
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', window.renderHeaderLocationSelector);
+    document.addEventListener('DOMContentLoaded', _initDropzyyLocationLifecycle);
 } else {
-    setTimeout(window.renderHeaderLocationSelector, 500);
+    setTimeout(_initDropzyyLocationLifecycle, 500);
 }
 
 
@@ -15248,7 +19450,7 @@ const DEFAULT_BANNER_SLIDES = [
     },
     {
         id: 'slide_grocery',
-        badge: '🛒 MANDI FRESH GROCERIES',
+        badge: '🛒 DROPZYY GROCERIES',
         title: 'Daily Essentials & Sabzi',
         subtext: 'Fresh chakki atta, fortune oils, fresh vegetables & daily kitchen essentials at wholesale rates!',
         btnText: 'Shop Daily Essentials',
@@ -15757,7 +19959,7 @@ window.openSupplierDeviceLimitModal = async function(username) {
         const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token))
             || sessionStorage.getItem('dropzyy_auth_token')
             || localStorage.getItem('dropzyy_auth_token') || '';
-        const headers = { 'X-Admin-Role': 'admin' };
+        const headers = {};
         if (token) headers['Authorization'] = `Bearer ${token}`;
         const res = await fetchWithTimeout(`${API_BASE_URL}/admin/suppliers/${encodeURIComponent(username)}/devices`, {
             headers: headers
@@ -15889,7 +20091,6 @@ window.handleSaveSupplierDeviceLimit = async function() {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json',
-                'X-Admin-Role': 'admin',
                 ...(token ? { 'Authorization': `Bearer ${token}` } : {})
             },
             body: JSON.stringify({ max_devices: newLimit })
@@ -15930,7 +20131,7 @@ window.handleResetAllSupplierDevices = async function() {
         const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token))
             || sessionStorage.getItem('dropzyy_auth_token')
             || localStorage.getItem('dropzyy_auth_token') || '';
-        const headers = { 'X-Admin-Role': 'admin' };
+        const headers = {};
         if (token) headers['Authorization'] = `Bearer ${token}`;
         const res = await fetchWithTimeout(`${API_BASE_URL}/admin/suppliers/${encodeURIComponent(currentManagingSupplier)}/reset-devices`, {
             method: 'POST',
@@ -15963,7 +20164,7 @@ window.handleRevokeSingleDevice = async function(deviceId) {
         const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token))
             || sessionStorage.getItem('dropzyy_auth_token')
             || localStorage.getItem('dropzyy_auth_token') || '';
-        const headers = { 'X-Admin-Role': 'admin' };
+        const headers = {};
         if (token) headers['Authorization'] = `Bearer ${token}`;
         const res = await fetchWithTimeout(`${API_BASE_URL}/admin/suppliers/${encodeURIComponent(currentManagingSupplier)}/devices/${encodeURIComponent(deviceId)}`, {
             method: 'DELETE',
@@ -16013,9 +20214,6 @@ window.toggleProductStockStatus = async function(productId) {
             || localStorage.getItem('dropzyy_auth_token');
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin')) {
-            headers['X-Admin-Role'] = 'admin';
-        }
 
         await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(productId)}/stock`, {
             method: 'POST',
@@ -16055,9 +20253,6 @@ window.toggleProductStockVisibility = async function(productId) {
             || localStorage.getItem('dropzyy_auth_token');
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin')) {
-            headers['X-Admin-Role'] = 'admin';
-        }
 
         await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(productId)}/stock`, {
             method: 'POST',
@@ -16096,9 +20291,6 @@ window.quickUpdateStockQuantity = async function(productId, qty) {
             || localStorage.getItem('dropzyy_auth_token');
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        if (state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin')) {
-            headers['X-Admin-Role'] = 'admin';
-        }
 
         await fetchWithTimeout(`${API_BASE_URL}/products/${encodeURIComponent(productId)}/stock`, {
             method: 'POST',
@@ -17332,7 +21524,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const isVeg = dish.is_veg !== false;
                 const price = Number(dish.price || 0);
                 const title = dish.title || 'Special Dish';
-                const rating = dish.rating || '4.8';
+                const ratingNum = Number(dish.rating || 0);
                 const rest = dish.restaurant || (dish.supplier_company_name || dish.supplier_name || 'Banjos Cafe');
 
                 carouselHtml += `
@@ -17342,7 +21534,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="ai-veg-badge">
                                 <div class="ai-veg-dot ${isVeg ? 'veg' : 'non-veg'}"></div>
                             </div>
-                            <div class="ai-dish-rating">★ ${rating}</div>
+                            ${ratingNum > 0 ? `<div class="ai-dish-rating">★ ${ratingNum.toFixed(1)}</div>` : ''}
                         </div>
                         <div class="ai-dish-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
                         <div class="ai-dish-category" style="font-weight: 700; color: #34D399; font-size: 0.72rem; display: flex; align-items: center; gap: 4px;"><i class="fa-solid fa-store" style="font-size: 0.65rem; opacity: 0.9;"></i><span>${escapeHtml(rest)}</span></div>
@@ -17430,3 +21622,508 @@ document.addEventListener('DOMContentLoaded', () => {
             .replace(/'/g, '&#039;');
     }
 })();
+
+// ==============================================================================
+// KIRANA HANDWRITTEN PARCHI UPLOAD FLOW & ADMIN STORE TYPE TOGGLE
+// ==============================================================================
+window._selectedParchiDataUrl = null;
+window._selectedParchiFile = null;
+window._selectedParchiOriginalFile = null;
+window._selectedParchiFilename = null;
+
+function _formatBytesShort(bytes) {
+    if (!bytes || bytes <= 0) return '0 KB';
+    return bytes >= 1024 * 1024
+        ? `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+        : `${Math.round(bytes / 1024)} KB`;
+}
+
+window.toggleParchiCompressPanel = function() {
+    const panel = document.getElementById('parchiCompressPanel');
+    if (!panel) return;
+    panel.classList.toggle('hidden');
+};
+
+window.compressSelectedParchiImage = async function() {
+    const srcFile = window._selectedParchiOriginalFile || window._selectedParchiFile;
+    if (!srcFile) {
+        _setParchiStatusNotice('Select a Parchi photo first, then reduce its size.', 'info');
+        const inp = document.getElementById('parchiFileInput');
+        if (inp) inp.click();
+        return;
+    }
+    if (typeof window.compressImageFile !== 'function') return;
+
+    const qualityRadio = document.querySelector('input[name="parchiCompressQuality"]:checked');
+    const qVal = qualityRadio ? parseFloat(qualityRadio.value) : 0.82;
+    const targetBytes = qVal <= 0.5 ? 500 * 1024 : 850 * 1024;
+    const resBadge = document.getElementById('parchiCompressResultBadge');
+    if (resBadge) resBadge.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Reducing...';
+
+    try {
+        const compressed = await window.compressImageFile(srcFile, targetBytes, qVal);
+        window._selectedParchiFile = compressed.file;
+        window._selectedParchiDataUrl = compressed.dataUrl;
+        window._selectedParchiFilename = compressed.file.name || srcFile.name || 'parchi.jpg';
+        _syncParchiPhotoUI();
+
+        const origStr = _formatBytesShort(srcFile.size);
+        const newStr = _formatBytesShort(compressed.compressedSize);
+        const savedPct = Math.max(0, Math.round((1 - compressed.compressedSize / srcFile.size) * 100));
+        if (resBadge) {
+            resBadge.textContent = `${origStr} -> ${newStr} (${savedPct}% smaller)`;
+        }
+        const szBadge = document.getElementById('parchiPhotoSizeBadge');
+        if (szBadge) {
+            szBadge.innerHTML = `<i class="fa-solid fa-circle-check"></i> Ready: <strong>${newStr}</strong> (${origStr} reduced)`;
+        }
+        _setParchiStatusNotice(`Parchi photo reduced to ${newStr} (under 1 MB) and ready!`, 'success');
+    } catch (err) {
+        if (resBadge) resBadge.textContent = 'Could not reduce image.';
+        _setParchiStatusNotice('Failed to reduce Parchi photo size. Please try another photo.', 'error');
+    }
+};
+
+function _setParchiStatusNotice(msg, tone = 'error') {
+    const el = document.getElementById('parchiUploadStatusNotice');
+    if (!el) return;
+    if (!msg) {
+        el.classList.add('hidden');
+        el.textContent = '';
+        return;
+    }
+    const styles = {
+        error: { bg: '#FEF2F2', color: '#991B1B', border: '#FECACA' },
+        info: { bg: '#EFF6FF', color: '#1E40AF', border: '#BFDBFE' },
+        success: { bg: '#ECFDF5', color: '#065F46', border: '#A7F3D0' }
+    }[tone] || { bg: '#FEF2F2', color: '#991B1B', border: '#FECACA' };
+    el.style.background = styles.bg;
+    el.style.color = styles.color;
+    el.style.border = `1px solid ${styles.border}`;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+}
+
+function _syncParchiPhotoUI() {
+    const img = document.getElementById('parchiPreviewImg');
+    const box = document.getElementById('parchiPreviewBox');
+    const camBtn = document.getElementById('parchiOpenCameraBtn');
+    const chooseBtn = document.getElementById('parchiChoosePhotoBtn');
+    const szBadge = document.getElementById('parchiPhotoSizeBadge');
+    const hasPhoto = Boolean(window._selectedParchiDataUrl);
+    if (img && hasPhoto) img.src = window._selectedParchiDataUrl;
+    if (box) box.classList.toggle('hidden', !hasPhoto);
+    if (szBadge && hasPhoto && window._selectedParchiFile) {
+        szBadge.innerHTML = `<i class="fa-solid fa-circle-check"></i> Ready (${_formatBytesShort(window._selectedParchiFile.size)})`;
+    }
+    if (camBtn) {
+        camBtn.innerHTML = hasPhoto
+            ? '<i class="fa-solid fa-camera"></i> Retake Photo'
+            : '<i class="fa-solid fa-camera"></i> Open Camera';
+    }
+    if (chooseBtn) {
+        chooseBtn.innerHTML = hasPhoto
+            ? '<i class="fa-solid fa-images"></i> Change from Gallery'
+            : '<i class="fa-solid fa-images"></i> Choose from Gallery';
+    }
+}
+
+window._populateParchiCitiesForRegion = function(regionName, preferredLoc = null) {
+    const citySel = document.getElementById('parchiCitySelect');
+    if (!citySel) return null;
+    const locations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
+        : ((typeof state !== 'undefined' && Array.isArray(state.serviceableLocations)) ? state.serviceableLocations : []);
+    const regLocs = locations.filter(l => !regionName || window.getLocationRegion(l).toLowerCase() === String(regionName).toLowerCase());
+    if (regLocs.length === 0) {
+        citySel.innerHTML = `<option value="">No active cities</option>`;
+        return null;
+    }
+    let selectedId = '';
+    if (preferredLoc) {
+        const match = regLocs.find(l => String(l.id) === String(preferredLoc.id) || String(l.area || l.city || '').toLowerCase() === String(preferredLoc.area || preferredLoc.city || '').toLowerCase());
+        if (match) selectedId = String(match.id);
+    }
+    if (!selectedId) selectedId = String(regLocs[0].id);
+
+    citySel.innerHTML = regLocs.map(l => {
+        const cName = l.area || l.city || 'Savda';
+        const pin = l.pincode ? ` (${l.pincode})` : '';
+        const pOff = (l.parchi_enabled === false || l.parchi_enabled === 0 || l.parchi_enabled === 'false') ? ' [Parchi OFF]' : '';
+        return `<option value="${String(l.id).replace(/"/g, '&quot;')}" ${String(l.id) === selectedId ? 'selected' : ''}>${cName}${pin}${pOff}</option>`;
+    }).join('');
+
+    return regLocs.find(l => String(l.id) === selectedId) || regLocs[0];
+};
+
+window._syncParchiStoresAndAvailability = function(selectedLoc = null) {
+    const sel = document.getElementById('parchiStoreSelect');
+    const submitBtn = document.getElementById('submitParchiBtn');
+    const regSel = document.getElementById('parchiRegionSelect');
+    const chosenReg = (regSel && regSel.value) ? regSel.value : (selectedLoc ? window.getLocationRegion(selectedLoc) : (typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null));
+
+    const parchiAllowedHere = typeof window.isParchiEnabledForLocation === 'function'
+        ? window.isParchiEnabledForLocation(selectedLoc)
+        : true;
+    const directOnlineHere = typeof window.isDirectMandiOnlineForLocation === 'function'
+        ? window.isDirectMandiOnlineForLocation(selectedLoc)
+        : true;
+
+    let hasSelectableStore = parchiAllowedHere && directOnlineHere;
+    if (sel) {
+        const kiranaStores = (Array.isArray(registeredUsers) ? registeredUsers : []).filter(u => {
+            if (!u || (u.role !== 'supplier' && !u.supplier_company_name)) return false;
+            const st = typeof window.getStoreType === 'function' ? window.getStoreType(u) : 'restaurant';
+            if (st !== 'kirana' && st !== 'both') return false;
+            if (u.store_open === false) return false;
+            if (chosenReg && typeof window.getSupplierRegion === 'function') {
+                const sReg = window.getSupplierRegion(u);
+                if (sReg && sReg.toLowerCase() !== 'all' && sReg.toLowerCase() !== chosenReg.toLowerCase()) return false;
+            }
+            return true;
+        });
+
+        const opts = [];
+        if (parchiAllowedHere) {
+            if (directOnlineHere) {
+                opts.push(`<option value="Dropzyy">⚡ Dropzyy (${selectedLoc ? (selectedLoc.area || selectedLoc.city) : (chosenReg || 'All')})</option>`);
+            }
+            kiranaStores.forEach(ks => {
+                hasSelectableStore = true;
+                const label = ks.supplier_company_name || ks.full_name || ks.username;
+                opts.push(`<option value="${label.replace(/"/g, '&quot;')}">🛒 ${label}${ks.city ? ' (' + ks.city + ')' : ''}</option>`);
+            });
+        }
+        if (opts.length === 0) {
+            const locName = selectedLoc ? `${selectedLoc.area || selectedLoc.city} (${chosenReg || ''})` : (chosenReg || 'selected area');
+            opts.push(`<option value="" disabled selected>${!parchiAllowedHere ? `🔴 Parchi Offline in ${locName}` : `🔴 Kirana Stores Offline in ${locName}`}</option>`);
+        }
+        sel.innerHTML = opts.join('');
+    }
+    if (submitBtn) {
+        submitBtn.disabled = !hasSelectableStore;
+    }
+    if (!parchiAllowedHere) {
+        const locLabel = selectedLoc ? `${selectedLoc.area || selectedLoc.city} (${chosenReg || ''})` : 'this location';
+        _setParchiStatusNotice(`Kirana Parchi service is currently OFFLINE in ${locLabel}. Choose another city above or try later.`, 'error');
+    } else if (!hasSelectableStore) {
+        _setParchiStatusNotice('Dropzyy & partner Kirana stores are currently Offline in this city. Please choose another city.', 'error');
+    } else {
+        _setParchiStatusNotice('');
+    }
+};
+
+window.handleParchiRegionChange = function(regionVal) {
+    const loc = window._populateParchiCitiesForRegion(regionVal, null);
+    window._parchiChosenLocation = loc || null;
+    if (loc && typeof window.selectDeliveryLocation === 'function') {
+        try {
+            sessionStorage.setItem('dropzyy_selected_location', JSON.stringify(loc));
+            sessionStorage.setItem('dropzyy_location_confirmed', '1');
+            if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
+        } catch (e) {}
+    }
+    window._syncParchiStoresAndAvailability(loc);
+};
+
+window.handleParchiCityChange = function(locId) {
+    const locations = typeof window.getActiveServiceableLocations === 'function'
+        ? window.getActiveServiceableLocations()
+        : ((typeof state !== 'undefined' && Array.isArray(state.serviceableLocations)) ? state.serviceableLocations : []);
+    const loc = locations.find(l => String(l.id) === String(locId)) || null;
+    window._parchiChosenLocation = loc;
+    if (loc) {
+        try {
+            sessionStorage.setItem('dropzyy_selected_location', JSON.stringify(loc));
+            sessionStorage.setItem('dropzyy_location_confirmed', '1');
+            if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
+        } catch (e) {}
+    }
+    window._syncParchiStoresAndAvailability(loc);
+};
+
+window.openParchiUploadModal = function() {
+    const curSelLoc = typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null;
+    if (typeof state !== 'undefined' && state && state.deliverySettings && state.deliverySettings.parchi_enabled === false) {
+        showToast('🔴 Kirana Parchi upload is currently OFFLINE (disabled by Admin).', 'warning');
+        return;
+    }
+    if (typeof closeModals === 'function') closeModals();
+
+    const regions = typeof window.getAvailableRegions === 'function' ? window.getAvailableRegions(true) : ['Jalgaon'];
+    const regSel = document.getElementById('parchiRegionSelect');
+    const curReg = curSelLoc ? window.getLocationRegion(curSelLoc) : (regions.includes('Jalgaon') ? 'Jalgaon' : (regions[0] || 'Jalgaon'));
+    if (regSel) {
+        regSel.innerHTML = regions.map(r => `<option value="${String(r).replace(/"/g, '&quot;')}" ${r === curReg ? 'selected' : ''}>🌐 ${r}</option>`).join('');
+    }
+    const chosenLoc = window._populateParchiCitiesForRegion(curReg, curSelLoc) || curSelLoc;
+    window._parchiChosenLocation = chosenLoc;
+    window._syncParchiStoresAndAvailability(chosenLoc);
+
+    _syncParchiPhotoUI();
+    const overlay = document.getElementById('parchiUploadOverlay');
+    const modal = document.getElementById('parchiUploadModal');
+    if (overlay) overlay.classList.add('active');
+    if (modal) modal.classList.add('active');
+    document.body.classList.add('modal-open');
+};
+
+window.handleParchiFileChange = async function(event) {
+    const file = event && event.target && event.target.files ? event.target.files[0] : null;
+    if (!file) return;
+    _setParchiStatusNotice('');
+    const ext = (file.name || '').toLowerCase();
+    if (ext.endsWith('.svg') || String(file.type || '').toLowerCase().includes('svg')) {
+        _setParchiStatusNotice('SVG files are not allowed. Please upload a JPG, PNG, or WEBP photo.', 'error');
+        showToast('SVG files are not allowed. Use JPG, PNG, or WebP.', 'error');
+        event.target.value = '';
+        return;
+    }
+
+    const camBtn = document.getElementById('parchiOpenCameraBtn');
+    const chooseBtn = document.getElementById('parchiChoosePhotoBtn');
+    if (camBtn) camBtn.disabled = true;
+    if (chooseBtn) {
+        chooseBtn.disabled = true;
+        chooseBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading Photo...';
+    }
+
+    window._selectedParchiOriginalFile = file;
+    const origBadge = document.getElementById('parchiCompressOrigSize');
+    if (origBadge) origBadge.textContent = `Original: ${_formatBytesShort(file.size)}`;
+    const panel = document.getElementById('parchiCompressPanel');
+    const resBadge = document.getElementById('parchiCompressResultBadge');
+
+    try {
+        let readyFile = file;
+        let readyDataUrl = '';
+        const targetBytes = 850 * 1024;
+        if (file.size > targetBytes && typeof window.compressImageFile === 'function') {
+            if (panel) panel.classList.remove('hidden');
+            _setParchiStatusNotice(`Photo is ${_formatBytesShort(file.size)} — reducing under 1 MB automatically...`, 'info');
+            const compressed = await window.compressImageFile(file, targetBytes, 0.82);
+            readyFile = compressed.file || file;
+            readyDataUrl = compressed.dataUrl || '';
+            if (resBadge) {
+                const savedPct = Math.max(0, Math.round((1 - readyFile.size / file.size) * 100));
+                resBadge.textContent = `${_formatBytesShort(file.size)} -> ${_formatBytesShort(readyFile.size)} (${savedPct}% reduced)`;
+            }
+        }
+        if (!readyDataUrl) {
+            readyDataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (ev) => resolve(ev.target.result);
+                reader.onerror = () => reject(new Error('Could not read photo file.'));
+                reader.readAsDataURL(readyFile);
+            });
+            if (resBadge) resBadge.textContent = `Ready: ${_formatBytesShort(readyFile.size)}`;
+        }
+        if (readyFile.size > 1024 * 1024) {
+            if (panel) panel.classList.remove('hidden');
+            _setParchiStatusNotice('Still over 1 MB — pick "Max Reduce" above and tap "Reduce Size Now".', 'error');
+            showToast('Photo exceeds 1 MB limit — use Max Reduce in the size reducer.', 'error');
+            event.target.value = '';
+            return;
+        }
+        window._selectedParchiFile = readyFile;
+        window._selectedParchiDataUrl = readyDataUrl;
+        window._selectedParchiFilename = readyFile.name || file.name || 'parchi.jpg';
+        _syncParchiPhotoUI();
+        _setParchiStatusNotice(`Parchi photo ready (${_formatBytesShort(readyFile.size)})! Click "Add Parchi to Basket".`, 'success');
+    } catch (err) {
+        console.warn('Parchi photo load error:', err);
+        _setParchiStatusNotice('Could not read selected photo. Please try choosing from Gallery or taking another photo.', 'error');
+        showToast('Could not load photo. Please try again.', 'error');
+    } finally {
+        if (camBtn) camBtn.disabled = false;
+        if (chooseBtn) chooseBtn.disabled = false;
+        _syncParchiPhotoUI();
+        if (event && event.target) event.target.value = '';
+    }
+};
+
+window.clearParchiPhoto = function() {
+    window._selectedParchiDataUrl = null;
+    window._selectedParchiFile = null;
+    window._selectedParchiOriginalFile = null;
+    window._selectedParchiFilename = null;
+    const camInp = document.getElementById('parchiCameraInput');
+    if (camInp) camInp.value = '';
+    const inp = document.getElementById('parchiFileInput');
+    if (inp) inp.value = '';
+    const panel = document.getElementById('parchiCompressPanel');
+    if (panel) panel.classList.add('hidden');
+    const resBadge = document.getElementById('parchiCompressResultBadge');
+    if (resBadge) resBadge.textContent = '';
+    _syncParchiPhotoUI();
+    _setParchiStatusNotice('');
+};
+
+window.submitParchiUploadOrder = async function(e) {
+    if (e) e.preventDefault();
+    const chosenLoc = window._parchiChosenLocation || (typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null);
+    if (typeof window.isParchiEnabledForLocation === 'function' && !window.isParchiEnabledForLocation(chosenLoc)) {
+        _setParchiStatusNotice('Kirana Parchi upload is currently OFFLINE for this city.', 'error');
+        showToast('Kirana Parchi upload is currently OFFLINE for this city.', 'error');
+        return;
+    }
+    const selEl = document.getElementById('parchiStoreSelect');
+    const storeName = (selEl && selEl.value) ? selEl.value.trim() : '';
+    if (!storeName || (typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(storeName) && typeof window.isDirectMandiOnlineForLocation === 'function' && !window.isDirectMandiOnlineForLocation(chosenLoc))) {
+        _setParchiStatusNotice('Selected Kirana store (Dropzyy) is currently Offline for this city.', 'error');
+        showToast('Dropzyy is currently Offline for this city.', 'error');
+        return;
+    }
+    const noteText = (document.getElementById('parchiNoteInput')?.value || '').trim();
+    const hasPhoto = Boolean(window._selectedParchiDataUrl || window._selectedParchiFile);
+
+    if (!noteText && !hasPhoto) {
+        _setParchiStatusNotice('Please snap a Parchi photo OR type your Kirana items list first.', 'info');
+        showToast('Please snap a Parchi photo OR type your Kirana items list first.', 'info');
+        return;
+    }
+
+    if (!state.currentUser) {
+        window._pendingParchiResume = true;
+        showToast('Please Sign In first — your Parchi will stay ready right after login!', 'info');
+        closeModals();
+        if (typeof openAuthModal === 'function') openAuthModal();
+        return;
+    }
+
+    const btn = document.getElementById('submitParchiBtn');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading Parchi...';
+    }
+    _setParchiStatusNotice(hasPhoto ? 'Uploading your Kirana Parchi photo securely...' : '', 'info');
+
+    let uploadedUrl = '';
+    if (hasPhoto) {
+        try {
+            let fetchOpts;
+            if (window._selectedParchiFile instanceof File || window._selectedParchiFile instanceof Blob) {
+                const fd = new FormData();
+                fd.append('file', window._selectedParchiFile, window._selectedParchiFilename || 'parchi.jpg');
+                fetchOpts = { method: 'POST', body: fd };
+            } else {
+                fetchOpts = {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        data: window._selectedParchiDataUrl,
+                        filename: window._selectedParchiFilename || 'parchi.jpg'
+                    })
+                };
+            }
+            const locQs = chosenLoc
+                ? `?city=${encodeURIComponent(chosenLoc.area || chosenLoc.city || '')}&pincode=${encodeURIComponent(chosenLoc.pincode || '')}`
+                : '';
+            const res = await fetchWithTimeout(`${API_BASE_URL}/orders/parchi-upload${locQs}`, fetchOpts, 30000);
+            if (!res || !res.ok) {
+                let errMsg = 'Could not upload Parchi photo. Please sign in and try again.';
+                if (res && (res.status === 401 || res.status === 403)) {
+                    errMsg = 'Session expired. Please Sign In again — your Parchi stays saved.';
+                    window._pendingParchiResume = true;
+                } else if (res) {
+                    try {
+                        const ej = await res.json();
+                        if (ej && ej.detail) errMsg = ej.detail;
+                    } catch (err) {}
+                }
+                _setParchiStatusNotice(errMsg, 'error');
+                showToast(errMsg, 'error');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket';
+                }
+                return;
+            }
+            const upData = await res.json();
+            uploadedUrl = upData.url || '';
+        } catch (err) {
+            const netMsg = (err && err.name === 'AbortError')
+                ? 'Upload timed out while server was waking up. Please tap "Add Parchi to Basket" once more.'
+                : 'Network error uploading Parchi photo. Please check connection and try again.';
+            _setParchiStatusNotice(netMsg, 'error');
+            showToast(netMsg, 'error');
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket';
+            }
+            return;
+        }
+    }
+
+    const parchiCartItem = {
+        id: 'kirana_parchi',
+        baseProductId: 'kirana_parchi',
+        title: `Handwritten Kirana Parchi (${storeName})`,
+        baseTitle: 'Handwritten Kirana Parchi',
+        category: 'staples',
+        unit: 'Bill on Packing',
+        price: 0,
+        qty: 1,
+        image: uploadedUrl || 'dropzyy-logo.png',
+        supplier_name: storeName,
+        supplier_company_name: storeName,
+        parchi_note: noteText,
+        parchi_image: uploadedUrl
+    };
+
+    const addParchiNow = () => {
+        state.cart = state.cart.filter(i => i.id !== 'kirana_parchi');
+        state.cart.push(parchiCartItem);
+        updateCartUI();
+        window.clearParchiPhoto();
+        const noteEl = document.getElementById('parchiNoteInput');
+        if (noteEl) noteEl.value = '';
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket';
+        }
+        closeModals();
+        if (typeof openCart === 'function') openCart();
+        showToast('Kirana Parchi added to basket! Confirm village & place order.', 'success');
+    };
+
+    if (state.cart.length > 0 && window.getCanonicalStoreKey(state.cart[0]) !== window.getCanonicalStoreKey(parchiCartItem)) {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket';
+        }
+        if (typeof showCustomConfirmModal === 'function') {
+            showCustomConfirmModal({
+                title: 'Replace Basket Items?',
+                subtitle: '1 Store Per Order Basket',
+                icon: 'fa-solid fa-basket-shopping',
+                iconBg: '#ECFDF5',
+                iconColor: '#059669',
+                contentHtml: `<div style="font-size:0.9rem;color:#334155;">Replace existing basket items to upload Kirana Parchi for <strong>${storeName}</strong>?</div>`,
+                cancelText: 'Keep Current',
+                confirmText: 'Replace & Add Parchi',
+                confirmBg: '#059669',
+                onConfirm: () => {
+                    state.cart = [];
+                    saveCart();
+                    addParchiNow();
+                }
+            });
+            return;
+        }
+    }
+
+    addParchiNow();
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    const adminUserRoleEl = document.getElementById('adminUserRole');
+    if (adminUserRoleEl) {
+        adminUserRoleEl.addEventListener('change', () => {
+            const grp = document.getElementById('adminEditStoreTypeGroup');
+            if (grp) {
+                grp.classList.toggle('hidden', adminUserRoleEl.value.toLowerCase() !== 'supplier');
+            }
+        });
+    }
+});

@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=4.6">
+    <link rel="stylesheet" href="style.css?v=6.2">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -169,7 +169,7 @@
     </script>
 
 </head>
-<body>
+<body class="grocery-mode-active">
 
     <!-- Dropzyy Instant Launch Preloader -->
     <div id="appLaunchLoaderOverlay" aria-label="Dropzyy Loading">
@@ -208,14 +208,14 @@
                 </a>
 
                 <!-- Admin-Configured Delivery Location Dropdown Selector -->
-                <div class="header-location-selector" id="headerLocationSelector" onclick="toggleLocationDropdown(event)" title="Choose Delivery Location (Admin Configured)">
-                    <i class="fa-solid fa-location-dot location-pin-icon text-danger"></i>
+                <div class="header-location-selector" id="headerLocationSelector" onclick="toggleLocationDropdown(event)" title="Detect Live Location or Choose Village">
+                    <i class="fa-solid fa-location-crosshairs location-pin-icon text-danger" id="headerLocationIcon"></i>
                     <div class="location-label-group">
                         <div class="location-title">
-                            <span id="headerSelectedLocationArea">Shivaji Nagar</span>
+                            <span id="headerSelectedLocationArea">Detect Location</span>
                             <i class="fa-solid fa-chevron-down location-caret"></i>
                         </div>
-                        <div class="location-sub" id="headerSelectedLocationCity">Pune, India</div>
+                        <div class="location-sub" id="headerSelectedLocationCity">Tap GPS or pick village</div>
                     </div>
 
                     <!-- Dropdown Menu displaying Admin-Added Locations -->
@@ -228,13 +228,11 @@
                             <span class="badge" style="background:#ECFDF5; color:#065F46; font-size:0.7rem; font-weight:700;" id="adminLocationsCountBadge">Live</span>
                         </div>
                         <div style="padding: 8px 10px 6px; border-bottom: 1px solid #F1F5F9; background: #FFF;">
+                            <button type="button" onclick="detectCustomerLiveLocation('header', event)" style="width: 100%; margin-bottom: 7px; padding: 7px 10px; background: #ECFDF5; color: #047857; border: 1.5px solid #A7F3D0; border-radius: 8px; font-size: 0.78rem; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;">
+                                <i class="fa-solid fa-location-crosshairs"></i> Use My Current Location (GPS)
+                            </button>
+                            <div id="headerRegionChipsDesktop" class="loc-zone-chips" style="display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap;"></div>
                             <input type="text" id="headerLocationSearchInput" placeholder="Search village or pincode..." oninput="filterHeaderLocationDropdown(this.value, 'desktop')" onclick="event.stopPropagation()" style="width: 100%; padding: 6px 10px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.8rem; outline: none;">
-                            <div class="loc-zone-chips" style="display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap;">
-                                <button type="button" class="loc-zone-chip active" data-zone="all" onclick="setHeaderLocationZone('all', 'desktop', this)">All</button>
-                                <button type="button" class="loc-zone-chip" data-zone="0-5" onclick="setHeaderLocationZone('0-5', 'desktop', this)">0-5 KM</button>
-                                <button type="button" class="loc-zone-chip" data-zone="6-10" onclick="setHeaderLocationZone('6-10', 'desktop', this)">6-10 KM</button>
-                                <button type="button" class="loc-zone-chip" data-zone="11-15" onclick="setHeaderLocationZone('11-15', 'desktop', this)">11-15 KM</button>
-                            </div>
                         </div>
                         <div class="location-items-list" id="headerLocationItemsList">
                             <!-- Populated dynamically by renderHeaderLocationSelector() -->
@@ -322,14 +320,14 @@
                 </a>
 
                 <!-- Location Selector -->
-                <div class="header-location-selector mobile-loc-selector" id="mobileHeaderLocationSelector" onclick="toggleLocationDropdown(event)" title="Change Location" style="flex: 1; min-width: 0; padding: 4px 8px;">
-                    <i class="fa-solid fa-location-dot location-pin-icon text-danger" style="font-size: 1.1rem;"></i>
+                <div class="header-location-selector mobile-loc-selector" id="mobileHeaderLocationSelector" onclick="toggleLocationDropdown(event)" title="Detect Live Location or Change Village" style="flex: 1; min-width: 0; padding: 4px 8px;">
+                    <i class="fa-solid fa-location-crosshairs location-pin-icon text-danger" id="mobileLocationIcon" style="font-size: 1.1rem;"></i>
                     <div class="location-label-group" style="min-width: 0;">
                         <div class="location-title" style="font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            <span id="mobileSelectedLocationArea">Savda</span>
+                            <span id="mobileSelectedLocationArea">Detect Location</span>
                             <i class="fa-solid fa-chevron-down location-caret" style="color: #64748B; font-size: 0.6rem;"></i>
                         </div>
-                        <div class="location-sub" id="mobileSelectedLocationCity" style="color: #64748B; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Pincode: 425502</div>
+                        <div class="location-sub" id="mobileSelectedLocationCity" style="color: #64748B; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Tap GPS or pick village</div>
                     </div>
 
                     <!-- Mobile Dropdown Menu displaying Admin Locations -->
@@ -342,13 +340,11 @@
                             <span class="badge" style="background:#ECFDF5; color:#065F46; font-size:0.7rem; font-weight:700;" id="mobileAdminLocationsCountBadge">Live</span>
                         </div>
                         <div style="padding: 8px 10px 6px; border-bottom: 1px solid #F1F5F9; background: #FFF;">
+                            <button type="button" onclick="detectCustomerLiveLocation('mobile', event)" style="width: 100%; margin-bottom: 7px; padding: 7px 10px; background: #ECFDF5; color: #047857; border: 1.5px solid #A7F3D0; border-radius: 8px; font-size: 0.78rem; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;">
+                                <i class="fa-solid fa-location-crosshairs"></i> Use My Current Location (GPS)
+                            </button>
+                            <div id="headerRegionChipsMobile" class="loc-zone-chips" style="display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap;"></div>
                             <input type="text" id="mobileLocationSearchInput" placeholder="Search village or pincode..." oninput="filterHeaderLocationDropdown(this.value, 'mobile')" onclick="event.stopPropagation()" style="width: 100%; padding: 6px 10px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.8rem; outline: none;">
-                            <div class="loc-zone-chips" style="display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap;">
-                                <button type="button" class="loc-zone-chip active" data-zone="all" onclick="setHeaderLocationZone('all', 'mobile', this)">All</button>
-                                <button type="button" class="loc-zone-chip" data-zone="0-5" onclick="setHeaderLocationZone('0-5', 'mobile', this)">0-5 KM</button>
-                                <button type="button" class="loc-zone-chip" data-zone="6-10" onclick="setHeaderLocationZone('6-10', 'mobile', this)">6-10 KM</button>
-                                <button type="button" class="loc-zone-chip" data-zone="11-15" onclick="setHeaderLocationZone('11-15', 'mobile', this)">11-15 KM</button>
-                            </div>
                         </div>
                         <div class="location-items-list" id="mobileLocationItemsList">
                             <!-- Populated dynamically -->
@@ -456,6 +452,45 @@
         </div>
     </div>
 
+    <!-- Store Mode Switcher (Kirana & Groceries FIRST | Food & Hotels | All) + Quick Store Pills & Parchi Action -->
+    <section class="store-mode-bar-wrapper" id="storeModeSection" aria-label="Shopping Mode Switcher">
+        <div class="container store-mode-container">
+            <div class="store-mode-tabs store-switcher-tiles" role="tablist" aria-label="Filter by Kirana or Food">
+                <button type="button" class="store-mode-pill store-tile-pill active" id="modeBtnKirana" data-mode="kirana" onclick="setStoreMode('kirana')" role="tab" aria-selected="true">
+                    <span class="store-tile-icon tile-grocery"><i class="fa-solid fa-basket-shopping"></i></span>
+                    <span class="store-tile-text"><span class="mode-label-full">Kirana &amp; Grocery</span><span class="mode-label-short">Grocery</span></span>
+                </button>
+                <button type="button" class="store-mode-pill store-tile-pill" id="modeBtnFood" data-mode="food" onclick="setStoreMode('food')" role="tab" aria-selected="false">
+                    <span class="store-tile-icon tile-food"><i class="fa-solid fa-utensils"></i></span>
+                    <span class="store-tile-text"><span class="mode-label-full">Food &amp; Hotels</span><span class="mode-label-short">Food</span></span>
+                </button>
+                <button type="button" class="store-mode-pill store-tile-pill" id="modeBtnAll" data-mode="all" onclick="setStoreMode('all')" role="tab" aria-selected="false">
+                    <span class="store-tile-icon tile-all"><i class="fa-solid fa-bolt"></i></span>
+                    <span class="store-tile-text"><span class="mode-label-full">Dropzyy All</span><span class="mode-label-short">All</span></span>
+                </button>
+            </div>
+            <div class="store-mode-actions">
+                <button type="button" class="parchi-quick-btn" id="openParchiQuickBtn" onclick="openParchiUploadModal()">
+                    <i class="fa-solid fa-camera"></i> <span>Upload Kirana List (Parchi)</span>
+                </button>
+            </div>
+        </div>
+        <div class="container hidden" id="groceryModeAddressBar">
+            <div class="grocery-mode-address-bar">
+                <div class="grocery-shelf-jumps">
+                    <button type="button" class="grocery-jump-chip" onclick="window.filterGroceryShelf('top_picks')"><i class="fa-solid fa-star"></i> Top Picks</button>
+                    <button type="button" class="grocery-jump-chip" onclick="window.filterGroceryShelf('grab_or_gone')"><i class="fa-solid fa-fire"></i> Grab or Gone</button>
+                    <button type="button" class="grocery-jump-chip" onclick="window.openFlipkartCategoriesView()"><i class="fa-solid fa-grip"></i> Categories</button>
+                </div>
+            </div>
+        </div>
+        <div class="container">
+            <div class="quick-stores-strip" id="quickStoresStrip">
+                <!-- Populated dynamically by renderRestaurants() -->
+            </div>
+        </div>
+    </section>
+
     <!-- Mobile Categories Quick Navigation Strip (Immediate high visibility for mobile shoppers) -->
     <div class="mobile-categories-strip-wrapper mobile-only">
         <div class="container">
@@ -482,6 +517,13 @@
         </div>
     </div>
 
+    <!-- Flipkart-Style Direct Categories Section Hub (Opened from Categories Tab / Button) -->
+    <section id="flipkartCategoriesView" class="fk-categories-view hidden" aria-label="Browse Categories">
+        <!-- Rendered dynamically by renderFlipkartCategoriesView() -->
+    </section>
+
+    <!-- Storefront Main Flow Wrapper (Reordered automatically in Grocery Mode) -->
+    <div id="storefrontFlowWrap" class="storefront-flow-wrap">
     <!-- Promotional Hero Banner Carousel (Auto-Scrolling, Clickable & Admin Managed) -->
     <div class="promo-banner-wrapper container" id="promoBannerWrapper">
         <div class="promo-banner-card" id="promoBannerCard" onclick="handleBannerCardClick()" title="Click to view & order this special offer">
@@ -565,11 +607,14 @@
     <!-- Categories Section -->
     <section class="categories-section" id="categoriesSection">
         <div class="container">
-            <div class="section-header">
-                <div>
+            <div class="section-header categories-section-header">
+                <div class="categories-header-text">
                     <h2 class="section-title">Hotels, Groceries & Daily Essentials</h2>
-                    <p class="section-subtitle">Order from top partner hotels, fresh dairy, drinks, snacks & daily essentials</p>
+                    <p class="section-subtitle">Fresh hotel food, dairy, groceries & daily essentials</p>
                 </div>
+                <button type="button" id="toggleCategoriesExpandBtn" class="categories-expand-btn hidden" onclick="toggleCategoriesExpanded()">
+                    View All <i class="fa-solid fa-chevron-down"></i>
+                </button>
             </div>
 
             <div class="category-grid-wrapper">
@@ -626,6 +671,12 @@
             <!-- Active Restaurant Menu Filter Banner -->
             <div id="activeRestaurantBanner" class="hidden" style="margin-bottom: 20px;"></div>
 
+            <!-- Instamart / BigBasket Style ₹1 Veggie Steal Deal Strip -->
+            <div id="stealDealBannerSlot" class="steal-deal-banner-slot hidden"></div>
+
+            <!-- Flipkart Grocery Style Curated Shelves (Top Picks for You & Grab or Gone) -->
+            <div id="groceryShowcaseSection" class="grocery-showcase-section hidden"></div>
+
             <!-- Filter and Sort Header -->
             <div class="filter-bar">
                 <div class="filter-group">
@@ -645,6 +696,7 @@
                     <label for="sortSelect"><i class="fa-solid fa-arrow-down-short-wide"></i> Sort:</label>
                     <select id="sortSelect" class="sort-dropdown">
                         <option value="popular">Popularity</option>
+                        <option value="rating">Customer Rating: High to Low</option>
                         <option value="price-low">Price: Low to High</option>
                         <option value="price-high">Price: High to Low</option>
                     </select>
@@ -654,7 +706,12 @@
             <!-- Product Count & Active Filters -->
             <div class="results-info">
                 <span id="productCountText">Showing 12 Kirana items</span>
-                <button class="reset-filter-btn hidden" id="resetFilterBtn"><i class="fa-solid fa-rotate-left"></i> Reset Filters</button>
+                <div class="results-info-actions" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="reset-filter-btn hidden" id="backToFkCategoriesBtn" onclick="window.openFlipkartCategoriesView()" style="background:#EEF2FF; color:#4338CA; border-color:#C7D2FE;">
+                        <i class="fa-solid fa-grip"></i> All Categories
+                    </button>
+                    <button class="reset-filter-btn hidden" id="resetFilterBtn"><i class="fa-solid fa-rotate-left"></i> Reset Filters</button>
+                </div>
             </div>
 
             <!-- Product Grid Container -->
@@ -671,6 +728,7 @@
             </div>
         </div>
     </section>
+    </div><!-- /#storefrontFlowWrap -->
 
     <!-- Slide-Out Shopping Cart Drawer -->
     <div class="cart-overlay" id="cartOverlay"></div>
@@ -709,7 +767,6 @@
                     </div>
                     <div style="font-size: 0.86rem; font-weight: 800; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                         <span id="cartSelectedVillageName">Savda</span> (<span id="cartSelectedVillagePin">425502</span>)
-                        <span id="cartSelectedVillageDist" style="font-size: 0.74rem; font-weight: 700; color: #0369A1; margin-left: 4px;">• 0 KM</span>
                     </div>
                     <div id="cartSelectedVillageMinText" style="font-size: 0.72rem; font-weight: 700; color: #64748B; margin-top: 2px;">Min Order: ₹100</div>
                 </div>
@@ -757,7 +814,7 @@
         <button type="button" class="close-modal-btn" onclick="closeCartAddressPromptModal()" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
         <div class="modal-header" style="margin-bottom: 12px !important; padding-bottom: 10px !important;">
             <h2 style="font-size: 1.15rem !important;"><i class="fa-solid fa-location-dot text-danger"></i> Select Delivery Village &amp; Address</h2>
-            <p style="font-size: 0.82rem !important;">Choose your village to see the exact delivery charge right now</p>
+            <p style="font-size: 0.82rem !important;">Choose your delivery village &amp; address below</p>
         </div>
 
         <div id="cartPromptSavedBanner" class="hidden" style="margin-bottom: 10px; padding: 10px 12px; background: #EFF6FF; border: 1.5px solid #BFDBFE; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
@@ -769,20 +826,39 @@
         </div>
 
         <div style="margin-bottom: 10px;">
+            <button type="button" onclick="detectCustomerLiveLocation('cartPrompt', event)" style="width: 100%; margin-bottom: 8px; padding: 9px 12px; background: #ECFDF5; color: #047857; border: 1.5px solid #10B981; border-radius: 8px; font-size: 0.84rem; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;">
+                <i class="fa-solid fa-location-crosshairs"></i> Use My Current Location (Auto-Detect Village)
+            </button>
+            <div id="cartPromptGpsStatus" class="hidden" style="font-size: 0.76rem; font-weight: 700; color: #0369A1; background: #F0F9FF; border: 1px solid #BAE6FD; padding: 6px 10px; border-radius: 8px; margin-bottom: 8px;"></div>
             <input type="text" id="cartPromptStreetInput" placeholder="Optional: House No., Building, Landmark (e.g. Near Bus Stand)" style="width: 100%; padding: 8px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.84rem; margin-bottom: 8px;">
             <input type="text" id="cartPromptSearchInput" placeholder="Search village or pincode (e.g. Savda, Faizpur, Andalwadi, 425502)..." oninput="renderCartAddressPromptList()" style="width: 100%; padding: 9px 12px; border: 1.5px solid #10B981; border-radius: 8px; font-size: 0.86rem; font-weight: 600;">
         </div>
 
-        <div class="loc-zone-chips" id="cartPromptZoneChips" style="display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap;">
-            <button type="button" class="loc-zone-chip active" onclick="setCartPromptZone('all', this)">All Villages</button>
-            <button type="button" class="loc-zone-chip" onclick="setCartPromptZone('0-5', this)">0-5 KM (₹29)</button>
-            <button type="button" class="loc-zone-chip" onclick="setCartPromptZone('6-10', this)">6-10 KM (₹35-59)</button>
-            <button type="button" class="loc-zone-chip" onclick="setCartPromptZone('11-15', this)">11-15 KM (₹65-89)</button>
-        </div>
+        <div class="loc-zone-chips" id="cartPromptRegionChips" style="display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap;"></div>
 
         <div id="cartPromptVillagesList" style="max-height: 290px; overflow-y: auto; border: 1px solid #E2E8F0; border-radius: 10px; background: #F8FAFC;">
             <!-- Populated dynamically by renderCartAddressPromptList() -->
         </div>
+    </div>
+
+    <!-- Native Android App First-Launch Location Permission Modal (Non-blocking outside APK) -->
+    <div class="modal-overlay" id="nativeLocationOnboardingOverlay" onclick="if(window.closeNativeLocationOnboarding) window.closeNativeLocationOnboarding(true)" style="z-index: 2380;"></div>
+    <div class="admin-modal" id="nativeLocationOnboardingModal" style="max-width: 420px !important; width: 92% !important; z-index: 2400 !important; padding: 22px !important; text-align: center;">
+        <button type="button" class="close-modal-btn" id="closeNativeLocOnboardingBtn" onclick="if(window.closeNativeLocationOnboarding) window.closeNativeLocationOnboarding(true)" title="Not Now" aria-label="Not Now"><i class="fa-solid fa-xmark"></i></button>
+        <div style="width: 60px; height: 60px; margin: 0 auto 12px; border-radius: 16px; background: #ECFDF5; color: #059669; display: flex; align-items: center; justify-content: center; font-size: 1.75rem; border: 1.5px solid #A7F3D0;">
+            <i class="fa-solid fa-location-dot"></i>
+        </div>
+        <h2 style="font-size: 1.18rem; font-weight: 800; color: #0F172A; margin-bottom: 6px;">Set Your Delivery Location</h2>
+        <p style="font-size: 0.84rem; color: #475569; line-height: 1.45; margin-bottom: 16px;">
+            Allow Dropzyy to access your location to auto-detect your village (Savda, Faizpur &amp; nearby hubs) and calculate exact delivery charges.
+        </p>
+        <div id="nativeLocOnboardingStatus" class="hidden" style="font-size: 0.78rem; font-weight: 700; color: #0369A1; background: #F0F9FF; border: 1px solid #BAE6FD; padding: 8px 10px; border-radius: 8px; margin-bottom: 12px;"></div>
+        <button type="button" id="btnNativeAllowGps" onclick="if(window._handleNativeLocationOnboardingAllow) window._handleNativeLocationOnboardingAllow(event)" class="btn btn-primary btn-block" style="padding: 11px 16px; font-weight: 800; font-size: 0.92rem; border-radius: 10px; margin-bottom: 10px;">
+            <i class="fa-solid fa-location-crosshairs"></i> Allow Live GPS
+        </button>
+        <button type="button" id="btnNativePickManual" onclick="if(window._handleNativeLocationOnboardingManual) window._handleNativeLocationOnboardingManual()" class="btn btn-secondary btn-block" style="padding: 10px 16px; font-weight: 700; font-size: 0.88rem; border-radius: 10px; background: #F8FAFC; color: #0F172A; border: 1.5px solid #CBD5E1;">
+            <i class="fa-solid fa-list"></i> Select Village Manually
+        </button>
     </div>
 
     <!-- Supplier My Products Dashboard Modal -->
@@ -945,12 +1021,25 @@
                 <span class="stat-label">Inventory Catalog Value</span>
                 <span class="stat-value text-primary" id="statCatalogValue">₹0</span>
             </div>
+            <div class="stat-card">
+                <span class="stat-label"><i class="fa-solid fa-star text-warning"></i> Customer Rating</span>
+                <span class="stat-value" id="statSupplierAvgRating" style="color:#B45309;">—</span>
+                <small id="statSupplierRatingSub" style="font-size:0.72rem; color:#64748B;">0 reviews</small>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label"><i class="fa-solid fa-fire text-danger"></i> Units Sold</span>
+                <span class="stat-value" id="statSupplierUnitsSold" style="color:#047857;">0</span>
+                <small id="statSupplierTopSellerSub" style="font-size:0.72rem; color:#64748B;">Top: N/A</small>
+            </div>
         </div>
+
+        <!-- High-Rated Items, Best Sellers & Customer Feedback Card -->
+        <div id="supplierDashboardInsightsWrap" class="insights-dashboard-panel" style="margin-bottom: 20px;"></div>
 
         <!-- Restaurant / Store Operating Hours & Live Status Settings Card -->
         <div class="supplier-hours-card" id="supplierHoursCard" style="background: linear-gradient(135deg, #F8FAFC, #F0FDF4); border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 18px 20px; margin-bottom: 22px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
-                <h4 style="margin: 0; font-size: 0.98rem; font-weight: 700; color: #0F172A; display: flex; align-items: center; gap: 8px;">
+                <h4 id="supplierHoursCardTitle" style="margin: 0; font-size: 0.98rem; font-weight: 700; color: #0F172A; display: flex; align-items: center; gap: 8px;">
                     <i class="fa-solid fa-clock" style="color: #10B981; font-size: 1.15rem;"></i> Restaurant Operating Hours & Live Status Settings
                 </h4>
                 <span id="supplierStoreLiveBadge" style="font-size: 0.8rem; font-weight: 700; padding: 4px 12px; border-radius: 20px; background: #D1FAE5; color: #065F46; border: 1px solid #A7F3D0; display: inline-flex; align-items: center; gap: 5px;">
@@ -1007,18 +1096,25 @@
                     </div>
                 </div>
 
-                <!-- Operating City / Location -->
+                <!-- Operating Region & City / Location -->
                 <div style="grid-column: 1 / -1; background: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 10px; padding: 12px 16px;">
                     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 6px;">
                         <label for="supplierCityInput" style="font-size: 0.85rem; font-weight: 700; color: #1E293B; margin: 0; display: flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid fa-location-dot text-primary"></i> Store City / Operating Location:
+                            <i class="fa-solid fa-location-dot text-primary"></i> Store Region &amp; Operating Location:
                         </label>
                         <span id="supplierCityFormattedDisplay" style="font-size: 0.8rem; color: #059669; font-weight: 700;">
                             Live on Site: <strong id="supplierCityFormatted">Savda</strong>
                         </span>
                     </div>
-                    <div style="display: flex; gap: 8px;">
-                        <input type="text" id="supplierCityInput" list="serviceableCitiesList" placeholder="e.g. Savda, Bhusawal, Jalgaon, Mumbai..." style="flex: 1; padding: 8px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.92rem; font-weight: 600; color: #0F172A; background: #FFF;">
+                    <div style="display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px;">
+                        <div style="position: relative;">
+                            <input type="text" id="supplierRegionInput" list="adminRegionDatalist" placeholder="Search Region (e.g. Jalgaon, Pune)" autocomplete="off" oninput="handleSupplierRegionSearch(this.value, 'supplierRegionInput', 'supplierRegionSuggestions', 'supplierCityInput')" onfocus="handleSupplierRegionSearch(this.value, 'supplierRegionInput', 'supplierRegionSuggestions', 'supplierCityInput')" style="width: 100%; padding: 8px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.9rem; font-weight: 700; color: #0F172A; background: #FFF;">
+                            <div id="supplierRegionSuggestions" class="search-suggestions hidden" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1100; max-height: 180px; overflow-y: auto; background: #FFF; border: 1px solid #CBD5E1; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.12);"></div>
+                        </div>
+                        <div style="position: relative;">
+                            <input type="text" id="supplierCityInput" list="serviceableCitiesList" placeholder="Village / City (e.g. Savda, Lonikand)" autocomplete="off" oninput="handleSupplierCitySearch(this.value, 'supplierCityInput', 'supplierCitySuggestions', 'supplierRegionInput')" onfocus="handleSupplierCitySearch(this.value, 'supplierCityInput', 'supplierCitySuggestions', 'supplierRegionInput')" style="width: 100%; padding: 8px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.92rem; font-weight: 600; color: #0F172A; background: #FFF;">
+                            <div id="supplierCitySuggestions" class="search-suggestions hidden" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1100; max-height: 180px; overflow-y: auto; background: #FFF; border: 1px solid #CBD5E1; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.12);"></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1200,6 +1296,8 @@
                 <button type="button" class="btn btn-sm" onclick="window.filterSupplierDashboardStatus('online')" id="btnFilterSupOnline" style="background: #F1F5F9; color: #047857; border: 1px solid #CBD5E1; font-weight: 700; border-radius: 8px; padding: 7px 12px; cursor: pointer;">🟢 Online</button>
                 <button type="button" class="btn btn-sm" onclick="window.filterSupplierDashboardStatus('offline')" id="btnFilterSupOffline" style="background: #F1F5F9; color: #DC2626; border: 1px solid #CBD5E1; font-weight: 700; border-radius: 8px; padding: 7px 12px; cursor: pointer;">🔴 Offline</button>
                 <button type="button" class="btn btn-sm" onclick="window.filterSupplierDashboardStatus('outofstock')" id="btnFilterSupOOS" style="background: #F1F5F9; color: #B45309; border: 1px solid #CBD5E1; font-weight: 700; border-radius: 8px; padding: 7px 12px; cursor: pointer;">⚠️ Out of Stock</button>
+                <button type="button" class="btn btn-sm" onclick="window.filterSupplierDashboardStatus('rated')" id="btnFilterSupRated" style="background: #FEF9C3; color: #854D0E; border: 1px solid #FDE047; font-weight: 700; border-radius: 8px; padding: 7px 12px; cursor: pointer;">⭐ High Rated</button>
+                <button type="button" class="btn btn-sm" onclick="window.filterSupplierDashboardStatus('selling')" id="btnFilterSupSelling" style="background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; font-weight: 700; border-radius: 8px; padding: 7px 12px; cursor: pointer;">🔥 Best Selling</button>
             </div>
         </div>
 
@@ -1235,7 +1333,7 @@
         </div>
 
         <!-- Supplier Danger Zone: Delete Restaurant Card -->
-        <div style="margin-top: 24px; padding: 18px 20px; border: 1.5px dashed #EF4444; border-radius: 14px; background: #FEF2F2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
+        <div id="supplierDangerZoneCard" style="margin-top: 24px; padding: 18px 20px; border: 1.5px dashed #EF4444; border-radius: 14px; background: #FEF2F2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
             <div>
                 <h4 style="margin: 0; color: #991B1B; font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
                     <i class="fa-solid fa-triangle-exclamation" style="color: #DC2626;"></i> Delete Restaurant & Store
@@ -1299,74 +1397,173 @@
 
     <!-- Administrative Control Center Modal -->
     <div class="modal-overlay" id="adminControlOverlay"></div>
-    <div class="supplier-dashboard-modal" id="adminControlModal">
-        <button class="close-modal-btn" id="closeAdminControlBtn"><i class="fa-solid fa-xmark"></i></button>
-        
-        <div class="modal-header">
+    <div class="supplier-dashboard-modal admin-control-modal" id="adminControlModal">
+        <button type="button" class="close-modal-btn" id="closeAdminControlBtn" title="Close Admin Control Center"><i class="fa-solid fa-xmark"></i></button>
+
+        <div class="modal-header admin-cc-header">
             <h2><i class="fa-solid fa-user-shield text-primary"></i> Admin Control Center</h2>
-            <p id="adminControlSub">Manage system users, registered suppliers, and administrative privileges</p>
+            <p id="adminControlSub">Manage system users, registered suppliers, regions, and store privileges</p>
         </div>
 
-        <!-- Admin Stats Cards -->
-        <div class="supplier-stats-grid">
-            <div class="stat-card">
-                <span class="stat-label">Total Registered Users</span>
+        <!-- Admin KPI Stats Cards -->
+        <div class="supplier-stats-grid admin-cc-stats-grid">
+            <div class="stat-card admin-cc-stat-card">
+                <span class="stat-label"><i class="fa-solid fa-users text-primary"></i> Total Registered Users</span>
                 <span class="stat-value" id="statAdminTotalUsers">0</span>
             </div>
-            <div class="stat-card">
-                <span class="stat-label">Active Suppliers</span>
+            <div class="stat-card admin-cc-stat-card">
+                <span class="stat-label"><i class="fa-solid fa-store text-primary"></i> Active Suppliers</span>
                 <span class="stat-value text-primary" id="statAdminTotalSuppliers">0</span>
             </div>
         </div>
 
-        <!-- Admin Directory Header & Add Button -->
-        <div class="supplier-products-list-header" style="flex-wrap: wrap; gap: 8px;">
-            <h3>Registered Users & System Control</h3>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="openDataAnalyticsModal()">
-                    <i class="fa-solid fa-chart-line text-primary"></i> Data Analytics 📊
+        <!-- Segmented Tab Bar + Primary CTA -->
+        <div class="admin-cc-toolbar">
+            <div class="admin-cc-tabs" role="tablist" aria-label="Admin Control Center Views">
+                <button type="button" class="admin-cc-tab-btn active" id="adminCcTabBtnUsers" role="tab" aria-selected="true" onclick="window.switchAdminControlTab('users')">
+                    <i class="fa-solid fa-users-gear"></i> Users &amp; Stores
                 </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminDeliverySettingsBtn" onclick="openDeliverySettingsModal()">
-                    <i class="fa-solid fa-truck-ramp-box text-warning"></i> Delivery Settings 🚚
+                <button type="button" class="admin-cc-tab-btn" id="adminCcTabBtnTools" role="tab" aria-selected="false" onclick="window.switchAdminControlTab('tools')">
+                    <i class="fa-solid fa-grip"></i> Quick Tools <span class="admin-cc-tab-count">13</span>
                 </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminTrackOrdersBtn" onclick="openBookingTrackingModal()">
-                    <i class="fa-solid fa-magnifying-glass text-primary"></i> Track Order ID
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManageCouponsBtn" onclick="openAdminCouponsModal()">
-                    <i class="fa-solid fa-ticket text-primary"></i> Coupons
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManageCategoriesBtn" onclick="openAdminCategoriesModal()">
-                    <i class="fa-solid fa-folder-plus text-primary"></i> Categories
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManageLocationsBtn" onclick="openAdminLocationsModal()">
-                    <i class="fa-solid fa-map-location-dot text-primary"></i> Pincodes
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManageBlockedBtn" onclick="openAdminBlockedModal()" style="border-color: #FECACA; background: #FEF2F2; color: #DC2626; font-weight: 700;">
-                    <i class="fa-solid fa-user-slash text-danger"></i> Blocklist Shield 🚫
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManagePosterBtn" onclick="openAdminPosterModal()" style="border-color: #F59E0B; background: #FEF3C7; color: #92400E; font-weight: 700;">
-                    <i class="fa-solid fa-image text-warning"></i> Banner Poster 🎨
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManagePushBtn" onclick="openAdminPushModal()" style="border-color: #38BDF8; background: #F0F9FF; color: #0369A1; font-weight: 700;">
-                    <i class="fa-solid fa-bell text-primary"></i> Push Alerts 🔔
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminManageNoticeBtn" onclick="openAdminNoticeModal()" style="border-color: #6EE7B7; background: #ECFDF5; color: #065F46; font-weight: 700;">
-                    <i class="fa-solid fa-bullhorn text-success"></i> Notice Broadcast 📢
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="adminChangePasswordBtn" onclick="openChangePasswordModal()" style="border-color: #CBD5E1; background: #FFFFFF; color: #1E293B; font-weight: 700;">
-                    <i class="fa-solid fa-key text-warning"></i> Change Password 🔑
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="openAdminTelegramPreviewModal()" style="border-color: #0284C7; background: #F0F9FF; color: #0369A1; font-weight: 700;" title="View Real Telegram Order Alert Image Mockup & Test Alerts">
-                    <i class="fa-brands fa-telegram text-primary"></i> Telegram View 📸
-                </button>
-                <button type="button" class="btn btn-primary btn-sm" id="adminCreateAccountBtn">
-                    <i class="fa-solid fa-user-plus"></i> Create Account
-                </button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm admin-cc-create-btn" id="adminCreateAccountBtn">
+                <i class="fa-solid fa-user-plus"></i> Create Account
+            </button>
+        </div>
+
+        <!-- Tab 1: Users & Stores Directory -->
+        <div class="admin-cc-panel active" id="adminCcUsersPanel">
+            <!-- Admin Platform Toggles: Dropzyy Kirana & Parchi Online/Offline -->
+            <div class="admin-platform-controls-strip" id="adminPlatformControlsStrip">
+                <!-- Populated dynamically by renderAdminPlatformControls() in app.js -->
+            </div>
+
+            <div class="admin-cc-search-filters">
+                <div class="admin-cc-search-box">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="adminUsersSearchInput" placeholder="Search name, @username, phone, store or village..." oninput="window.handleAdminUsersSearch(this.value)" autocomplete="off">
+                    <button type="button" id="adminUsersClearSearchBtn" class="admin-cc-clear-btn hidden" onclick="window.handleAdminUsersSearch('', true)" title="Clear search">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <div class="admin-cc-filter-chips" id="adminUsersFilterChips" role="group" aria-label="Filter users by role, region or status">
+                    <!-- Populated dynamically with counts by renderAdminUsersDirectory() -->
+                </div>
+            </div>
+
+            <div class="supplier-products-container admin-cc-users-list" id="adminUsersContainer">
+                <!-- Dynamic list of registered users and suppliers -->
             </div>
         </div>
 
-        <div class="supplier-products-container" id="adminUsersContainer">
-            <!-- Dynamic list of registered users and suppliers -->
+        <!-- Tab 2: Quick Tools Grid (Clean Uniform Cards for Desktop & Mobile) -->
+        <div class="admin-cc-panel hidden" id="adminCcToolsPanel">
+            <div class="admin-cc-tools-grid">
+                <button type="button" class="admin-tool-card" id="adminAllCatalogItemsBtn" onclick="openSupplierDashboard()">
+                    <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-boxes-packing"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Dropzyy Kirana Catalog</strong>
+                        <small>Search, edit &amp; delete items</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" onclick="openDataAnalyticsModal()">
+                    <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-chart-line"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Data Analytics</strong>
+                        <small>Sales, ratings, feedback &amp; best sellers</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminDeliverySettingsBtn" onclick="openDeliverySettingsModal()">
+                    <span class="admin-tool-icon tool-amber"><i class="fa-solid fa-truck-ramp-box"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Delivery Settings</strong>
+                        <small>Fees, minimums &amp; rules</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminTrackOrdersBtn" onclick="openBookingTrackingModal()">
+                    <span class="admin-tool-icon tool-blue"><i class="fa-solid fa-magnifying-glass-location"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Track Order ID</strong>
+                        <small>Live status &amp; lookup</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManageCouponsBtn" onclick="openAdminCouponsModal()">
+                    <span class="admin-tool-icon tool-purple"><i class="fa-solid fa-ticket"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Coupons</strong>
+                        <small>Discounts &amp; promo codes</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManageCategoriesBtn" onclick="openAdminCategoriesModal()">
+                    <span class="admin-tool-icon tool-teal"><i class="fa-solid fa-folder-plus"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Categories</strong>
+                        <small>Menu &amp; store sections</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManageLocationsBtn" onclick="openAdminLocationsModal()">
+                    <span class="admin-tool-icon tool-indigo"><i class="fa-solid fa-map-location-dot"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Pincodes &amp; Regions</strong>
+                        <small>Villages, cities &amp; zones</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card tool-card-danger" id="adminManageBlockedBtn" onclick="openAdminBlockedModal()">
+                    <span class="admin-tool-icon tool-red"><i class="fa-solid fa-user-slash"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Blocklist Shield</strong>
+                        <small>Blocked numbers &amp; emails</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManagePosterBtn" onclick="openAdminPosterModal()">
+                    <span class="admin-tool-icon tool-amber"><i class="fa-solid fa-image"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Banner Poster</strong>
+                        <small>Hero slides &amp; promos</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManagePushBtn" onclick="openAdminPushModal()">
+                    <span class="admin-tool-icon tool-sky"><i class="fa-solid fa-bell"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Push Alerts</strong>
+                        <small>Send app notifications</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminManageNoticeBtn" onclick="openAdminNoticeModal()">
+                    <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-bullhorn"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Notice Broadcast</strong>
+                        <small>Sitewide banners &amp; popups</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminChangePasswordBtn" onclick="openChangePasswordModal()">
+                    <span class="admin-tool-icon tool-slate"><i class="fa-solid fa-key"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Change Password</strong>
+                        <small>Admin security update</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" onclick="openAdminTelegramPreviewModal()">
+                    <span class="admin-tool-icon tool-sky"><i class="fa-brands fa-telegram"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Telegram View</strong>
+                        <small>Preview &amp; test bot alerts</small>
+                    </span>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -1392,8 +1589,8 @@
                 <div class="form-group">
                     <label for="adminRegRole">Account Privileges / Role</label>
                     <select id="adminRegRole" class="sort-dropdown" style="width: 100%; padding: 8px;" required>
-                        <option value="supplier">🚜 Supplier Account (Supply & Upload Kirana Items)</option>
-                        <option value="sub_admin">🛡️ Sub-Admin Account (Add & Manage Kirana Products)</option>
+                        <option value="supplier">🏪 Partner Supplier Account (Grocery / Kirana or Food / Hotel)</option>
+                        <option value="sub_admin">🛡️ Sub-Admin Account (Platform Operations)</option>
                         <option value="admin">👑 Administrator Account (Full System Control)</option>
                     </select>
                 </div>
@@ -1409,6 +1606,28 @@
                     </select>
                 </div>
 
+                <div class="form-group span-2" id="adminSupplierStoreTypeGroup" style="background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 10px 12px;">
+                    <label for="adminRegStoreType" style="display: block; margin-bottom: 8px; font-weight: 800; color: #0F172A;">
+                        <i class="fa-solid fa-tags text-primary"></i> Partner Business Type (Choose Grocery or Food) <span style="color: #DC2626;">*</span>
+                    </label>
+                    <div class="admin-store-type-choices" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px;">
+                        <button type="button" class="store-type-choice-btn active" data-store-type="kirana" onclick="window.selectAdminCreateStoreType('kirana')" style="padding: 9px 10px; border-radius: 10px; border: 2px solid #059669; background: #ECFDF5; color: #065F46; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                            🛒 Grocery / Kirana
+                        </button>
+                        <button type="button" class="store-type-choice-btn" data-store-type="restaurant" onclick="window.selectAdminCreateStoreType('restaurant')" style="padding: 9px 10px; border-radius: 10px; border: 1.5px solid #CBD5E1; background: #FFFFFF; color: #334155; font-weight: 700; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                            🍽️ Food / Hotel
+                        </button>
+                        <button type="button" class="store-type-choice-btn" data-store-type="both" onclick="window.selectAdminCreateStoreType('both')" style="padding: 9px 10px; border-radius: 10px; border: 1.5px solid #CBD5E1; background: #FFFFFF; color: #334155; font-weight: 700; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                            🏪 Both Stores
+                        </button>
+                    </div>
+                    <select id="adminRegStoreType" class="sort-dropdown" onchange="window.syncAdminCreateStoreTypeUI(this.value)" style="width: 100%; padding: 6px 8px; font-size: 0.8rem; background: #FFFFFF;">
+                        <option value="kirana" selected>🛒 Kirana &amp; Grocery Store</option>
+                        <option value="restaurant">🍽️ Food / Restaurant / Hotel / Cafe</option>
+                        <option value="both">🏪 Both (Kirana + Food / Cafe)</option>
+                    </select>
+                </div>
+
                 <div class="form-group">
                     <label for="adminRegFullName">Full Name / Contact Person</label>
                     <input type="text" id="adminRegFullName" required placeholder="e.g. Ramesh Patil">
@@ -1419,14 +1638,21 @@
                     <input type="text" id="adminRegUsername" required placeholder="e.g. ramesh_wholesaler">
                 </div>
 
-                <div class="form-group" id="adminSupplierCompanyGroup">
+                <div class="form-group span-2" id="adminSupplierCompanyGroup">
                     <label for="adminRegSupplierCompany"><i class="fa-solid fa-store text-primary"></i> Store / Business Name</label>
-                    <input type="text" id="adminRegSupplierCompany" placeholder="e.g. Ramesh Kirana Wholesale Co.">
+                    <input type="text" id="adminRegSupplierCompany" placeholder="e.g. Ramesh Kirana & Grocery Store">
                 </div>
 
-                <div class="form-group" id="adminSupplierCityGroup">
-                    <label for="adminRegCity"><i class="fa-solid fa-location-dot text-primary"></i> City / Location <span style="color: #DC2626;">*</span></label>
-                    <input type="text" id="adminRegCity" list="serviceableCitiesList" placeholder="e.g. Savda, Bhusawal, Jalgaon, Pune..." style="width: 100%; padding: 8px; border: 1.5px solid #CBD5E1; border-radius: 8px;">
+                <div class="form-group" id="adminSupplierRegionGroup" style="position: relative;">
+                    <label for="adminRegRegion"><i class="fa-solid fa-globe text-primary"></i> Service Region <span style="color: #DC2626;">*</span></label>
+                    <input type="text" id="adminRegRegion" list="adminRegionDatalist" placeholder="Search region (e.g. Jalgaon, Pune)..." autocomplete="off" oninput="handleSupplierRegionSearch(this.value, 'adminRegRegion', 'adminRegRegionSuggestions', 'adminRegCity')" onfocus="handleSupplierRegionSearch(this.value, 'adminRegRegion', 'adminRegRegionSuggestions', 'adminRegCity')" style="width: 100%; padding: 8px; border: 1.5px solid #CBD5E1; border-radius: 8px;">
+                    <div id="adminRegRegionSuggestions" class="search-suggestions hidden" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1200; max-height: 180px; overflow-y: auto; background: #FFF; border: 1px solid #CBD5E1; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.14);"></div>
+                </div>
+
+                <div class="form-group" id="adminSupplierCityGroup" style="position: relative;">
+                    <label for="adminRegCity"><i class="fa-solid fa-location-dot text-primary"></i> Village / City Location <span style="color: #DC2626;">*</span></label>
+                    <input type="text" id="adminRegCity" list="serviceableCitiesList" placeholder="Search village (e.g. Savda, Lonikand)..." autocomplete="off" oninput="handleSupplierCitySearch(this.value, 'adminRegCity', 'adminRegCitySuggestions', 'adminRegRegion')" onfocus="handleSupplierCitySearch(this.value, 'adminRegCity', 'adminRegCitySuggestions', 'adminRegRegion')" style="width: 100%; padding: 8px; border: 1.5px solid #CBD5E1; border-radius: 8px;">
+                    <div id="adminRegCitySuggestions" class="search-suggestions hidden" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1200; max-height: 180px; overflow-y: auto; background: #FFF; border: 1px solid #CBD5E1; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.14);"></div>
                 </div>
 
                 <div class="form-group span-2">
@@ -1788,26 +2014,36 @@
             <p>Add village-wise pincodes (multiple villages can share the same pincode), distance KM, and delivery fee.</p>
         </div>
 
+        <datalist id="adminRegionDatalist">
+            <option value="Jalgaon"></option>
+            <option value="Pune"></option>
+            <option value="Bhusawal"></option>
+        </datalist>
+
         <form class="admin-form" id="adminLocationForm" onsubmit="handleCreateLocationSubmit(event)" style="margin-bottom: 20px; background: var(--bg-secondary); padding: 14px; border-radius: var(--radius-md);">
             <h4 style="margin-bottom: 10px;"><i class="fa-solid fa-plus text-primary"></i> Add Village / Location &amp; Custom Pricing</h4>
-            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px;">
                 <div class="form-group">
-                    <label for="locationAreaInput">Village / Area Name *</label>
-                    <input type="text" id="locationAreaInput" required placeholder="e.g. Waghode Kh., Faizpur, Andalwadi">
+                    <label for="locationRegionInput">Region / Hub *</label>
+                    <input type="text" id="locationRegionInput" list="adminRegionDatalist" required value="Jalgaon" placeholder="e.g. Jalgaon, Pune">
                 </div>
                 <div class="form-group">
-                    <label for="locationPincodeInput">Village Pincode * <small style="color:#059669;font-weight:600;">(Same pincode allowed)</small></label>
-                    <input type="text" id="locationPincodeInput" required placeholder="e.g. 425502">
+                    <label for="locationAreaInput">Village / Area Name *</label>
+                    <input type="text" id="locationAreaInput" required placeholder="e.g. Waghode Kh., Kothrud">
+                </div>
+                <div class="form-group">
+                    <label for="locationPincodeInput">Pincode * <small style="color:#059669;font-weight:600;">(Shared OK)</small></label>
+                    <input type="text" id="locationPincodeInput" required placeholder="e.g. 425502 or 411038">
                 </div>
             </div>
             <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
                 <div class="form-group">
                     <label for="locationDeliveryChargeInput">Delivery Charge (₹)</label>
                     <input type="number" id="locationDeliveryChargeInput" min="0" step="1" placeholder="e.g. 29, 65 (Auto from KM if blank)">
-                    <small style="font-size: 0.72rem; color: #64748B;">Custom fee for this village</small>
+                    <small style="font-size: 0.72rem; color: #64748B;">Custom fee for this village/area</small>
                 </div>
                 <div class="form-group">
-                    <label for="locationDistanceKmInput">Distance from Savda (KM)</label>
+                    <label for="locationDistanceKmInput">Distance from Hub (KM)</label>
                     <input type="number" id="locationDistanceKmInput" min="0" step="0.1" placeholder="e.g. 11" oninput="autoEstimateChargeFromKm(this.value)">
                     <small style="font-size: 0.72rem; color: #64748B;">0-5 KM: ₹29 • 11 KM: ₹65</small>
                 </div>
@@ -1822,6 +2058,19 @@
                     <small style="font-size: 0.72rem; color: #64748B;">Shown to customers</small>
                 </div>
             </div>
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 10px;">
+                <div class="form-group">
+                    <label for="locationLatInput">GPS Latitude <small style="color:#64748B;">(Optional)</small></label>
+                    <input type="number" id="locationLatInput" step="0.000001" placeholder="e.g. 18.5074">
+                </div>
+                <div class="form-group">
+                    <label for="locationLngInput">GPS Longitude <small style="color:#64748B;">(Optional)</small></label>
+                    <input type="number" id="locationLngInput" step="0.000001" placeholder="e.g. 73.8077">
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="lookupAdminLocationGps('create')" style="height: 38px; white-space: nowrap; font-weight: 700;">
+                    <i class="fa-solid fa-location-crosshairs text-primary"></i> Auto-Fetch GPS
+                </button>
+            </div>
             <button type="submit" class="btn btn-primary btn-block" style="margin-top: 6px;">
                 <i class="fa-solid fa-floppy-disk"></i> Save Village Location
             </button>
@@ -1832,8 +2081,10 @@
                 <h3 style="margin: 0;">Villages &amp; Pincode Status</h3>
                 <span id="adminLocationsStatusSummary" style="font-size: 0.76rem; font-weight: 700; color: #047857; background: #ECFDF5; border: 1px solid #A7F3D0; padding: 2px 8px; border-radius: 12px;">28 Online</span>
             </div>
-            <input type="text" id="adminLocationFilterInput" placeholder="Filter village or pincode..." oninput="renderAdminLocationsList()" style="padding: 6px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.82rem; min-width: 210px;">
+            <input type="text" id="adminLocationFilterInput" placeholder="Filter village, region or pincode..." oninput="renderAdminLocationsList()" style="padding: 6px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.82rem; min-width: 210px;">
         </div>
+        <div id="adminRegionFilterChips" class="loc-zone-chips" style="display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap;"></div>
+        <div id="adminRegionServiceToolbar" class="admin-region-service-toolbar hidden"></div>
         <div class="supplier-products-container" id="adminLocationsListContainer" style="max-height: 280px; overflow-y: auto; margin-top: 6px;">
             <!-- Rendered by JS -->
         </div>
@@ -1849,7 +2100,11 @@
         </div>
         <form id="adminEditLocationForm" onsubmit="handleUpdateLocationSubmit(event)" style="background: var(--bg-secondary); padding: 16px; border-radius: 12px;">
             <input type="hidden" id="editLocationId">
-            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                <div class="form-group">
+                    <label for="editLocationRegionInput"><strong>Region / Hub *</strong></label>
+                    <input type="text" id="editLocationRegionInput" list="adminRegionDatalist" required class="form-control">
+                </div>
                 <div class="form-group">
                     <label for="editLocationAreaInput"><strong>Location / City *</strong></label>
                     <input type="text" id="editLocationAreaInput" required class="form-control">
@@ -1882,12 +2137,35 @@
                     <input type="text" id="editLocationTimeInput" placeholder="e.g. Standard Delivery" class="form-control">
                 </div>
             </div>
-            <div class="form-group" style="margin-bottom: 16px;">
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 12px;">
+                <div class="form-group">
+                    <label for="editLocationLatInput"><strong>GPS Latitude</strong></label>
+                    <input type="number" id="editLocationLatInput" step="0.000001" placeholder="e.g. 21.1500" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label for="editLocationLngInput"><strong>GPS Longitude</strong></label>
+                    <input type="number" id="editLocationLngInput" step="0.000001" placeholder="e.g. 75.8800" class="form-control">
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="lookupAdminLocationGps('edit')" style="height: 38px; white-space: nowrap; font-weight: 700;">
+                    <i class="fa-solid fa-location-crosshairs text-primary"></i> Auto-Fetch GPS
+                </button>
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
                 <label for="editLocationActiveSelect"><strong>Village Service Status</strong></label>
                 <select id="editLocationActiveSelect" class="form-control">
                     <option value="true">🟢 Online (Accepting Orders)</option>
                     <option value="false">🔴 Offline (Hidden &amp; Orders Paused)</option>
                 </select>
+            </div>
+            <div style="display: flex; gap: 16px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px;">
+                <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 700; color: #065F46; cursor: pointer;">
+                    <input type="checkbox" id="editLocationKiranaInput" checked style="accent-color: #10B981;">
+                    <span>🛒 Dropzyy Kirana Active</span>
+                </label>
+                <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 700; color: #0369A1; cursor: pointer;">
+                    <input type="checkbox" id="editLocationParchiInput" checked style="accent-color: #0284C7;">
+                    <span>📸 Kirana Parchi Upload Active</span>
+                </label>
             </div>
             <div style="display: flex; gap: 10px;">
                 <button type="submit" class="btn btn-primary" style="flex: 1;"><i class="fa-solid fa-floppy-disk"></i> Save Pricing</button>
@@ -1993,13 +2271,25 @@
                         <option value="admin">ADMIN</option>
                     </select>
                 </div>
+                <div class="form-group hidden" id="adminEditStoreTypeGroup">
+                    <label for="adminUserStoreType"><i class="fa-solid fa-tags text-primary"></i> Partner Store Type</label>
+                    <select id="adminUserStoreType" class="sort-dropdown" style="width: 100%; padding: 8px;">
+                        <option value="restaurant">🍽️ Restaurant / Hotel</option>
+                        <option value="kirana">🛒 Kirana & Groceries</option>
+                        <option value="both">🏪 Both (Kirana + Food)</option>
+                    </select>
+                </div>
                 <div class="form-group full-width">
                     <label for="adminUserStreetAddress">Flat / House No. & Street Address</label>
                     <input type="text" id="adminUserStreetAddress" placeholder="Street Address">
                 </div>
                 <div class="form-group">
-                    <label for="adminUserCity">City</label>
-                    <input type="text" id="adminUserCity" list="serviceableCitiesDatalist" placeholder="City">
+                    <label for="adminUserRegion">Service Region</label>
+                    <input type="text" id="adminUserRegion" list="adminRegionDatalist" placeholder="e.g. Jalgaon, Pune">
+                </div>
+                <div class="form-group">
+                    <label for="adminUserCity">City / Village</label>
+                    <input type="text" id="adminUserCity" list="serviceableCitiesDatalist" placeholder="City / Village">
                 </div>
                 <div class="form-group">
                     <label for="adminUserPincode">Pincode</label>
@@ -2265,7 +2555,7 @@
                 </div>
                 <div class="form-group">
                     <label for="prodCategory"><i class="fa-solid fa-list text-primary"></i> Category</label>
-                    <select id="prodCategory" class="admin-select" required>
+                    <select id="prodCategory" class="admin-select" required onchange="if (window.toggleProductDatesGroup) window.toggleProductDatesGroup(this.value);">
                         <option value="rangoli">Rangoli (Festive)</option>
                         <option value="food">Hotels & Dishes</option>
                         <option value="pizza">Pizza & Fast Food</option>
@@ -2275,11 +2565,14 @@
                         <option value="momos_desserts">Momos & Desserts</option>
                         <option value="biryani">Biryani & Rice</option>
                         <option value="staples">Atta, Rice & Dal</option>
-                        <option value="oil">Oil & Ghee</option>
+                        <option value="oil">Oil & Masala</option>
                         <option value="dairy">Dairy & Butter</option>
                         <option value="vegetables">Sabzi & Fruits</option>
+                        <option value="cleaning">Cleaning & Household</option>
+                        <option value="personal_care">Personal Care & Baby</option>
+                        <option value="pooja">Pooja & Festive</option>
                         <option value="tea">Tea, Coffee & Drinks</option>
-                        <option value="snacks">Snacks & Noodles</option>
+                        <option value="snacks">Snacks & Biscuits</option>
                         <option value="sweets">Sweets & Desserts</option>
                     </select>
                 </div>
@@ -2297,9 +2590,9 @@
                 </div>
                 <div class="form-group">
                     <label for="prodBadge"><i class="fa-solid fa-award text-primary"></i> Quality Badge</label>
-                    <input type="text" id="prodBadge" placeholder="e.g. 100% Pure or Mandi Fresh" class="admin-input">
+                    <input type="text" id="prodBadge" placeholder="e.g. 100% Pure or Farm Fresh" class="admin-input">
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="prodFoodTypeGroup">
                     <label for="prodFoodType"><i class="fa-solid fa-leaf text-success"></i> Dietary / Food Type</label>
                     <select id="prodFoodType" class="admin-select">
                         <option value="">Standard (No Badge)</option>
@@ -2338,34 +2631,127 @@
                     </select>
                 </div>
 
-                <!-- 🍔 Item Variations / Addons (Regular, + Cheese, Dbl Cheese etc.) -->
-                <div class="form-group full-width" style="background: #F8FAFC; border: 1.5px solid #E2E8F0; border-radius: 12px; padding: 14px; margin-top: 4px;">
+                <!-- Item Variations / Pack Sizes (500 g, 1 kg, 5 kg or Half / Full / + Cheese) -->
+                <div class="form-group full-width" id="prodVariantsCard" style="background: #F8FAFC; border: 1.5px solid #E2E8F0; border-radius: 12px; padding: 14px; margin-top: 4px;">
                     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
                         <label style="font-weight: 700; color: #0F172A; margin: 0; display: flex; align-items: center; gap: 8px; cursor: pointer;">
                             <input type="checkbox" id="prodHasVariants" onchange="toggleProductVariantsUI(this.checked)" style="width: 18px; height: 18px; accent-color: #10B981; cursor: pointer;">
-                            <span><i class="fa-solid fa-layer-group text-primary"></i> Enable Item Variations / Add-ons (e.g., Regular vs + Cheese)</span>
+                            <span id="prodVariantsToggleLabel"><i class="fa-solid fa-layer-group text-primary"></i> Enable Pack Sizes / Price Options (e.g. 500 g, 1 kg, 5 kg)</span>
                         </label>
-                        <span style="font-size: 0.78rem; color: #64748B; background: #E2E8F0; padding: 2px 8px; border-radius: 6px;">
-                            Banjos, Burgers, Pizza, Rolls etc.
+                        <span id="prodVariantsHelperTag" style="font-size: 0.76rem; font-weight: 700; color: #065F46; background: #DCFCE7; padding: 2px 9px; border-radius: 999px;">
+                            1 Item • Multi-Pack Options
                         </span>
                     </div>
 
                     <div id="prodVariantsContainer" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #CBD5E1;">
                         <div style="font-size: 0.8rem; color: #475569; margin-bottom: 8px;">
-                            Define pricing for each option (e.g. <strong>Regular</strong> ₹109, <strong>+ Cheese</strong> ₹129). Customers can select options before adding to cart.
+                            Keep <strong>1 single product card</strong> with multiple pack sizes &amp; per-pack prices (e.g. <strong>1 kg</strong> ₹125 MRP ₹145, <strong>5 kg</strong> ₹565 MRP ₹650).
+                        </div>
+                        <div class="kirana-pack-presets" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;">
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="applyKiranaVariantPreset('grams')" style="font-size: 0.74rem; padding: 4px 9px; border-radius: 999px;">🌾 250g / 500g / 1kg</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="applyKiranaVariantPreset('kg')" style="font-size: 0.74rem; padding: 4px 9px; border-radius: 999px;">🌾 1kg / 5kg / 10kg</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="applyKiranaVariantPreset('litres')" style="font-size: 0.74rem; padding: 4px 9px; border-radius: 999px;">🧴 250ml / 500ml / 1L</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="applyKiranaVariantPreset('portions')" style="font-size: 0.74rem; padding: 4px 9px; border-radius: 999px;">🍽️ Half / Full</button>
+                        </div>
+                        <div style="display: grid; grid-template-columns: 1.4fr 1fr 1fr 34px; gap: 8px; padding: 0 2px 4px; font-size: 0.72rem; font-weight: 800; color: #475569;">
+                            <span>Pack Size / Option</span>
+                            <span>Selling ₹</span>
+                            <span>MRP ₹ (Opt.)</span>
+                            <span></span>
                         </div>
                         <div id="variantRowsList" style="display: flex; flex-direction: column; gap: 8px;">
                             <!-- Variant Rows injected by JavaScript -->
                         </div>
                         <button type="button" class="btn btn-secondary btn-sm" onclick="addVariantRow()" style="margin-top: 10px; font-weight: 700; font-size: 0.8rem; background: #FFFFFF; border: 1.5px dashed #94A3B8; color: #0F172A; padding: 6px 14px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid fa-plus text-primary"></i> Add Another Variation
+                            <i class="fa-solid fa-plus text-primary"></i> Add Another Pack Option
                         </button>
+                    </div>
+                </div>
+
+                <div class="form-group full-width" id="prodDatesGroup" style="background: #F0FDF4; border: 1.5px solid #BBF7D0; border-radius: 12px; padding: 12px; margin-top: 2px;">
+                    <div style="font-weight: 800; font-size: 0.84rem; color: #065F46; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                        <span><i class="fa-regular fa-calendar-check"></i> Grocery Manufacturing &amp; Expiry Dates (Optional)</span>
+                        <button type="button" id="clearAllProdDatesBtn" class="hidden" onclick="window.clearProductDateField('both')" style="background: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA; border-radius: 999px; font-size: 0.72rem; font-weight: 800; padding: 3px 10px; cursor: pointer;">
+                            <i class="fa-solid fa-xmark"></i> Remove Dates
+                        </button>
+                    </div>
+                    <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodMfgDate" style="font-size: 0.78rem;">Manufacturing Date (Mfg)</label>
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <input type="date" id="prodMfgDate" class="admin-input" style="flex: 1; min-width: 0;" oninput="if (window.syncProductDateClearButtons) window.syncProductDateClearButtons()" onchange="if (window.syncProductDateClearButtons) window.syncProductDateClearButtons()">
+                                <button type="button" id="clearProdMfgDateBtn" class="hidden" onclick="window.clearProductDateField('mfg')" title="Remove Manufacturing Date" aria-label="Remove Manufacturing Date" style="background: #FEE2E2; color: #DC2626; border: 1px solid #FECACA; border-radius: 8px; padding: 8px 10px; font-size: 0.78rem; font-weight: 800; cursor: pointer; flex-shrink: 0;">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodExpiryDate" style="font-size: 0.78rem;">Expiry / Best Before Date (Exp)</label>
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <input type="date" id="prodExpiryDate" class="admin-input" style="flex: 1; min-width: 0;" oninput="if (window.syncProductDateClearButtons) window.syncProductDateClearButtons()" onchange="if (window.syncProductDateClearButtons) window.syncProductDateClearButtons()">
+                                <button type="button" id="clearProdExpiryDateBtn" class="hidden" onclick="window.clearProductDateField('expiry')" title="Remove Expiry Date" aria-label="Remove Expiry Date" style="background: #FEE2E2; color: #DC2626; border: 1px solid #FECACA; border-radius: 8px; padding: 8px 10px; font-size: 0.78rem; font-weight: 800; cursor: pointer; flex-shrink: 0;">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
                 <div class="form-group full-width">
                     <label for="prodSupplierName"><i class="fa-solid fa-truck-field text-primary"></i> Supplier / Brand Name</label>
-                    <input type="text" id="prodSupplierName" placeholder="e.g. Ramesh Kirana Wholesale Co. or Amul Anand Dairy">
+                    <input type="text" id="prodSupplierName" placeholder="e.g. Dropzyy or Partner Store Name">
+                </div>
+                <div class="form-group full-width" style="background: #F8FAFC; border: 1.5px solid #E2E8F0; border-radius: 12px; padding: 12px;">
+                    <div style="font-weight: 800; font-size: 0.86rem; color: #0F172A; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+                        <i class="fa-solid fa-earth-asia text-primary"></i> Region / City Visibility &amp; ₹1 Steal Deal Rules
+                    </div>
+                    <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodServiceRegion" style="font-size: 0.78rem;">Target Region</label>
+                            <input type="text" id="prodServiceRegion" list="adminRegionDatalist" value="All" placeholder="All (or Jalgaon, Pune)">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodServiceCities" style="font-size: 0.78rem;">Specific Cities (Optional, comma-separated)</label>
+                            <input type="text" id="prodServiceCities" placeholder="Blank = All cities (or Savda, Faizpur)">
+                        </div>
+                    </div>
+                    <div class="form-grid" style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-bottom: 10px;">
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodGroceryShelf" style="font-size: 0.78rem;">Grocery Storefront Shelf (Flipkart Style)</label>
+                            <select id="prodGroceryShelf" class="admin-select">
+                                <option value="">Standard Catalog Only</option>
+                                <option value="top_picks">🔥 Top Picks for You (Grocery Showcase)</option>
+                                <option value="grab_or_gone">⏳ Grab or Gone (High-Discount Shelf)</option>
+                                <option value="both">⭐ Both Shelves (Top Picks + Grab or Gone)</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodShelfPriority" style="font-size: 0.78rem;">Shelf Priority (1 = First)</label>
+                            <input type="number" id="prodShelfPriority" min="1" max="9999" value="100" placeholder="1">
+                        </div>
+                    </div>
+                    <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 800; color: #065F46; cursor: pointer; background: #ECFDF5; border: 1px solid #A7F3D0; padding: 6px 10px; border-radius: 8px;">
+                        <input type="checkbox" id="prodIsDealItem" onchange="toggleProductDealConfigUI()" style="accent-color: #10B981;">
+                        <span>⚡ Mark as ₹1 / Steal Deal Offer (Instamart / BigBasket Style)</span>
+                    </label>
+                    <div id="prodDealConfigRow" class="hidden" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 10px;">
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodDealMinOrder" style="font-size: 0.76rem;">Min Regular Basket (₹)</label>
+                            <input type="number" id="prodDealMinOrder" min="0" step="10" value="200">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodMaxQtyPerOrder" style="font-size: 0.76rem;">Max Qty / Order</label>
+                            <input type="number" id="prodMaxQtyPerOrder" min="1" max="20" value="1">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label for="prodDealFrequency" style="font-size: 0.76rem;">Customer Limit</label>
+                            <select id="prodDealFrequency">
+                                <option value="daily">1 per Day / Mobile</option>
+                                <option value="per_order">Once per ₹200+ Order</option>
+                                <option value="once">1 Time Only</option>
+                            </select>
+                        </div>
+                    </div>
                 </div>
                 <div class="form-group full-width">
                     <label style="display: flex; align-items: center; justify-content: space-between; font-weight: 700; margin-bottom: 6px;">
@@ -2455,7 +2841,10 @@
                 </div>
             </div>
 
-            <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px;">
+            <div style="display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 20px;">
+                <button type="button" class="btn hidden" id="deleteProdModalBtn" onclick="window.deleteProductFromEditModal()" style="background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; margin-right: auto; font-weight: 700;">
+                    <i class="fa-solid fa-trash-can"></i> Delete Item
+                </button>
                 <button type="button" class="btn btn-secondary" id="cancelAdminBtn">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-lg" id="saveProdBtn">
                     <i class="fa-solid fa-floppy-disk"></i> Save Product
@@ -2486,8 +2875,8 @@
             <div style="color: white; font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
                 <i class="fa-solid fa-book-open text-primary"></i> <span id="menuCardViewerTitle">Restaurant Menu Card Photo</span>
             </div>
-            <button type="button" onclick="closeMenuCardViewerModal()" style="background: transparent; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 4px 8px;" title="Close (Esc)">
-                <i class="fa-solid fa-xmark"></i>
+            <button type="button" onclick="closeMenuCardViewerModal()" style="background: #EF4444; border: none; color: white; font-size: 0.85rem; font-weight: 700; cursor: pointer; padding: 6px 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px;" title="Close (Esc)">
+                <i class="fa-solid fa-xmark"></i> Close
             </button>
         </div>
         <div style="flex: 1; min-height: 420px; overflow: auto; padding: 16px; display: flex; align-items: center; justify-content: center; background: #020617; position: relative;">
@@ -2495,6 +2884,41 @@
                 <i class="fa-solid fa-spinner fa-spin text-primary"></i> Loading Menu Photo...
             </div>
             <img id="menuCardViewerImage" src="" alt="Menu Card" style="max-width: 100%; max-height: 76vh; object-fit: contain; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); position: relative; z-index: 2; display: none;">
+        </div>
+    </div>
+    <!-- Kirana Parchi Full Photo Lightbox Modal (with Close & Zoom) -->
+    <div id="parchiPhotoViewerOverlay" onclick="closeParchiPhotoViewer()"></div>
+    <div id="parchiPhotoViewerModal" role="dialog" aria-modal="true" aria-labelledby="parchiPhotoViewerTitle">
+        <div style="background: #0F172A; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #334155; flex-shrink: 0;">
+            <div style="color: #F8FAFC; font-weight: 700; font-size: 0.92rem; display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden;">
+                <span style="width: 28px; height: 28px; border-radius: 8px; background: rgba(16, 185, 129, 0.2); color: #34D399; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                    <i class="fa-solid fa-camera"></i>
+                </span>
+                <span id="parchiPhotoViewerTitle" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Uploaded Kirana Parchi</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                <button type="button" id="parchiPhotoZoomBtn" onclick="toggleParchiPhotoZoom()" style="background: #1E293B; border: 1px solid #475569; color: #E2E8F0; font-size: 0.8rem; font-weight: 700; cursor: pointer; padding: 6px 11px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px;" title="Toggle Zoom">
+                    <i class="fa-solid fa-magnifying-glass-plus"></i> Zoom In
+                </button>
+                <button type="button" id="closeParchiPhotoViewerBtn" onclick="closeParchiPhotoViewer()" aria-label="Close photo" style="background: #EF4444; border: none; color: #FFFFFF; font-size: 0.84rem; font-weight: 700; cursor: pointer; padding: 6px 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px;" title="Close (Esc)">
+                    <i class="fa-solid fa-xmark"></i> Close
+                </button>
+            </div>
+        </div>
+        <div id="parchiPhotoStage" style="flex: 1; min-height: 280px; max-height: 70vh; overflow: auto; padding: 14px; display: flex; align-items: center; justify-content: center; background: #020617; position: relative;">
+            <div id="parchiPhotoViewerSpinner" style="position: absolute; color: #94A3B8; font-size: 0.92rem; display: flex; align-items: center; gap: 8px; z-index: 1;">
+                <i class="fa-solid fa-spinner fa-spin" style="color: #10B981;"></i> Loading Parchi Photo...
+            </div>
+            <img id="parchiPhotoViewerImg" src="" alt="Full Kirana Parchi" onclick="toggleParchiPhotoZoom()" style="max-width: 100%; max-height: 66vh; object-fit: contain; border-radius: 8px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); position: relative; z-index: 2; display: none; cursor: zoom-in; background: #FFFFFF;">
+        </div>
+        <div id="parchiPhotoViewerNoteBox" style="display: none; background: #ECFDF5; color: #064E3B; padding: 9px 16px; border-top: 1px solid #A7F3D0; font-size: 0.84rem; max-height: 110px; overflow-y: auto; flex-shrink: 0;"></div>
+        <div style="background: #0F172A; padding: 10px 16px; border-top: 1px solid #334155; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; flex-shrink: 0;">
+            <a id="parchiPhotoOpenRawLink" href="#" target="_blank" rel="noopener noreferrer" style="font-size: 0.8rem; font-weight: 600; color: #34D399; text-decoration: underline; display: inline-flex; align-items: center; gap: 5px;">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i> Open Original
+            </a>
+            <button type="button" id="footerCloseParchiPhotoBtn" onclick="closeParchiPhotoViewer()" style="background: #334155; border: 1px solid #475569; color: #FFFFFF; font-size: 0.84rem; font-weight: 700; cursor: pointer; padding: 7px 18px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-xmark"></i> Close Photo
+            </button>
         </div>
     </div>
     <!-- Order Cancellation Details Modal (View by Admin / Supplier / Customer) -->
@@ -2625,6 +3049,16 @@
                             <input type="radio" name="addressOption" id="addrOptionNew" value="new" onchange="toggleCheckoutAddressMode(this.value)" style="accent-color: #10B981;">
                             <i class="fa-solid fa-pen-to-square"></i> Enter Self / New Address
                         </label>
+                    </div>
+
+                    <div style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 12px; background: #ECFDF5; border: 1.5px solid #A7F3D0; border-radius: 10px;">
+                        <div style="font-size: 0.8rem; color: #047857; font-weight: 700;">
+                            <i class="fa-solid fa-location-crosshairs"></i>
+                            <span id="checkoutGpsStatusText">Share live GPS pin for fast rider doorstep delivery</span>
+                        </div>
+                        <button type="button" onclick="detectCustomerLiveLocation('checkout', event)" style="background: #10B981; color: #FFFFFF; border: none; border-radius: 8px; padding: 6px 12px; font-size: 0.78rem; font-weight: 800; cursor: pointer; white-space: nowrap;">
+                            <i class="fa-solid fa-crosshairs"></i> Pin My Live Location
+                        </button>
                     </div>
 
                     <div class="form-grid">
@@ -3205,6 +3639,9 @@
                 </div>
             </div>
 
+            <!-- Product Ratings, Customer Feedback & Best Sellers Insights -->
+            <div id="adminProductInsightsSection" class="insights-dashboard-panel" style="margin-bottom: 18px;"></div>
+
             <!-- Detailed City Breakdown Data Table -->
             <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 16px; margin-bottom: 16px;">
                 <h4 style="margin: 0 0 12px 0; font-size: 0.95rem; color: #0F172A;"><i class="fa-solid fa-table-list text-primary"></i> Detailed City-Wise Sales Data Table</h4>
@@ -3298,6 +3735,15 @@
                     <div id="supplierStatStoreStatus" style="font-size: 1.15rem; font-weight: 800; color: #047857;">🟢 OPEN (08:00 - 22:00)</div>
                     <span style="font-size: 0.72rem; color: #7E22CE; font-weight: 600;">Daily Operating Hours</span>
                 </div>
+
+                <div style="background: linear-gradient(135deg, #FEFCE8, #FEF9C3); border: 1px solid #FDE047; padding: 16px; border-radius: 14px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                        <span style="font-size: 0.8rem; font-weight: 700; color: #854D0E;">CUSTOMER RATING</span>
+                        <i class="fa-solid fa-star" style="color: #F59E0B; font-size: 1.1rem;"></i>
+                    </div>
+                    <div id="supplierStatAvgRating" style="font-size: 1.45rem; font-weight: 800; color: #854D0E;">—</div>
+                    <span id="supplierStatReviewsSub" style="font-size: 0.72rem; color: #A16207; font-weight: 600;">0 Customer Reviews</span>
+                </div>
             </div>
 
             <!-- Charts Grid -->
@@ -3341,6 +3787,7 @@
                                 <th style="padding: 10px; color: #475569;">Units Sold</th>
                                 <th style="padding: 10px; color: #475569;">Completed Orders</th>
                                 <th style="padding: 10px; color: #475569;">Total Sales Revenue</th>
+                                <th style="padding: 10px; color: #475569;">Rating &amp; Feedback</th>
                             </tr>
                         </thead>
                         <tbody id="supplierProductTableBody">
@@ -3349,6 +3796,9 @@
                     </table>
                 </div>
             </div>
+
+            <!-- Supplier Top Rated, Best Sellers & Recent Customer Feedback -->
+            <div id="supplierAnalyticsInsightsSection" class="insights-dashboard-panel" style="margin-bottom: 16px;"></div>
         </div>
     </div>
 
@@ -3403,6 +3853,125 @@
             <span class="ai-fab-text-sub">🎙️ Voice Order</span>
         </div>
     </button>
+
+    <!-- Handwritten Kirana List (Parchi) Upload Modal -->
+    <div class="modal-overlay" id="parchiUploadOverlay" onclick="closeModals()"></div>
+    <div class="admin-modal" id="parchiUploadModal" style="max-width: 520px; width: 94%;">
+        <button type="button" class="close-modal-btn" onclick="closeModals()" title="Close"><i class="fa-solid fa-xmark"></i></button>
+        <div class="modal-header" style="margin-bottom: 14px;">
+            <h2 style="display: flex; align-items: center; gap: 10px; margin: 0; font-size: 1.25rem; color: #065F46;">
+                <span style="width: 38px; height: 38px; border-radius: 10px; background: #D1FAE5; color: #059669; display: inline-flex; align-items: center; justify-content: center;">
+                    <i class="fa-solid fa-camera"></i>
+                </span>
+                Upload Kirana List (Parchi)
+            </h2>
+            <p style="margin: 6px 0 0 0; font-size: 0.85rem; color: #475569;">
+                Snap or write your monthly Kirana list — your shop packs every item fresh and settles exact bill on delivery.
+            </p>
+        </div>
+
+        <form id="parchiUploadForm" onsubmit="submitParchiUploadOrder(event)">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                <div class="form-group" style="margin: 0;">
+                    <label for="parchiRegionSelect" style="font-weight: 700; display: block; margin-bottom: 5px; font-size: 0.82rem;">
+                        <i class="fa-solid fa-globe text-primary"></i> Delivery Region
+                    </label>
+                    <select id="parchiRegionSelect" class="sort-dropdown" onchange="handleParchiRegionChange(this.value)" style="width: 100%; padding: 8px 10px; border-radius: 10px; font-size: 0.84rem;">
+                        <option value="">All Regions</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label for="parchiCitySelect" style="font-weight: 700; display: block; margin-bottom: 5px; font-size: 0.82rem;">
+                        <i class="fa-solid fa-location-dot text-primary"></i> Delivery City / Village
+                    </label>
+                    <select id="parchiCitySelect" class="sort-dropdown" onchange="handleParchiCityChange(this.value)" style="width: 100%; padding: 8px 10px; border-radius: 10px; font-size: 0.84rem;">
+                        <option value="">Select City / Village</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label for="parchiStoreSelect" style="font-weight: 700; display: block; margin-bottom: 5px;">
+                    <i class="fa-solid fa-store text-primary"></i> Choose Kirana Store
+                </label>
+                <select id="parchiStoreSelect" class="sort-dropdown" style="width: 100%; padding: 9px 10px; border-radius: 10px;">
+                    <option value="Dropzyy">⚡ Dropzyy (Instant Kirana)</option>
+                </select>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label style="font-weight: 700; display: block; margin-bottom: 6px;">
+                    <i class="fa-solid fa-image text-primary"></i> Photo of Handwritten List (Max 1 MB • Auto-Reduce Available)
+                </label>
+                <div style="border: 2px dashed #6EE7B7; border-radius: 12px; padding: 14px; background: #ECFDF5; text-align: center;">
+                    <input type="file" id="parchiCameraInput" accept="image/*" capture="environment" style="display: none;" onchange="handleParchiFileChange(event)">
+                    <input type="file" id="parchiFileInput" accept="image/*" style="display: none;" onchange="handleParchiFileChange(event)">
+                    <div id="parchiPreviewBox" class="hidden" style="margin-bottom: 10px;">
+                        <img id="parchiPreviewImg" src="" alt="Kirana Parchi Preview" onclick="if (this.src && typeof openParchiPhotoViewer === 'function') openParchiPhotoViewer(this.src, 'Kirana Parchi Preview');" title="Tap to view full size" style="max-height: 150px; border-radius: 10px; border: 2px solid #10B981; cursor: pointer;">
+                        <div style="margin-top: 6px; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;">
+                            <span id="parchiPhotoSizeBadge" style="font-size: 0.78rem; font-weight: 700; color: #047857;"><i class="fa-solid fa-circle-check"></i> Photo Ready</span>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="const im = document.getElementById('parchiPreviewImg'); if (im && im.src && typeof openParchiPhotoViewer === 'function') openParchiPhotoViewer(im.src, 'Kirana Parchi Preview');" style="font-size: 0.75rem; color: #047857; border-color: #6EE7B7;"><i class="fa-solid fa-expand"></i> View Full</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="clearParchiPhoto()" style="font-size: 0.75rem;">Remove Photo</button>
+                        </div>
+                    </div>
+
+                    <!-- Image Size Reducer Panel for Parchi (Reduce under 1 MB) -->
+                    <div id="parchiCompressPanel" class="hidden" style="background: #FFFBEB; border: 1.5px solid #FDE68A; border-radius: 10px; padding: 10px 12px; margin: 10px 0; text-align: left;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 6px;">
+                            <span style="font-size: 0.82rem; font-weight: 700; color: #92400E;">
+                                <i class="fa-solid fa-file-zipper text-warning"></i> Reduce Parchi Image Size (Under 1 MB)
+                            </span>
+                            <span id="parchiCompressOrigSize" style="font-size: 0.75rem; font-weight: 700; color: #B45309; background: #FEF3C7; padding: 2px 8px; border-radius: 6px;">Original: --</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; font-size: 0.78rem; color: #78350F;">
+                            <label style="cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-weight: 600;">
+                                <input type="radio" name="parchiCompressQuality" value="0.82" checked onchange="compressSelectedParchiImage()"> High Clarity
+                            </label>
+                            <label style="cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-weight: 600;">
+                                <input type="radio" name="parchiCompressQuality" value="0.65" onchange="compressSelectedParchiImage()"> Balanced
+                            </label>
+                            <label style="cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-weight: 600;">
+                                <input type="radio" name="parchiCompressQuality" value="0.45" onchange="compressSelectedParchiImage()"> Max Reduce
+                            </label>
+                        </div>
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                            <button type="button" class="btn btn-sm" onclick="compressSelectedParchiImage()" style="background: #D97706; color: #FFFFFF; border: none; font-weight: 700; padding: 6px 12px; border-radius: 6px; font-size: 0.78rem;">
+                                <i class="fa-solid fa-bolt"></i> Reduce Size Now
+                            </button>
+                            <span id="parchiCompressResultBadge" style="font-size: 0.78rem; font-weight: 700; color: #065F46;"></span>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+                        <button type="button" id="parchiOpenCameraBtn" class="btn btn-secondary btn-sm" onclick="document.getElementById('parchiCameraInput').click()" style="background: #059669; border: 1.5px solid #059669; color: #FFFFFF; font-weight: 700;">
+                            <i class="fa-solid fa-camera"></i> Open Camera
+                        </button>
+                        <button type="button" id="parchiChoosePhotoBtn" class="btn btn-secondary btn-sm" onclick="document.getElementById('parchiFileInput').click()" style="background: #FFFFFF; border: 1.5px solid #10B981; color: #047857; font-weight: 700;">
+                            <i class="fa-solid fa-images"></i> Choose from Gallery
+                        </button>
+                        <button type="button" id="parchiToggleCompressBtn" class="btn btn-secondary btn-sm" onclick="toggleParchiCompressPanel()" style="background: #EFF6FF; border: 1.5px solid #BFDBFE; color: #1D4ED8; font-weight: 600;">
+                            <i class="fa-solid fa-sliders"></i> Reduce Image Size
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 14px;">
+                <label for="parchiNoteInput" style="font-weight: 700; display: block; margin-bottom: 5px;">
+                    <i class="fa-solid fa-pen-to-square text-primary"></i> Or Type Your Kirana Items List
+                </label>
+                <textarea id="parchiNoteInput" rows="3" placeholder="e.g. 5 kg Aashirvaad Atta, 1 L Fortune Sunflower Oil, 1 kg Toor Dal, 500 g Poha, 2 Lux Soaps..." style="width: 100%; padding: 10px 12px; border: 1.5px solid #CBD5E1; border-radius: 10px; font-family: inherit; font-size: 0.9rem; resize: vertical;"></textarea>
+            </div>
+
+            <div id="parchiUploadStatusNotice" class="hidden" style="margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; font-size: 0.85rem; font-weight: 600;"></div>
+
+            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button type="button" class="btn btn-secondary" onclick="closeModals()">Cancel</button>
+                <button type="submit" id="submitParchiBtn" class="btn btn-primary" style="background: #059669; border-color: #059669; font-weight: 700;">
+                    <i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket
+                </button>
+            </div>
+        </form>
+    </div>
 
     <!-- Dropzyy AI Overlay & Drawer Modal -->
     <div class="ai-drawer-overlay" id="dropzyyAiOverlay" onclick="closeDropzyyAiAssistant()"></div>
@@ -3480,27 +4049,27 @@
         </div>
     </div>
 
-    <!-- Mobile Bottom Navigation Bar -->
+    <!-- Mobile Bottom Navigation Bar (Strict 4-to-5 Tab Role Layout, Zero Overflow) -->
     <nav class="mobile-bottom-nav mobile-only">
-        <a href="#productsSection" class="mobile-nav-item active" id="mobileHomeBtn">
+        <a href="#productsSection" class="mobile-nav-item active" id="mobileHomeBtn" onclick="window.handleMobileHomeNavClick(event)">
             <i class="fa-solid fa-house"></i>
             <span>Home</span>
         </a>
-        <a href="#categoriesSection" class="mobile-nav-item">
+        <a href="#flipkartCategoriesView" class="mobile-nav-item" id="mobileCategoriesNavItem" onclick="window.handleMobileCategoriesNavClick(event)">
             <i class="fa-solid fa-grip"></i>
             <span>Categories</span>
         </a>
         <button class="mobile-nav-item hidden" id="mobileOrdersBtn" onclick="openBookingTrackingModal()">
             <i class="fa-solid fa-map-location-dot"></i>
-            <span>Track Order</span>
+            <span>Track</span>
         </button>
         <!-- Mobile Bottom Nav Live Orders Bell (Admin & Supplier) -->
         <button class="mobile-nav-item hidden" id="mobileNavNotificationBtn" onclick="openLiveNotificationModal()" title="Live Order Notifications">
-            <div style="position: relative; display: inline-block;">
-                <i class="fa-solid fa-bell text-warning" style="font-size: 1.25rem;"></i>
-                <span class="badge notification-count-badge hidden" id="mobileBottomNavNotificationBadge" style="position: absolute; top: -6px; right: -10px; background: #EF4444; color: #FFFFFF; font-weight: 800; font-size: 0.65rem; padding: 1px 5px; border-radius: 8px; min-width: 15px; text-align: center; border: 1.5px solid #FFFFFF;">0</span>
+            <div class="nav-cart-badge-wrapper">
+                <i class="fa-solid fa-bell text-warning"></i>
+                <span class="badge notification-count-badge hidden" id="mobileBottomNavNotificationBadge">0</span>
             </div>
-            <span>Live Orders</span>
+            <span>Orders</span>
         </button>
         <button class="mobile-nav-item hidden" id="mobileAdminNavBtn" onclick="openAdminControlCenter()" title="Admin Control Center">
             <i class="fa-solid fa-user-shield text-primary"></i>
@@ -3662,7 +4231,7 @@
                 <a href="#" class="brand-logo" style="display: flex; align-items: center; text-decoration: none;">
                     <img src="dropzyy-logo.png" alt="dropzyy" class="brand-logo-img" style="height: 68px; width: auto; object-fit: contain;">
                 </a>
-                <p>Dropzyy — Instant Delivery for hotel food, fresh groceries, snacks, cold drinks & daily kitchen essentials. Fresh chakki atta, fortune oils, fresh vegetables & daily kitchen essentials at mandi rates.</p>
+                <p>Dropzyy — Instant Delivery for hotel food, fresh groceries, snacks, cold drinks & daily kitchen essentials. Fresh chakki atta, fortune oils, fresh vegetables & daily kitchen essentials at best saving rates.</p>
                 <div class="social-links">
                     <a href="https://www.instagram.com/dropzyy2026?psln=OHAxdnJ0bTN5cjl0" target="_blank" rel="noopener noreferrer" title="Follow Dropzyy on Instagram (@dropzyy2026)" class="social-link-instagram">
                         <i class="fa-brands fa-instagram"></i>
@@ -3700,7 +4269,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=6.2"></script>
+    <script src="app.js?v=8.0"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>
