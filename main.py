@@ -104,10 +104,10 @@ def _resolve_live_caller(payload: Optional[Dict[str, Any]], db: Session) -> Opti
         return None
 
     user = None
-    if sub and sub.isdigit():
-        user = db.query(models.User).filter(models.User.id == int(sub)).first()
-    if not user and uname:
+    if uname:
         user = db.query(models.User).filter(models.User.username.ilike(uname)).first()
+    if not user and sub and sub.isdigit():
+        user = db.query(models.User).filter(models.User.id == int(sub)).first()
 
     if user:
         live_role = str(user.role or "customer").strip().lower()

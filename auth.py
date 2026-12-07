@@ -16,13 +16,47 @@ from dotenv import load_dotenv
 load_dotenv()
 
 _env_secret = os.getenv("SECRET_KEY", "").strip()
-if not _env_secret:
-    print("[SECURITY WARNING] SECRET_KEY env var not set; using ephemeral runtime key.")
-    _env_secret = secrets.token_urlsafe(48)
+_ephemeral_secret = secrets.token_urlsafe(48) if not _env_secret else ""
+_persistent_mongo_secret: Optional[str] = None
 
-SECRET_KEY = _env_secret
+
+def get_secret_key() -> str:
+    """Return JWT signing key from SECRET_KEY env var, or persist one in MongoDB across restarts."""
+    global _persistent_mongo_secret
+    env_val = os.getenv("SECRET_KEY", "").strip() or _env_secret
+    if env_val:
+        return env_val
+    if _persistent_mongo_secret:
+        return _persistent_mongo_secret
+    if os.getenv("MONGODB_URI", "").strip():
+        try:
+            import mongo_db
+            if mongo_db.is_mongo_active():
+                db_m = mongo_db.get_mongo_db()
+                if db_m is not None:
+                    coll = db_m["platform_settings"]
+                    doc = coll.find_one({"_id": "jwt_signing_key"})
+                    if doc and doc.get("value"):
+                        _persistent_mongo_secret = str(doc["value"])
+                        return _persistent_mongo_secret
+                    candidate = secrets.token_urlsafe(48)
+                    coll.update_one(
+                        {"_id": "jwt_signing_key"},
+                        {"$setOnInsert": {"value": candidate, "created_at": datetime.datetime.utcnow().isoformat()}},
+                        upsert=True,
+                    )
+                    stored = coll.find_one({"_id": "jwt_signing_key"})
+                    if stored and stored.get("value"):
+                        _persistent_mongo_secret = str(stored["value"])
+                        return _persistent_mongo_secret
+        except Exception as err:
+            print(f"[AUTH KEY STORE NOTICE] {err}")
+    return _ephemeral_secret
+
+
+SECRET_KEY = _env_secret or _ephemeral_secret
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
-JWT_EXPIRE_HOURS = int(os.getenv("JWT_EXPIRE_HOURS", "24"))
+JWT_EXPIRE_HOURS = int(os.getenv("JWT_EXPIRE_HOURS", "720"))
 LEGACY_SALTS = ["dropzyy_kirana_salt_2026", "freshkart_kirana_salt_2026"]
 
 def hash_password(password: str) -> str:
@@ -76,7 +110,7 @@ def create_access_token(user_id: Any, username: str, role: str, expires_hours: O
         "exp": expire,
         "iat": datetime.datetime.utcnow()
     }
-    return jwt.encode(payload, SECRET_KEY, algorithm=JWT_ALGORITHM)
+    return jwt.encode(payload, get_secret_key(), algorithm=JWT_ALGORITHM)
 
 def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
     """
@@ -88,7 +122,7 @@ def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
     # Strip optional 'Bearer ' prefix if present
     clean_token = token.replace("Bearer ", "").replace("bearer ", "").strip()
     try:
-        payload = jwt.decode(clean_token, SECRET_KEY, algorithms=[JWT_ALGORITHM])
+        payload = jwt.decode(clean_token, get_secret_key(), algorithms=[JWT_ALGORITHM])
         return payload
     except Exception:
         return None

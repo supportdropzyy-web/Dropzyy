@@ -1136,7 +1136,7 @@ let state = {
             purgeDatabaseKeysFromLocalStorage();
             sessionStorage.removeItem('dropzyy_session_user'); // Never store user profile in sessionStorage (Amazon/Flipkart style)
 
-            const sessionToken = sessionStorage.getItem('dropzyy_auth_token');
+            const sessionToken = sessionStorage.getItem('dropzyy_auth_token') || localStorage.getItem('dropzyy_auth_token');
             const rawUser = localStorage.getItem('dropzyy_user');
             let storedUsername = '';
             if (rawUser) {
@@ -1152,6 +1152,9 @@ let state = {
                 localStorage.removeItem('dropzyy_auth_token');
                 sessionStorage.removeItem('dropzyy_auth_token');
                 return null;
+            }
+            if (!sessionStorage.getItem('dropzyy_auth_token')) {
+                try { sessionStorage.setItem('dropzyy_auth_token', sessionToken); } catch (e) {}
             }
 
             // Extract verified identity strictly from signed JWT token payload
@@ -1471,6 +1474,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     ];
     if (isAdminSession) {
         startupTasks.push(syncUsersWithAPI(), fetchBlockedContactsFromAPI());
+    }
+    if (state.currentUser && typeof syncUserDataFromDB === 'function') {
+        startupTasks.push(syncUserDataFromDB());
     }
     await Promise.allSettled(startupTasks);
     renderCategories();
@@ -13396,7 +13402,7 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
             };
 
             const headers = { 'Content-Type': 'application/json' };
-            const token = sessionStorage.getItem('dropzyy_auth_token');
+            const token = sessionStorage.getItem('dropzyy_auth_token') || localStorage.getItem('dropzyy_auth_token');
             if (token) headers['Authorization'] = `Bearer ${token}`;
 
             await fetch(`${(typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api$/, '') : '')}/api/push/subscribe`, {
@@ -13467,7 +13473,7 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
         };
 
         const headers = { 'Content-Type': 'application/json' };
-        const token = sessionStorage.getItem('dropzyy_auth_token');
+        const token = sessionStorage.getItem('dropzyy_auth_token') || localStorage.getItem('dropzyy_auth_token');
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
         await fetch(`${(typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api$/, '') : '')}/api/push/subscribe`, {
@@ -13853,7 +13859,7 @@ window.testScreenOffWebPush = async function() {
     }
 
     try {
-        const token = sessionStorage.getItem('dropzyy_auth_token');
+        const token = sessionStorage.getItem('dropzyy_auth_token') || localStorage.getItem('dropzyy_auth_token');
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
