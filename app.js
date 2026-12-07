@@ -5688,9 +5688,15 @@ window.sendRegistrationOTP = async function() {
 
         if (response.ok) {
             lastSentEmail = email;
+            const sentLive = data && data.live_email_sent !== false;
             const notice = document.getElementById('otpStatusNotice');
-            if (notice) notice.innerHTML = `<i class="fa-solid fa-envelope-circle-check text-success"></i> Verification code sent to <strong>${email}</strong>! Check your inbox.`;
-            showToast(`📩 Verification code sent to <strong>${email}</strong>! Please check your email inbox.`, 'success');
+            if (sentLive) {
+                if (notice) notice.innerHTML = `<i class="fa-solid fa-envelope-circle-check text-success"></i> Verification code sent to <strong>${email}</strong>! Check your inbox.`;
+                showToast(`📩 Verification code sent to <strong>${email}</strong>! Please check your email inbox.`, 'success');
+            } else {
+                if (notice) notice.innerHTML = `<i class="fa-solid fa-circle-exclamation text-danger"></i> Email delivery unavailable right now. Please try again in a moment.`;
+                showToast(`Could not deliver verification email to <strong>${email}</strong> right now. Please try again.`, 'error');
+            }
         } else {
             showToast(data.detail || 'Failed to send verification code.', 'error');
         }
@@ -12739,10 +12745,15 @@ window.sendRegistrationOTP = async function() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email })
-        }, 12000);
+        }, 25000);
 
         if (response && response.ok) {
-            success = true;
+            const data = await response.json().catch(() => ({}));
+            if (data && data.live_email_sent === false) {
+                errorMsg = 'Could not deliver verification email right now. Please try again or check email configuration.';
+            } else {
+                success = true;
+            }
         } else {
             errorMsg = 'Failed to send OTP code. Please check your email address.';
             try {
@@ -12751,7 +12762,7 @@ window.sendRegistrationOTP = async function() {
             } catch (e) {}
         }
     } catch (e) {
-        errorMsg = 'Unable to connect to server to send verification code.';
+        errorMsg = 'Unable to connect to server to send verification code. Please try again.';
     }
 
     if (success) {
@@ -12762,6 +12773,10 @@ window.sendRegistrationOTP = async function() {
         }
     } else if (errorMsg) {
         showToast(errorMsg, 'error');
+        if (notice) {
+            notice.style.color = '#DC2626';
+            notice.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> ${errorMsg}`;
+        }
     }
 
     if (sendBtn) {
@@ -12848,12 +12863,16 @@ window.sendForgotPasswordOTP = async function() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email: ident })
-        }, 12000);
+        }, 25000);
 
         if (response && response.ok) {
             const data = await response.json();
             targetEmailDisplay = data.email || ident;
-            success = true;
+            if (data && data.live_email_sent === false) {
+                errorMsg = 'Could not deliver reset code email right now. Please try again shortly.';
+            } else {
+                success = true;
+            }
         } else {
             errorMsg = 'Failed to send reset code. Please check your email or username.';
             try {

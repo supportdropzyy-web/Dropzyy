@@ -1349,7 +1349,7 @@ def send_nodemailer_email(to_email: str, subject: str, html_body: str, pdf_attac
             headers={"Content-Type": "application/json"},
             method="POST"
         )
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=2) as resp:
             if resp.getcode() == 200:
                 print(f"[NODEMAILER SUCCESS] Email delivered to {to_email} via Nodemailer service!")
                 return True
@@ -1366,8 +1366,8 @@ def send_smtp_email(to_email: str, subject: str, html_body: str, pdf_attachment_
         print(f"[SMTP ERROR] Invalid target email address: {to_email}")
         return False
 
-    # 1. Try Nodemailer Service First
-    if send_nodemailer_email(to_email, subject, html_body, pdf_attachment_bytes, pdf_filename):
+    # 1. Try Nodemailer Service First (only wait if configured or running locally)
+    if os.getenv("NODEMAILER_SERVICE_URL", "").strip() and send_nodemailer_email(to_email, subject, html_body, pdf_attachment_bytes, pdf_filename):
         return True
 
     # 2. Try Resend HTTP REST API
@@ -1393,9 +1393,9 @@ def send_smtp_email(to_email: str, subject: str, html_body: str, pdf_attachment_
         pdf_part.add_header("Content-Disposition", "attachment", filename=pdf_filename)
         msg.attach(pdf_part)
 
-    # 1. Try SSL Port 465 (Cloud/Render Preferred)
+    # 1. Try SSL Port 465 (keep timeout bounded for cloud hosts that drop SMTP)
     try:
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as server:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=6) as server:
             server.login(email_sender, pass_clean)
             server.sendmail(email_sender, [to_email.strip()], msg.as_string())
         print(f"[SUCCESS] Email delivered to {to_email} via Gmail SSL Port 465!")
@@ -1405,7 +1405,7 @@ def send_smtp_email(to_email: str, subject: str, html_body: str, pdf_attachment_
 
     # 2. Try TLS Port 587 (Fallback)
     try:
-        with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as server:
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=6) as server:
             server.starttls()
             server.login(email_sender, pass_clean)
             server.sendmail(email_sender, [to_email.strip()], msg.as_string())
@@ -1414,6 +1414,57 @@ def send_smtp_email(to_email: str, subject: str, html_body: str, pdf_attachment_
     except Exception as tls_err:
         print(f"[SMTP ERROR] Both SSL (465) and TLS (587) failed to deliver email to {to_email}: {tls_err}")
         return False
+
+def _send_emailjs_otp(to_email: str, otp_code: str) -> bool:
+    """Dispatch OTP over HTTPS Port 443 via EmailJS REST API so cloud hosts blocking SMTP deliver instantly."""
+    ej_pub = os.getenv("EMAILJS_PUBLIC_KEY", "_p0PL2iAKyPOfO7Op").strip()
+    ej_svc = os.getenv("EMAILJS_SERVICE_ID", "default_service").strip()
+    ej_tpl = os.getenv("EMAILJS_OTP_TEMPLATE_ID", "template_j6pyi2d").strip()
+    ej_priv = os.getenv("EMAILJS_PRIVATE_KEY", "").strip()
+    ej_origin = os.getenv("EMAILJS_ORIGIN", "https://freshkart-9j9b.onrender.com").strip()
+    if not ej_pub or not ej_tpl:
+        return False
+    payload = {
+        "service_id": ej_svc,
+        "template_id": ej_tpl,
+        "user_id": ej_pub,
+        "template_params": {
+            "to_email": to_email,
+            "email": to_email,
+            "user_email": to_email,
+            "recipient": to_email,
+            "to": to_email,
+            "reply_to": to_email,
+            "to_name": "Valued Customer",
+            "name": "Valued Customer",
+            "otp_code": otp_code,
+            "otp": otp_code,
+            "code": otp_code,
+            "passcode": otp_code,
+            "subject": "Dropzyy - Your Email Verification Code",
+            "message": f"Your Dropzyy verification code is {otp_code}. Valid for 10 minutes."
+        }
+    }
+    if ej_priv:
+        payload["accessToken"] = ej_priv
+    try:
+        ej_resp = requests.post(
+            "https://api.emailjs.com/api/v1.0/email/send",
+            json=payload,
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                "Origin": ej_origin
+            },
+            timeout=8
+        )
+        if ej_resp.status_code in (200, 201):
+            print(f"[EMAILJS SERVER OTP SUCCESS] Verification email sent to {_mask_email(to_email)}")
+            return True
+        print(f"[EMAILJS SERVER OTP NOTICE] HTTP {ej_resp.status_code}: {ej_resp.text[:150]}")
+    except Exception as ej_err:
+        print(f"[EMAILJS SERVER OTP NOTICE] {ej_err}")
+    return False
 
 def send_email_otp(to_email: str, otp_code: str, telegram_chat_id: Optional[str] = None) -> bool:
     """
@@ -1451,40 +1502,14 @@ def send_email_otp(to_email: str, otp_code: str, telegram_chat_id: Optional[str]
     </html>
     """
 
-    # 1. Server-side email delivery via Nodemailer / Resend / Gmail SMTP
-    delivered = send_smtp_email(to_email, subject, html_body)
-
-    # 2. Optional EmailJS server-side fallback if configured via env
+    # 1. Fast HTTPS Port 443 delivery first (Resend -> EmailJS) so cloud hosts blocking SMTP never hang 30s
+    delivered = bool(RESEND_API_KEY and send_resend_email(to_email, subject, html_body))
     if not delivered:
-        ej_priv = os.getenv("EMAILJS_PRIVATE_KEY", "").strip()
-        ej_pub = os.getenv("EMAILJS_PUBLIC_KEY", "").strip()
-        ej_svc = os.getenv("EMAILJS_SERVICE_ID", "default_service").strip()
-        ej_tpl = os.getenv("EMAILJS_OTP_TEMPLATE_ID", "template_j6pyi2d").strip()
-        if ej_priv and ej_pub:
-            try:
-                ej_resp = requests.post(
-                    "https://api.emailjs.com/api/v1.0/email/send",
-                    json={
-                        "service_id": ej_svc,
-                        "template_id": ej_tpl,
-                        "user_id": ej_pub,
-                        "accessToken": ej_priv,
-                        "template_params": {
-                            "to_email": to_email,
-                            "email": to_email,
-                            "to_name": "Valued Customer",
-                            "otp_code": otp_code,
-                            "otp": otp_code,
-                            "code": otp_code,
-                            "passcode": otp_code
-                        }
-                    },
-                    timeout=8
-                )
-                if ej_resp.status_code in (200, 201):
-                    delivered = True
-            except Exception as ej_err:
-                print(f"[EMAILJS SERVER OTP NOTICE] {ej_err}")
+        delivered = _send_emailjs_otp(to_email, otp_code)
+
+    # 2. Fallback to Nodemailer / Gmail SMTP only if HTTPS providers failed
+    if not delivered:
+        delivered = send_smtp_email(to_email, subject, html_body)
 
     # 3. For privileged Admin/Supplier accounts with registered Telegram Chat ID, deliver via Telegram Bot DM as backup
     if telegram_chat_id:
