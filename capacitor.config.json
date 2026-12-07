@@ -4,7 +4,7 @@
   "webDir": "www",
   "bundledWebRuntime": false,
   "server": {
-    "url": "https://www.dropzyy.in",
+    "url": "https://freshkart-9j9b.onrender.com",
     "cleartext": true,
     "allowNavigation": [
       "www.dropzyy.in",

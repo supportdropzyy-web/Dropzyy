@@ -1772,6 +1772,8 @@ async function fetchLocationsFromAPI() {
                         parchi_enabled: l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false'
                     };
                 });
+                if (typeof state !== 'undefined') state._locationsFetchedFromApi = true;
+                if (typeof window._restoreNativeLocationIfNeeded === 'function') window._restoreNativeLocationIfNeeded();
                 if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
                 if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
                 if (typeof renderAdminLocationsList === 'function') renderAdminLocationsList();
@@ -19034,7 +19036,6 @@ window.closeNativeLocationOnboarding = function(markPrompted = true) {
 };
 
 window._handleNativeLocationOnboardingAllow = function(event) {
-    try { localStorage.setItem('dropzyy_native_loc_prompted', '1'); } catch (e) {}
     window.detectCustomerLiveLocation('onboarding', event);
 };
 
@@ -19056,75 +19057,200 @@ window.maybePromptNativeLocationOnboarding = function() {
     return true;
 };
 
-window._fetchDeviceCoordinates = async function() {
-    const isNative = window._isNativeCapacitorApp();
-    const NativeGeo = (isNative && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation)
-        ? window.Capacitor.Plugins.Geolocation
-        : null;
+function _classifyNativeGeoError(err) {
+    const code = String(err && err.code ? err.code : '').toUpperCase();
+    const msg = String(err && err.message ? err.message : err || '').toLowerCase();
+    const isPermDenied = code === 'OS-PLUG-GLOC-0003'
+        || code === 'PERMISSION_DENIED'
+        || (msg.includes('permission') && (msg.includes('denied') || msg.includes('not granted')));
+    const isSettingsDeclined = code === 'OS-PLUG-GLOC-0009'
+        || msg.includes('request to enable location');
+    const isLocationDisabled = code === 'OS-PLUG-GLOC-0007'
+        || code === 'OS-PLUG-GLOC-0017'
+        || code === 'LOCATION_DISABLED'
+        || msg.includes('services are not enabled')
+        || msg.includes('location services are turned off')
+        || msg.includes('location disabled')
+        || msg.includes('both network and location')
+        || msg.includes('gps / location');
+    return { isPermDenied, isSettingsDeclined, isLocationDisabled, code, msg };
+}
 
-    if (NativeGeo) {
-        let perm = null;
+window._getNativeLocationStatusSafe = async function(NativeGeo, NativeFallback) {
+    let hasFine = false;
+    let hasCoarse = false;
+    let locationEnabled = true;
+
+    if (NativeFallback && typeof NativeFallback.checkStatus === 'function') {
         try {
-            perm = await NativeGeo.checkPermissions();
+            const st = await NativeFallback.checkStatus();
+            hasFine = Boolean(st && st.fineGranted);
+            hasCoarse = Boolean(st && (st.coarseGranted || st.fineGranted));
+            if (st && typeof st.locationEnabled === 'boolean') {
+                locationEnabled = st.locationEnabled;
+            }
         } catch (e) {}
-        const locState = String(perm?.location || '').toLowerCase();
-        const coarseState = String(perm?.coarseLocation || '').toLowerCase();
-        if (locState !== 'granted' && coarseState !== 'granted') {
-            try {
-                perm = await NativeGeo.requestPermissions({ permissions: ['location'] });
-            } catch (reqErr) {
-                const errMsg = String(reqErr?.message || '').toLowerCase();
-                if (errMsg.includes('disabled') || errMsg.includes('location services')) {
-                    throw { code: 2, gpsDisabled: true, message: reqErr.message };
-                }
-                throw { code: 1, nativeDenied: true, message: reqErr?.message || 'Permission denied' };
-            }
-            const nextLoc = String(perm?.location || '').toLowerCase();
-            const nextCoarse = String(perm?.coarseLocation || '').toLowerCase();
-            if (nextLoc !== 'granted' && nextCoarse !== 'granted') {
-                throw { code: 1, nativeDenied: true, isPermanent: nextLoc === 'denied' && nextCoarse === 'denied' };
-            }
-        }
+    }
+
+    if (NativeGeo && typeof NativeGeo.checkPermissions === 'function') {
         try {
-            const pos = await NativeGeo.getCurrentPosition({ enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 });
-            return { latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy || 0 };
-        } catch (highErr) {
-            const lowMsg = String(highErr?.message || '').toLowerCase();
-            if (lowMsg.includes('permission') || lowMsg.includes('denied')) {
-                throw { code: 1, nativeDenied: true, message: highErr.message };
-            }
-            if (lowMsg.includes('disabled') || lowMsg.includes('not enabled') || lowMsg.includes('provider')) {
-                throw { code: 2, gpsDisabled: true, message: highErr.message };
-            }
-            // Retry with network/coarse location if high-accuracy GPS timed out indoors
-            try {
-                const pos2 = await NativeGeo.getCurrentPosition({ enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
-                return { latitude: pos2.coords.latitude, longitude: pos2.coords.longitude, accuracy: pos2.coords.accuracy || 0 };
-            } catch (fallbackErr) {
-                const fMsg = String(fallbackErr?.message || '').toLowerCase();
-                if (fMsg.includes('disabled') || fMsg.includes('not enabled')) {
-                    throw { code: 2, gpsDisabled: true, message: fallbackErr.message };
-                }
-                throw { code: 3, message: fallbackErr?.message || 'GPS timeout' };
-            }
+            const perm = await NativeGeo.checkPermissions();
+            const locState = String(perm?.location || '').toLowerCase();
+            const coarseState = String(perm?.coarseLocation || '').toLowerCase();
+            if (locState === 'granted') hasFine = true;
+            if (locState === 'granted' || coarseState === 'granted') hasCoarse = true;
+        } catch (chkErr) {
+            const info = _classifyNativeGeoError(chkErr);
+            if (info.isLocationDisabled) locationEnabled = false;
         }
     }
 
+    return { hasAny: hasFine || hasCoarse, hasFine, hasCoarse, locationEnabled };
+};
+
+window._ensureNativeLocationPermissions = async function(NativeGeo, NativeFallback) {
+    let status = await window._getNativeLocationStatusSafe(NativeGeo, NativeFallback);
+    if (!status.locationEnabled) {
+        throw { code: 2, gpsDisabled: true, message: 'Location services are not enabled.' };
+    }
+
+    if (!status.hasAny && NativeGeo && typeof NativeGeo.requestPermissions === 'function') {
+        try {
+            const reqPerm = await NativeGeo.requestPermissions({ permissions: ['location'] });
+            const nextLoc = String(reqPerm?.location || '').toLowerCase();
+            const nextCoarse = String(reqPerm?.coarseLocation || '').toLowerCase();
+            status.hasFine = nextLoc === 'granted';
+            status.hasCoarse = nextLoc === 'granted' || nextCoarse === 'granted';
+            status.hasAny = status.hasCoarse;
+            if (!status.hasAny) {
+                status = await window._getNativeLocationStatusSafe(NativeGeo, NativeFallback);
+            }
+            if (!status.hasAny) {
+                throw {
+                    code: 1,
+                    nativeDenied: true,
+                    isPermanent: nextLoc === 'denied' && nextCoarse === 'denied',
+                    message: 'Location permission denied'
+                };
+            }
+        } catch (reqErr) {
+            if (reqErr && (reqErr.code === 1 || reqErr.code === 2)) throw reqErr;
+            const info = _classifyNativeGeoError(reqErr);
+            if (info.isLocationDisabled) {
+                throw { code: 2, gpsDisabled: true, message: reqErr.message };
+            }
+            throw { code: 1, nativeDenied: true, message: reqErr?.message || 'Permission denied' };
+        }
+    }
+
+    return status;
+};
+
+window._fetchDeviceCoordinates = async function() {
+    const isNative = window._isNativeCapacitorApp();
+    const plugins = (isNative && window.Capacitor && window.Capacitor.Plugins) ? window.Capacitor.Plugins : {};
+    const NativeGeo = plugins.Geolocation || null;
+    const NativeFallback = plugins.DropzyyLocation || null;
+
+    let sawLocationDisabled = false;
+    let sawSettingsDeclined = false;
+
+    if (isNative && (NativeGeo || NativeFallback)) {
+        const permStatus = await window._ensureNativeLocationPermissions(NativeGeo, NativeFallback);
+
+        if (NativeGeo && typeof NativeGeo.getCurrentPosition === 'function') {
+            const attempts = permStatus.hasFine
+                ? [
+                    { enableHighAccuracy: true, enableLocationFallback: true, timeout: 10000, maximumAge: 30000 },
+                    { enableHighAccuracy: false, enableLocationFallback: true, timeout: 8000, maximumAge: 60000 }
+                ]
+                : [
+                    { enableHighAccuracy: false, enableLocationFallback: true, timeout: 8000, maximumAge: 60000 }
+                ];
+
+            for (const opts of attempts) {
+                try {
+                    const pos = await NativeGeo.getCurrentPosition(opts);
+                    if (pos && pos.coords && typeof pos.coords.latitude === 'number' && typeof pos.coords.longitude === 'number') {
+                        return {
+                            latitude: pos.coords.latitude,
+                            longitude: pos.coords.longitude,
+                            accuracy: pos.coords.accuracy || 0
+                        };
+                    }
+                } catch (err) {
+                    const info = _classifyNativeGeoError(err);
+                    if (info.isPermDenied) {
+                        throw { code: 1, nativeDenied: true, message: err?.message || 'Permission denied' };
+                    }
+                    if (info.isSettingsDeclined) {
+                        sawSettingsDeclined = true;
+                        continue;
+                    }
+                    if (info.isLocationDisabled) {
+                        sawLocationDisabled = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (NativeFallback && typeof NativeFallback.getLocation === 'function') {
+            try {
+                const natPos = await NativeFallback.getLocation({ timeoutMs: 8500 });
+                if (natPos && typeof natPos.latitude === 'number' && typeof natPos.longitude === 'number') {
+                    return {
+                        latitude: natPos.latitude,
+                        longitude: natPos.longitude,
+                        accuracy: natPos.accuracy || 0
+                    };
+                }
+            } catch (natErr) {
+                const info = _classifyNativeGeoError(natErr);
+                if (info.isPermDenied) {
+                    throw { code: 1, nativeDenied: true, message: natErr?.message || 'Permission denied' };
+                }
+                if (info.isLocationDisabled) {
+                    throw { code: 2, gpsDisabled: true, message: natErr?.message || 'Location disabled' };
+                }
+            }
+        } else if (sawLocationDisabled) {
+            throw { code: 2, gpsDisabled: true, message: 'Location services are not enabled.' };
+        }
+    }
+
+    if (sawLocationDisabled) {
+        throw { code: 2, gpsDisabled: true, message: 'Location services are not enabled.' };
+    }
+
     if (!navigator.geolocation) {
+        if (sawSettingsDeclined) {
+            throw { code: 2, gpsDisabled: true, message: 'Location accuracy dialog declined' };
+        }
         throw { code: 0, unsupported: true, message: 'Geolocation not supported' };
     }
     const getWebPos = (highAcc, timeoutMs) => new Promise((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(
             p => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy || 0 }),
             e => reject(e),
-            { enableHighAccuracy: highAcc, timeout: timeoutMs, maximumAge: highAcc ? 15000 : 60000 }
+            { enableHighAccuracy: highAcc, timeout: timeoutMs, maximumAge: highAcc ? 30000 : 60000 }
         );
     });
     try {
         return await getWebPos(true, 10000);
     } catch (err) {
-        if (err && err.code === 3) {
-            return await getWebPos(false, 8000);
+        if (err && (err.code === 2 || err.code === 3)) {
+            try {
+                return await getWebPos(false, 8000);
+            } catch (fallbackErr) {
+                if (sawSettingsDeclined) {
+                    throw { code: 2, gpsDisabled: true, message: 'Location accuracy dialog declined' };
+                }
+                throw fallbackErr;
+            }
+        }
+        if (sawSettingsDeclined && err && err.code !== 1) {
+            throw { code: 2, gpsDisabled: true, message: 'Location accuracy dialog declined' };
         }
         throw err;
     }
@@ -19132,6 +19258,7 @@ window._fetchDeviceCoordinates = async function() {
 
 window.detectCustomerLiveLocation = async function(source = 'header', event) {
     if (event) event.stopPropagation();
+    const isSilentAuto = source === 'auto';
 
     const checkoutStatusEl = document.getElementById('checkoutGpsStatusText');
     const cartPromptStatusEl = document.getElementById('cartPromptGpsStatus');
@@ -19147,7 +19274,7 @@ window.detectCustomerLiveLocation = async function(source = 'header', event) {
         onboardingStatusEl.classList.remove('hidden');
         onboardingStatusEl.textContent = '📡 Requesting GPS permission & detecting your village...';
     }
-    if (typeof showToast === 'function') {
+    if (!isSilentAuto && typeof showToast === 'function') {
         showToast('📡 Detecting your live GPS location...', 'info');
     }
 
@@ -19156,6 +19283,10 @@ window.detectCustomerLiveLocation = async function(source = 'header', event) {
         const lat = Number(Number(coords.latitude).toFixed(6));
         const lng = Number(Number(coords.longitude).toFixed(6));
         const acc = Math.round(coords.accuracy || 0);
+
+        if (typeof state !== 'undefined' && !state._locationsFetchedFromApi && typeof fetchLocationsFromAPI === 'function') {
+            try { await fetchLocationsFromAPI(); } catch (e) {}
+        }
 
         const locations = typeof window.getActiveServiceableLocations === 'function'
             ? window.getActiveServiceableLocations()
@@ -19191,7 +19322,13 @@ window.detectCustomerLiveLocation = async function(source = 'header', event) {
 
         if (nearest && nearestDist <= 25) {
             const prevRegion = window.getSelectedRegion() || '';
-            if (!window.confirmRegionSwitchIfNeeded(nearest)) {
+            if (isSilentAuto) {
+                const cartReg = typeof window.getCartRegion === 'function' ? window.getCartRegion() : '';
+                const targetReg = window.getLocationRegion(nearest);
+                if (cartReg && targetReg && cartReg.toLowerCase() !== targetReg.toLowerCase()) {
+                    return;
+                }
+            } else if (!window.confirmRegionSwitchIfNeeded(nearest)) {
                 if (cartPromptStatusEl && source === 'cartPrompt') {
                     cartPromptStatusEl.textContent = `📍 GPS pinned (${lat.toFixed(4)}, ${lng.toFixed(4)}), kept existing region.`;
                 }
@@ -19221,7 +19358,7 @@ window.detectCustomerLiveLocation = async function(source = 'header', event) {
                 cartPromptStatusEl.classList.remove('hidden');
                 cartPromptStatusEl.textContent = `📍 GPS matched: ${nName} (${nearest.pincode}) • ₹${fee} Fee${accNote}`;
             }
-            if (source === 'onboarding') {
+            if (source === 'onboarding' || isSilentAuto) {
                 window.closeNativeLocationOnboarding(true);
             }
             if (source === 'header' || source === 'mobile') {
@@ -19232,19 +19369,24 @@ window.detectCustomerLiveLocation = async function(source = 'header', event) {
                 showToast(`📍 GPS detected near <strong>${nName}</strong> [${nRegion}]${feePart}${accNote}`, 'success');
             }
         } else {
+            if (isSilentAuto) return;
+            const nearestHint = nearest
+                ? ` Nearest hub: ${nearest.area || nearest.city} (${nearestDist.toFixed(1)} km away).`
+                : '';
             if (source === 'onboarding') {
                 window.closeNativeLocationOnboarding(true);
                 if (typeof window.openCartAddressPromptModal === 'function') window.openCartAddressPromptModal(null, true);
             }
             if (cartPromptStatusEl && source === 'cartPrompt') {
                 cartPromptStatusEl.classList.remove('hidden');
-                cartPromptStatusEl.textContent = `⚠️ Current GPS location is outside our active delivery hubs. Please pick a village below.`;
+                cartPromptStatusEl.textContent = `⚠️ GPS detected (${lat.toFixed(4)}, ${lng.toFixed(4)}) outside active hubs.${nearestHint} Please pick a village below.`;
             }
             if (typeof showToast === 'function') {
-                showToast(`📍 Current GPS location appears outside serviceable villages. Please select your delivery village manually from the list.`, 'info');
+                showToast(`📍 GPS detected (${lat.toFixed(4)}, ${lng.toFixed(4)})${nearestHint} Please select your delivery village manually.`, 'info');
             }
         }
     } catch (err) {
+        if (isSilentAuto) return;
         let msg = 'Unable to fetch live GPS location. Please pick your village manually.';
         if (err && err.unsupported) {
             msg = 'Live GPS is not supported on this device. Please select your village manually.';
@@ -19384,11 +19526,22 @@ function _initDropzyyLocationLifecycle() {
         window.renderHeaderLocationSelector();
     }
     if (window._isNativeCapacitorApp && window._isNativeCapacitorApp()) {
-        setTimeout(() => {
+        setTimeout(async () => {
+            try {
+                if (sessionStorage.getItem('dropzyy_location_confirmed') === '1') return;
+                const plugins = (window.Capacitor && window.Capacitor.Plugins) ? window.Capacitor.Plugins : {};
+                if (typeof window._getNativeLocationStatusSafe === 'function') {
+                    const st = await window._getNativeLocationStatusSafe(plugins.Geolocation, plugins.DropzyyLocation);
+                    if (st.hasAny && st.locationEnabled) {
+                        window.detectCustomerLiveLocation('auto');
+                        return;
+                    }
+                }
+            } catch (e) {}
             if (typeof window.maybePromptNativeLocationOnboarding === 'function') {
                 window.maybePromptNativeLocationOnboarding();
             }
-        }, 1600);
+        }, 1200);
     }
 }
 if (document.readyState === 'loading') {
