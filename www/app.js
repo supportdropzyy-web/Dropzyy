@@ -21432,11 +21432,18 @@ window.refreshPushSubscribersCount = async function() {
     if (badge) badge.textContent = 'Updating...';
 
     try {
-        const res = await fetch(`${(typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api$/, '') : '')}/api/push/subscribers-count`);
+        const headers = {};
+        const token = sessionStorage.getItem('dropzyy_auth_token') || localStorage.getItem('dropzyy_auth_token');
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        const res = await fetch(`${(typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api$/, '') : '')}/api/push/subscribers-count`, {
+            headers: headers
+        });
         if (res && res.ok) {
             const data = await res.json();
             if (badge) {
-                badge.textContent = `${data.total || 0} Connected (${data.customers || 0} Customers, ${data.suppliers || 0} Suppliers, ${data.admins || 0} Admins)`;
+                const fcmTag = data.fcm_configured ? ' • FCM Ready' : ' • ⚠️ FCM Offline';
+                badge.textContent = `${data.total || 0} Connected (${data.customers || 0} Customers, ${data.suppliers || 0} Suppliers, ${data.admins || 0} Admins)${fcmTag}`;
             }
         } else {
             if (badge) badge.textContent = 'Active & Ready';

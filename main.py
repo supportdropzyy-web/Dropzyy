@@ -8864,52 +8864,134 @@ def _cleanup_stale_push_endpoint(endpoint: str, db: Session) -> None:
             pass
 
 
-def _get_firebase_messaging():
-    """Initialize Firebase Admin SDK lazily from env JSON or local service account file."""
+def _parse_firebase_service_account(raw_val: str) -> Tuple[Optional[dict], str]:
+    text = (raw_val or "").lstrip("\ufeff").strip()
+    if not text:
+        return None, "Empty credential string"
+
+    # Strip accidental Markdown code fences or KEY= prefix copied from .env
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE | re.DOTALL).strip()
+    if not text.startswith("{"):
+        first_line = text.splitlines()[0]
+        if "=" in first_line:
+            key_part, _, rest = text.partition("=")
+            if re.match(r"^[A-Z0-9_]+$", key_part.strip()):
+                text = rest.strip()
+
+    parsed = None
+    last_err = None
+    candidates = [text]
+    if not text.startswith("{") and len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+        candidates.append(text[1:-1].strip())
+    if not text.startswith("{") and re.match(r"^[A-Za-z0-9+/=\s]+$", text):
+        try:
+            decoded = base64.b64decode(text).decode("utf-8", errors="ignore").strip()
+            if decoded.startswith("{"):
+                candidates.append(decoded)
+        except Exception:
+            pass
+
+    for cand in candidates:
+        for strict_flag in (True, False):
+            try:
+                obj = json.loads(cand, strict=strict_flag)
+                if isinstance(obj, str):
+                    obj = json.loads(obj, strict=strict_flag)
+                if isinstance(obj, dict):
+                    parsed = obj
+                    break
+            except Exception as exc:
+                last_err = exc
+        if isinstance(parsed, dict):
+            break
+
+    if not isinstance(parsed, dict):
+        return None, f"FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON ({last_err or 'unexpected format'})."
+
+    if "project_info" in parsed and "private_key" not in parsed:
+        return None, "FIREBASE_SERVICE_ACCOUNT_JSON contains google-services.json instead of the Firebase Admin SDK Service Account JSON (use Service accounts -> Generate new private key)."
+
+    if not parsed.get("private_key") or not parsed.get("client_email"):
+        return None, "FIREBASE_SERVICE_ACCOUNT_JSON is missing 'private_key' or 'client_email'."
+
+    if isinstance(parsed.get("private_key"), str):
+        pk = parsed["private_key"].replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r\n", "\n").strip()
+        if "\n" not in pk and "-----BEGIN PRIVATE KEY-----" in pk and "-----END PRIVATE KEY-----" in pk:
+            inner = pk.replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", "").replace(" ", "\n").strip()
+            pk = f"-----BEGIN PRIVATE KEY-----\n{inner}\n-----END PRIVATE KEY-----"
+        parsed["private_key"] = pk.rstrip("\n") + "\n"
+
+    return parsed, "OK"
+
+
+def _get_firebase_messaging_with_reason():
+    """Initialize Firebase Admin SDK from env JSON, file path env, or local JSON file; returns (messaging_module, status_reason)."""
     try:
         import firebase_admin
         from firebase_admin import credentials, messaging
     except ImportError as imp_err:
-        print(f"[FCM INIT NOTICE] firebase-admin not installed: {imp_err}")
-        return None
+        return None, f"firebase-admin package not installed on server ({imp_err})."
 
     if firebase_admin._apps:
-        return messaging
+        return messaging, "Ready"
 
-    try:
-        raw_json = (os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON") or "").strip()
-        if raw_json:
-            if not raw_json.startswith("{") and len(raw_json) >= 2 and raw_json[0] == raw_json[-1] and raw_json[0] in ("'", '"'):
-                raw_json = raw_json[1:-1].strip()
-            cred_dict = json.loads(raw_json)
-            if isinstance(cred_dict.get("private_key"), str):
-                cred_dict["private_key"] = cred_dict["private_key"].replace("\\n", "\n")
+    env_names = (
+        "FIREBASE_SERVICE_ACCOUNT_JSON",
+        "GOOGLE_APPLICATION_CREDENTIALS_JSON",
+        "FIREBASE_CREDENTIALS",
+        "FIREBASE_CONFIG_JSON",
+    )
+    for env_key in env_names:
+        raw_val = (os.environ.get(env_key) or "").strip()
+        if not raw_val:
+            continue
+        if os.path.isfile(raw_val):
+            try:
+                cred = credentials.Certificate(raw_val)
+                firebase_admin.initialize_app(cred)
+                return messaging, "Ready"
+            except Exception as file_err:
+                return None, f"Invalid Firebase credential file at {env_key}: {file_err}"
+        cred_dict, parse_reason = _parse_firebase_service_account(raw_val)
+        if cred_dict is None:
+            return None, parse_reason
+        try:
             cred = credentials.Certificate(cred_dict)
             firebase_admin.initialize_app(cred)
-            return messaging
+            return messaging, "Ready"
+        except Exception as cert_err:
+            return None, f"Invalid Firebase service account certificate ({cert_err})."
 
-        candidate_files = [
-            os.environ.get("FIREBASE_SERVICE_ACCOUNT_FILE") or "",
-            os.path.join(os.path.dirname(__file__), "firebase-service-account.json"),
-            os.path.join(os.path.dirname(__file__), "serviceAccountKey.json"),
-        ]
-        for fpath in candidate_files:
-            if fpath and os.path.isfile(fpath):
+    candidate_files = [
+        os.environ.get("FIREBASE_SERVICE_ACCOUNT_FILE") or "",
+        os.environ.get("GOOGLE_APPLICATION_CREDENTIALS") or "",
+        os.path.join(os.path.dirname(__file__), "firebase-service-account.json"),
+        os.path.join(os.path.dirname(__file__), "serviceAccountKey.json"),
+    ]
+    for fpath in candidate_files:
+        if fpath and os.path.isfile(fpath):
+            try:
                 cred = credentials.Certificate(fpath)
                 firebase_admin.initialize_app(cred)
-                return messaging
-    except Exception as init_err:
-        print(f"[FCM INIT ERROR] Failed to initialize Firebase Admin SDK: {init_err}")
-        return None
+                return messaging, "Ready"
+            except Exception as f_err:
+                return None, f"Failed loading Firebase key file ({f_err})."
 
-    return None
+    return None, "FIREBASE_SERVICE_ACCOUNT_JSON is not loaded in the running server environment (check Render Environment Variables and trigger a Deploy)."
+
+
+def _get_firebase_messaging():
+    """Initialize Firebase Admin SDK lazily from env JSON or local service account file."""
+    messaging, _ = _get_firebase_messaging_with_reason()
+    return messaging
 
 
 def _send_fcm_push(token: str, payload_dict: dict) -> Tuple[bool, bool, str]:
     """Send a push notification to a native device token via Firebase Cloud Messaging."""
-    messaging = _get_firebase_messaging()
+    messaging, init_reason = _get_firebase_messaging_with_reason()
     if messaging is None:
-        return False, False, "Firebase Cloud Messaging is not configured on server (missing FIREBASE_SERVICE_ACCOUNT_JSON)."
+        return False, False, f"Firebase Cloud Messaging is not configured on server: {init_reason}"
 
     title = str(payload_dict.get("title") or "Dropzyy Alert")
     body = str(payload_dict.get("body") or "New update from Dropzyy!")
@@ -9134,11 +9216,14 @@ def get_push_subscribers_count(db: Session = Depends(get_db), _admin: dict = Dep
     customers = sum(1 for s in subs if s.get("role") == "customer")
     suppliers = sum(1 for s in subs if s.get("role") == "supplier")
     admins = sum(1 for s in subs if s.get("role") in ("admin", "sub_admin"))
+    fcm_client, fcm_reason = _get_firebase_messaging_with_reason()
     return {
         "total": len(subs),
         "customers": customers,
         "suppliers": suppliers,
         "admins": admins,
+        "fcm_configured": fcm_client is not None,
+        "fcm_status": fcm_reason,
         "subscribers": [{
             "role": s.get("role", "customer"),
             "username": s.get("username") or "Anonymous Device"
