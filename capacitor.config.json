@@ -35,7 +35,7 @@
       "splashImmersive": true
     },
     "LocalNotifications": {
-      "smallIcon": "ic_stat_icon_config_sample",
+      "smallIcon": "ic_stat_dropzyy",
       "iconColor": "#10B981",
       "sound": "dropzyy_order_alert_english_10s.mp3"
     },
