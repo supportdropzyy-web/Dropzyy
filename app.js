@@ -489,7 +489,69 @@ window.formatGroceryDateDisplay = function(dateStr) {
     return `${m[3]} ${mon} ${m[1]}`;
 };
 
+window._isKiranaProductModalContext = function(catVal = null) {
+    const clean = String(catVal !== null && catVal !== undefined ? catVal : (document.getElementById('prodCategory')?.value || '')).trim().toLowerCase();
+    if (clean) return !FOOD_CAT_SET.has(clean);
+    return Boolean(typeof state !== 'undefined' && state.currentUser && state.currentUser.role === 'supplier'
+        && (window.isMandiAccountUser(state.currentUser) || (window.getStoreType && window.getStoreType(state.currentUser) === 'kirana')));
+};
+
+window.syncVariantModalLabels = function(catVal = null) {
+    const isKiranaCtx = window._isKiranaProductModalContext(catVal);
+    const lbl = document.getElementById('prodVariantsToggleLabel');
+    const tag = document.getElementById('prodVariantsHelperTag');
+    if (lbl) {
+        lbl.innerHTML = isKiranaCtx
+            ? '<i class="fa-solid fa-layer-group text-primary"></i> Enable Pack Sizes / Price Options (e.g. 500 g, 1 kg, 5 kg)'
+            : '<i class="fa-solid fa-layer-group text-primary"></i> Enable Item Variations / Add-ons (e.g., Regular vs + Cheese)';
+    }
+    if (tag) {
+        tag.textContent = isKiranaCtx ? '1 Item • Multi-Pack Options' : 'Banjos, Burgers, Pizza, Rolls etc.';
+        tag.style.background = isKiranaCtx ? '#DCFCE7' : '#E2E8F0';
+        tag.style.color = isKiranaCtx ? '#065F46' : '#64748B';
+    }
+};
+
+window._getActiveProductVariant = function(product, explicitIndex = null) {
+    if (!product) {
+        return { hasVariants: false, idx: 0, variant: null, price: 0, originalPrice: 0, unit: '', cartItemId: '', discountPct: 0, discountText: '' };
+    }
+    const hasVariants = Array.isArray(product.variants) && product.variants.length > 0;
+    let idx = 0;
+    if (hasVariants) {
+        if (explicitIndex !== null && explicitIndex !== undefined && product.variants[explicitIndex]) {
+            idx = Number(explicitIndex);
+        } else if (product._selectedVariantIndex !== undefined && product._selectedVariantIndex !== null && product.variants[product._selectedVariantIndex]) {
+            idx = Number(product._selectedVariantIndex);
+        } else {
+            const baseUnit = String(product.unit || '').trim().toLowerCase();
+            const matchedIdx = baseUnit ? product.variants.findIndex(v => String(v?.name || '').trim().toLowerCase() === baseUnit) : -1;
+            idx = matchedIdx >= 0 ? matchedIdx : 0;
+        }
+    }
+    const variant = hasVariants ? (product.variants[idx] || product.variants[0]) : null;
+    const price = variant ? Number(variant.price) : Number(product.price || 0);
+    const baseOrig = Number(product.originalPrice || product.original_price || price);
+    let originalPrice = price;
+    if (variant) {
+        const vMrp = Number(variant.original_price || variant.mrp || 0);
+        if (vMrp > price) {
+            originalPrice = vMrp;
+        } else if (baseOrig > price && Math.abs(price - Number(product.price || 0)) < 0.01) {
+            originalPrice = baseOrig;
+        }
+    } else if (baseOrig > price) {
+        originalPrice = baseOrig;
+    }
+    const discountPct = (originalPrice > price && originalPrice > 0) ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
+    const unit = (variant && variant.name) ? String(variant.name) : String(product.unit || '');
+    const cartItemId = (variant && variant.name) ? `${product.id}__v_${variant.name.replace(/\s+/g, '_')}` : String(product.id);
+    const discountText = discountPct > 0 ? `${discountPct}% OFF` : (product.discount || '');
+    return { hasVariants, idx, variant, price, originalPrice, unit, cartItemId, discountPct, discountText };
+};
+
 window.toggleProductDatesGroup = function(catVal) {
+    window.syncVariantModalLabels(catVal);
     const grp = document.getElementById('prodDatesGroup');
     if (!grp) return;
     const isKiranaSup = typeof state !== 'undefined' && state.currentUser && state.currentUser.role === 'supplier'
@@ -3455,7 +3517,6 @@ window.selectProductVariant = function(productId, variantIndex, context = 'grid'
     const modal = document.getElementById('restaurantMenuModal');
     const isModalActive = modal && modal.classList.contains('active');
 
-    // 1. Instant surgical in-place update if card is inside active restaurant modal
     let updatedInModal = false;
     if (isModalActive) {
         updatedInModal = window.refreshModalDishCard(productId);
@@ -3465,15 +3526,28 @@ window.selectProductVariant = function(productId, variantIndex, context = 'grid'
         if (!updatedInModal && isModalActive && state.activeModalRestaurant) {
             renderRestaurantMenuModalContent(state.activeModalRestaurant);
         }
-    } else {
-        const prevY = window.scrollY || window.pageYOffset || 0;
-        renderProducts();
-        if (prevY > 0) {
-            window.scrollTo({ top: prevY, behavior: 'instant' });
+        return;
+    }
+
+    // Preserve vertical scroll and horizontal shelf track scroll when switching variants
+    const prevY = window.scrollY || window.pageYOffset || 0;
+    const shelfScrolls = {};
+    document.querySelectorAll('.grocery-shelf-track[data-shelf]').forEach(tr => {
+        shelfScrolls[tr.dataset.shelf] = tr.scrollLeft || 0;
+    });
+
+    renderProducts();
+
+    document.querySelectorAll('.grocery-shelf-track[data-shelf]').forEach(tr => {
+        if (shelfScrolls[tr.dataset.shelf] !== undefined) {
+            tr.scrollLeft = shelfScrolls[tr.dataset.shelf];
         }
-        if (isModalActive && state.activeModalRestaurant && !updatedInModal) {
-            renderRestaurantMenuModalContent(state.activeModalRestaurant);
-        }
+    });
+    if (prevY > 0 && context !== 'qv') {
+        window.scrollTo({ top: prevY, behavior: 'instant' });
+    }
+    if (isModalActive && state.activeModalRestaurant && !updatedInModal) {
+        renderRestaurantMenuModalContent(state.activeModalRestaurant);
     }
 };
 
@@ -3498,13 +3572,12 @@ window._renderProductRatingRowHtml = function(p) {
 };
 
 window.renderRestaurantMenuItemCard = function(p, isOpen) {
-    const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
-    const selectedIdx = (hasVariants && p._selectedVariantIndex !== undefined && p._selectedVariantIndex < p.variants.length) 
-        ? p._selectedVariantIndex 
-        : 0;
-    const activeVariant = hasVariants ? p.variants[selectedIdx] : null;
-    const currentPrice = activeVariant ? Number(activeVariant.price) : Number(p.price);
-    const cartItemId = activeVariant ? `${p.id}__v_${activeVariant.name.replace(/\s+/g, '_')}` : String(p.id);
+    const vInfo = window._getActiveProductVariant(p);
+    const hasVariants = vInfo.hasVariants;
+    const selectedIdx = vInfo.idx;
+    const currentPrice = vInfo.price;
+    const currentOrigPrice = vInfo.originalPrice;
+    const cartItemId = vInfo.cartItemId;
 
     const inCart = state.cart.find(c => String(c.id) === String(cartItemId));
     const cartQty = inCart ? inCart.qty : 0;
@@ -3536,7 +3609,7 @@ window.renderRestaurantMenuItemCard = function(p, isOpen) {
                 <h4 class="restaurant-dish-title">
                     ${p.title}
                 </h4>
-                ${p.unit ? `<div style="font-size: 0.75rem; color: #64748B; margin-bottom: 3px;">${p.unit}</div>` : ''}
+                ${vInfo.unit ? `<div style="font-size: 0.75rem; color: #64748B; margin-bottom: 3px;">${vInfo.unit}</div>` : ''}
                 ${window._renderProductRatingRowHtml(p)}
                 
                 <!-- Stock Status Indicator Badge (Only 1 to 5 left or Out of Stock) -->
@@ -3583,7 +3656,7 @@ window.renderRestaurantMenuItemCard = function(p, isOpen) {
                 <div class="restaurant-dish-footer">
                     <div>
                         <span style="font-size: 1rem; font-weight: 800; color: #0F172A;">₹${currentPrice}</span>
-                        ${p.originalPrice && p.originalPrice > currentPrice ? `<span style="font-size: 0.72rem; text-decoration: line-through; color: #94A3B8; margin-left: 3px;">₹${p.originalPrice}</span>` : ''}
+                        ${currentOrigPrice > currentPrice ? `<span style="font-size: 0.72rem; text-decoration: line-through; color: #94A3B8; margin-left: 3px;">₹${currentOrigPrice}</span>` : ''}
                     </div>
 
                     ${!canOrder ? `
@@ -3857,9 +3930,10 @@ window._getGroceryShelfProducts = function(shelfKey, poolOverride = null) {
 };
 
 window._renderGroceryShelfCardHtml = function(p) {
-    const price = Number(p.price || 0);
-    const orig = Number(p.originalPrice || p.original_price || price);
-    const pct = orig > price && orig > 0 ? Math.round(((orig - price) / orig) * 100) : 0;
+    const vInfo = window._getActiveProductVariant(p);
+    const price = vInfo.price;
+    const orig = vInfo.originalPrice;
+    const pct = vInfo.discountPct;
     const badgeHtml = p.is_deal_item
         ? `<span class="gs-disc-pill is-steal">⚡ ₹${price} DEAL</span>`
         : (pct > 0 ? `<span class="gs-disc-pill">↓${pct}%</span>` : '');
@@ -3869,15 +3943,22 @@ window._renderGroceryShelfCardHtml = function(p) {
     const ratingPillHtml = (revCount > 0 && ratingNum > 0)
         ? `<span class="gs-rating-pill" onclick="event.stopPropagation(); openQuickView('${safePid}', { focusRating: true });" title="${revCount} customer rating${revCount === 1 ? '' : 's'} — Click to rate">${ratingNum.toFixed(1)} <i class="fa-solid fa-star"></i></span>`
         : `<span class="gs-rating-pill is-unrated" onclick="event.stopPropagation(); openQuickView('${safePid}', { focusRating: true });" title="Be the first to rate this item"><i class="fa-regular fa-star"></i> Rate</span>`;
-    const cartMatch = state.cart.find(ci => String(ci.id) === String(p.id) || String(ci.baseProductId) === String(p.id));
+    const cartMatch = state.cart.find(ci => String(ci.id) === String(vInfo.cartItemId));
     const inCartQty = cartMatch ? Number(cartMatch.qty || 0) : 0;
     const addControl = inCartQty > 0
         ? `<div class="gs-qty-stepper" onclick="event.stopPropagation()">
-               <button type="button" onclick="updateCartQuantity('${cartMatch.id}', -1)" aria-label="Decrease">−</button>
+               <button type="button" onclick="decrementProductCardQty('${safePid}', ${vInfo.idx})" aria-label="Decrease">−</button>
                <span>${inCartQty}</span>
-               <button type="button" onclick="addToCart('${p.id}', 1)" aria-label="Increase">+</button>
+               <button type="button" onclick="addToCart('${safePid}', 1, ${vInfo.idx})" aria-label="Increase">+</button>
            </div>`
-        : `<button type="button" class="gs-add-btn" onclick="event.stopPropagation(); addToCart('${p.id}', 1)" aria-label="Add ${p.title}">+</button>`;
+        : `<button type="button" class="gs-add-btn" onclick="event.stopPropagation(); addToCart('${safePid}', 1, ${vInfo.idx})" aria-label="Add ${p.title}">+</button>`;
+    const weightOrVariantHtml = vInfo.hasVariants
+        ? `<div class="gs-variant-pills" onclick="event.stopPropagation()">
+               ${p.variants.map((v, idx) => `
+                   <button type="button" class="gs-var-pill ${idx === vInfo.idx ? 'active' : ''}" onclick="event.stopPropagation(); selectProductVariant('${safePid}', ${idx}, 'shelf');" title="${v.name}: ₹${v.price}">${v.name}</button>
+               `).join('')}
+           </div>`
+        : `<span class="gs-weight-pill">${p.unit || 'Pack'}</span>`;
     return `
         <div class="grocery-shelf-card" data-gs-id="${p.id}" onclick="openQuickView('${p.id}')">
             <div class="gs-img-box">
@@ -3886,7 +3967,7 @@ window._renderGroceryShelfCardHtml = function(p) {
                 ${ratingPillHtml}
                 ${addControl}
             </div>
-            <span class="gs-weight-pill">${p.unit || 'Pack'}</span>
+            ${weightOrVariantHtml}
             <div class="gs-title">${p.title}</div>
             <div class="gs-price-row">
                 <span class="gs-price-yellow">₹${price}</span>
@@ -4216,13 +4297,13 @@ function renderProducts() {
         // Critical: Check operating hours ONLY for this specific product's supplier!
         const storeCheck = isSupplierStoreOpen(product);
 
-        const hasVariants = Array.isArray(product.variants) && product.variants.length > 0;
-        const selectedIdx = (hasVariants && product._selectedVariantIndex !== undefined && product._selectedVariantIndex < product.variants.length)
-            ? product._selectedVariantIndex
-            : 0;
-        const activeVariant = hasVariants ? product.variants[selectedIdx] : null;
-        const currentPrice = activeVariant ? Number(activeVariant.price) : Number(product.price);
-        const cartItemId = activeVariant ? `${product.id}__v_${activeVariant.name.replace(/\s+/g, '_')}` : String(product.id);
+        const vInfo = window._getActiveProductVariant(product);
+        const hasVariants = vInfo.hasVariants;
+        const selectedIdx = vInfo.idx;
+        const currentPrice = vInfo.price;
+        const currentOrigPrice = vInfo.originalPrice;
+        const currentDiscount = vInfo.discountText || product.discount;
+        const cartItemId = vInfo.cartItemId;
         const cartMatch = state.cart.find(ci => String(ci.id) === String(cartItemId));
         const inCartQty = cartMatch ? Number(cartMatch.qty || 0) : 0;
 
@@ -4237,7 +4318,7 @@ function renderProducts() {
                         <span class="product-badge" style="background:#F59E0B; color:#FFF; font-weight: 800;">STORE CLOSED</span>
                     ` : `
                         <span class="product-badge badge-organic">${product.badge}</span>
-                        <span class="product-badge badge-discount">${product.discount}</span>
+                        ${currentDiscount ? `<span class="product-badge badge-discount">${currentDiscount}</span>` : ''}
                     `}
                 </div>
 
@@ -4265,7 +4346,7 @@ function renderProducts() {
                         ${window.renderFoodTypeBadge ? window.renderFoodTypeBadge(product.food_type) : ''}
                     </div>
                     <h3 class="product-title">${product.title}</h3>
-                    <div class="product-unit">${product.unit}</div>
+                    <div class="product-unit">${vInfo.unit}</div>
                     ${window._buildProductDatesHtml(product, 'card')}
                     ${window._renderProductRatingRowHtml(product)}
                     
@@ -4313,7 +4394,7 @@ function renderProducts() {
                     <div class="product-footer">
                         <div class="price-container">
                             <span class="current-price">₹${currentPrice}</span>
-                            <span class="original-price">₹${product.originalPrice}</span>
+                            ${currentOrigPrice > currentPrice ? `<span class="original-price">₹${currentOrigPrice}</span>` : ''}
                         </div>
                         ${isSupplierUser ? `
                             <div class="supplier-card-actions-wrap">
@@ -4463,20 +4544,11 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
         }
     }
 
-    // Determine variant if configured
-    let variantName = null;
-    let effectivePrice = Number(product.price);
-    let cartItemId = String(product.id);
-
-    if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
-        const vIdx = (variantIndex !== null && variantIndex !== undefined) ? variantIndex : (product._selectedVariantIndex || 0);
-        const variant = product.variants[vIdx] || product.variants[0];
-        if (variant) {
-            variantName = variant.name;
-            effectivePrice = Number(variant.price);
-            cartItemId = `${product.id}__v_${variant.name.replace(/\s+/g, '_')}`;
-        }
-    }
+    // Determine variant if configured via shared resolver
+    const vInfo = window._getActiveProductVariant(product, variantIndex);
+    const variantName = vInfo.variant ? vInfo.variant.name : null;
+    const effectivePrice = vInfo.price;
+    const cartItemId = vInfo.cartItemId;
 
     // Helper to execute cart push & backend sync
     const _commitAddToCart = async () => {
@@ -4491,7 +4563,9 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
                 title: variantName ? `${product.title} (${variantName})` : product.title,
                 baseTitle: product.title,
                 variantName: variantName,
+                unit: variantName || product.unit,
                 price: effectivePrice,
+                originalPrice: vInfo.originalPrice,
                 qty: quantity
             });
         }
@@ -4557,16 +4631,9 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
 window.decrementProductCardQty = function(productId, variantIndex = null) {
     const product = state.products.find(p => String(p.id) === String(productId));
     if (!product) return;
-    let cartItemId = String(product.id);
-    if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
-        const vIdx = (variantIndex !== null && variantIndex !== undefined) ? variantIndex : (product._selectedVariantIndex || 0);
-        const variant = product.variants[vIdx] || product.variants[0];
-        if (variant) {
-            cartItemId = `${product.id}__v_${variant.name.replace(/\s+/g, '_')}`;
-        }
-    }
+    const vInfo = window._getActiveProductVariant(product, variantIndex);
     if (typeof updateCartQuantity === 'function') {
-        updateCartQuantity(cartItemId, -1);
+        updateCartQuantity(vInfo.cartItemId, -1);
     }
 };
 
@@ -8644,7 +8711,8 @@ function renderSupplierDashboard() {
                 (p.category && p.category.toLowerCase().includes(q)) ||
                 (p.supplierName && p.supplierName.toLowerCase().includes(q)) ||
                 (p.supplier_name && p.supplier_name.toLowerCase().includes(q)) ||
-                (p.price && String(p.price).includes(q))
+                (p.price && String(p.price).includes(q)) ||
+                (Array.isArray(p.variants) && p.variants.some(v => String(v?.name || '').toLowerCase().includes(q) || String(v?.price || '').includes(q)))
             );
         }
 
@@ -8716,6 +8784,10 @@ function renderSupplierDashboard() {
             const soldBadgeHtml = unitsSold > 0
                 ? `<span class="sup-metric-pill-sold" title="Units sold across non-cancelled orders"><i class="fa-solid fa-fire" style="color:#EA580C;"></i> ${unitsSold} sold</span>`
                 : '';
+            const hasPackVars = Array.isArray(p.variants) && p.variants.length > 0;
+            const packVarsBadgeHtml = hasPackVars
+                ? `<span class="badge" style="background:#EEF2FF; color:#4338CA; border:1px solid #C7D2FE; font-size:0.7rem; padding:3px 7px; border-radius:6px; font-weight:800;"><i class="fa-solid fa-layer-group"></i> ${p.variants.length} Pack Options</span>`
+                : '';
 
             return `
                 <div class="supplier-item-row" style="${!isOnline ? 'background: #FFF8F8; border: 1.5px solid #FECACA;' : ''}">
@@ -8736,13 +8808,15 @@ function renderSupplierDashboard() {
                                     : `<span class="badge" style="background:#F8FAFC; color:#64748B; border:1px solid #CBD5E1; font-size:0.72rem; padding:3px 8px; border-radius:6px; font-weight:700; display: inline-flex; align-items: center; gap: 4px;"><i class="fa-solid fa-eye-slash"></i> Hidden</span>`
                                 }
                                 ${gShelfBadge}
+                                ${packVarsBadgeHtml}
                                 ${ratingBadgeHtml}
                                 ${soldBadgeHtml}
                             </div>
                             <div class="supplier-item-meta" style="margin-top: 3px;">
                                 <span style="font-weight: 600; color: #475569;">${p.category || 'General'}</span>
-                                ${p.unit ? ` • <span style="color: #64748B;">${p.unit}</span>` : ''}
-                                • <strong style="color: #059669; font-size: 0.95rem;">₹${p.price}</strong>
+                                ${hasPackVars
+                                    ? ` • <span style="color: #4338CA; font-weight: 700;">${p.variants.map(v => `${window._escapeRatingText(v.name)} (₹${v.price})`).join(' • ')}</span>`
+                                    : `${p.unit ? ` • <span style="color: #64748B;">${p.unit}</span>` : ''} • <strong style="color: #059669; font-size: 0.95rem;">₹${p.price}</strong>`}
                                 ${(p.supplierName || companyName) ? ` • <span style="color: #6366F1; font-weight: 600;"><i class="fa-solid fa-store"></i> ${p.supplierName || companyName}</span>` : ''}
                                 ${latestFb ? `<div style="margin-top:3px; font-size:0.74rem; color:#854D0E; background:#FEFCE8; border:1px solid #FEF08A; padding:2px 8px; border-radius:6px; display:inline-block;"><i class="fa-solid fa-comment-dots"></i> "${window._escapeRatingText(latestFb)}"</div>` : ''}
                             </div>
@@ -8767,6 +8841,9 @@ function renderSupplierDashboard() {
                                 <option value="both" ${gShelf === 'both' ? 'selected' : ''}>⭐ Both Shelves</option>
                             </select>
                         ` : ''}
+                        <button type="button" class="btn btn-sm" onclick="openProductPackOptionsModal('${p.id}')" style="background: #ECFDF5; color: #065F46; border: 1px solid #6EE7B7; font-weight: 700;" title="Manage pack sizes & option prices">
+                            <i class="fa-solid fa-layer-group"></i> Pack Options
+                        </button>
                         <button type="button" class="btn btn-sm" onclick="openEditProductModal('${p.id}')" style="background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1;" title="Edit product details">
                             <i class="fa-solid fa-pen"></i> Edit
                         </button>
@@ -10515,6 +10592,25 @@ window.toggleProductOnlineStatus = function(productId) {
     } catch (e) {}
 };
 
+window.openProductPackOptionsModal = function(productId) {
+    if (typeof window.openEditProductModal === 'function') {
+        window.openEditProductModal(productId);
+    }
+    const hasVarEl = document.getElementById('prodHasVariants');
+    if (hasVarEl && !hasVarEl.checked) {
+        hasVarEl.checked = true;
+        if (typeof window.toggleProductVariantsUI === 'function') {
+            window.toggleProductVariantsUI(true);
+        }
+    }
+    setTimeout(() => {
+        const card = document.getElementById('prodVariantsCard');
+        if (card && typeof card.scrollIntoView === 'function') {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }, 120);
+};
+
 window.toggleProductVariantsUI = function(enabled) {
     const container = document.getElementById('prodVariantsContainer');
     const rowsList = document.getElementById('variantRowsList');
@@ -10524,25 +10620,43 @@ window.toggleProductVariantsUI = function(enabled) {
         container.classList.remove('hidden');
         if (rowsList.children.length === 0) {
             const basePrice = parseFloat(document.getElementById('prodPrice')?.value) || 99;
-            addVariantRow('Regular', basePrice);
-            addVariantRow('+ Cheese', basePrice + 20);
+            const baseMrp = parseFloat(document.getElementById('prodOriginalPrice')?.value) || '';
+            const baseUnit = String(document.getElementById('prodUnit')?.value || '').trim();
+            if (window._isKiranaProductModalContext && window._isKiranaProductModalContext()) {
+                const primaryLabel = baseUnit || '1 kg';
+                addVariantRow('500 g', Math.max(10, Math.round(basePrice * 0.55)), baseMrp ? Math.round(Number(baseMrp) * 0.55) : '');
+                if (primaryLabel.toLowerCase() !== '500 g') {
+                    addVariantRow(primaryLabel, basePrice, baseMrp);
+                } else {
+                    addVariantRow('1 kg', Math.round(basePrice * 1.9), baseMrp ? Math.round(Number(baseMrp) * 1.9) : '');
+                }
+            } else {
+                addVariantRow('Regular', basePrice, baseMrp);
+                addVariantRow('+ Cheese', basePrice + 20, '');
+            }
         }
     } else {
         container.classList.add('hidden');
     }
 };
 
-window.addVariantRow = function(name = '', price = '') {
+window.addVariantRow = function(name = '', price = '', origPrice = '') {
     const rowsList = document.getElementById('variantRowsList');
     if (!rowsList) return;
+    const isKiranaCtx = window._isKiranaProductModalContext && window._isKiranaProductModalContext();
+    const safeName = String(name ?? '').replace(/"/g, '&quot;');
     const row = document.createElement('div');
     row.className = 'variant-input-row';
-    row.style.cssText = 'display: flex; gap: 8px; align-items: center;';
+    row.style.cssText = 'display: grid; grid-template-columns: 1.4fr 1fr 1fr 34px; gap: 8px; align-items: center;';
     row.innerHTML = `
-        <input type="text" class="variant-name-input" placeholder="Option Name (e.g. Regular, + Cheese, Dbl Cheese)" value="${name}" style="flex: 1.5; padding: 7px 10px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.85rem;" required>
-        <div style="position: relative; flex: 1;">
-            <span style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: #64748B; font-weight: 700; font-size: 0.85rem;">₹</span>
-            <input type="number" step="0.5" class="variant-price-input" placeholder="Price" value="${price}" style="width: 100%; padding: 7px 10px 7px 22px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.85rem;" required>
+        <input type="text" class="variant-name-input" placeholder="${isKiranaCtx ? 'e.g. 500 g, 1 kg, 5 kg' : 'e.g. Half, Full, + Cheese'}" value="${safeName}" style="width: 100%; min-width: 0; padding: 7px 10px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.84rem;" required>
+        <div style="position: relative; min-width: 0;">
+            <span style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: #64748B; font-weight: 700; font-size: 0.82rem;">₹</span>
+            <input type="number" step="0.5" min="1" class="variant-price-input" placeholder="Price" value="${price}" style="width: 100%; min-width: 0; padding: 7px 8px 7px 20px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.84rem;" required>
+        </div>
+        <div style="position: relative; min-width: 0;">
+            <span style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: #94A3B8; font-weight: 700; font-size: 0.82rem;">₹</span>
+            <input type="number" step="0.5" min="0" class="variant-mrp-input" placeholder="MRP" value="${origPrice}" style="width: 100%; min-width: 0; padding: 7px 8px 7px 20px; border: 1.5px solid #E2E8F0; border-radius: 8px; font-size: 0.84rem;">
         </div>
         <button type="button" onclick="this.parentElement.remove()" style="background: #FEE2E2; color: #DC2626; border: none; border-radius: 6px; width: 32px; height: 32px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 0.85rem;" title="Remove this option">
             <i class="fa-solid fa-trash-can"></i>
@@ -10560,6 +10674,9 @@ window.applyKiranaVariantPreset = function(presetType) {
     const rowsList = document.getElementById('variantRowsList');
     if (!rowsList) return;
     const basePrice = parseFloat(document.getElementById('prodPrice')?.value || '50') || 50;
+    const baseMrp = parseFloat(document.getElementById('prodOriginalPrice')?.value || '0') || 0;
+    const mrpMult = baseMrp > basePrice ? (baseMrp / basePrice) : 0;
+    const calcMrp = p => (mrpMult > 1 ? Math.round(p * mrpMult) : '');
     const presets = {
         grams: [
             { name: '250 g', price: Math.max(10, Math.round(basePrice * 0.3)) },
@@ -10583,7 +10700,7 @@ window.applyKiranaVariantPreset = function(presetType) {
     };
     const items = presets[presetType] || presets.grams;
     rowsList.innerHTML = '';
-    items.forEach(it => window.addVariantRow(it.name, it.price));
+    items.forEach(it => window.addVariantRow(it.name, it.price, calcMrp(it.price)));
 };
 
 window.collectProductVariants = function() {
@@ -10596,10 +10713,16 @@ window.collectProductVariants = function() {
     rows.forEach(r => {
         const nameInput = r.querySelector('.variant-name-input');
         const priceInput = r.querySelector('.variant-price-input');
+        const mrpInput = r.querySelector('.variant-mrp-input');
         const name = nameInput ? nameInput.value.trim() : '';
         const price = priceInput ? parseFloat(priceInput.value) : null;
-        if (name && price !== null && !isNaN(price)) {
-            variants.push({ name, price });
+        const mrp = mrpInput ? parseFloat(mrpInput.value) : null;
+        if (name && price !== null && !isNaN(price) && price > 0) {
+            const entry = { name, price };
+            if (mrp !== null && !isNaN(mrp) && mrp > 0) {
+                entry.original_price = Math.max(mrp, price);
+            }
+            variants.push(entry);
         }
     });
     return variants.length > 0 ? variants : null;
@@ -10793,7 +10916,7 @@ window.openEditProductModal = function(productId) {
     if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
         if (hasVarEl) hasVarEl.checked = true;
         if (varCont) varCont.classList.remove('hidden');
-        product.variants.forEach(v => addVariantRow(v.name, v.price));
+        product.variants.forEach(v => addVariantRow(v.name, v.price, v.original_price ?? v.mrp ?? ''));
     } else {
         if (hasVarEl) hasVarEl.checked = false;
         if (varCont) varCont.classList.add('hidden');
@@ -11008,6 +11131,7 @@ function saveProduct(productData, isEdit = false) {
                 stock_quantity: productData.stock_quantity !== undefined ? productData.stock_quantity : 50,
                 show_stock_to_customer: productData.show_stock_to_customer !== false,
                 variants: productData.variants || null,
+                _selectedVariantIndex: undefined,
                 food_type: productData.food_type || null,
                 service_region: productData.service_region || 'All',
                 service_cities: productData.service_cities || '',
@@ -11528,12 +11652,11 @@ function openQuickView(productId, opts = {}) {
     const stockQty = (product.stock_quantity !== undefined && product.stock_quantity !== null) ? Number(product.stock_quantity) : 50;
     const showStockToCust = product.show_stock_to_customer !== false;
 
-    const hasVariants = Array.isArray(product.variants) && product.variants.length > 0;
-    const selectedIdx = (hasVariants && product._selectedVariantIndex !== undefined && product._selectedVariantIndex < product.variants.length)
-        ? product._selectedVariantIndex
-        : 0;
-    const activeVariant = hasVariants ? product.variants[selectedIdx] : null;
-    const currentPrice = activeVariant ? Number(activeVariant.price) : Number(product.price);
+    const vInfo = window._getActiveProductVariant(product);
+    const hasVariants = vInfo.hasVariants;
+    const selectedIdx = vInfo.idx;
+    const currentPrice = vInfo.price;
+    const currentOrigPrice = vInfo.originalPrice;
     const curRating = Number(product.rating || 0);
     const curRevCnt = Number(product.reviewsCount !== undefined ? product.reviewsCount : (product.reviews_count || 0));
 
@@ -11543,6 +11666,7 @@ function openQuickView(productId, opts = {}) {
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;">
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                     <span class="product-badge badge-organic">${product.badge}</span>
+                    ${vInfo.discountPct > 0 ? `<span class="product-badge badge-discount">${vInfo.discountPct}% OFF</span>` : ''}
                     <span id="qvRatingBadge" class="qv-rating-badge-inline ${curRevCnt > 0 && curRating > 0 ? '' : 'is-empty'}">
                         ${curRevCnt > 0 && curRating > 0 ? `<i class="fa-solid fa-star" style="color:#F59E0B;"></i> ${curRating.toFixed(1)} (${curRevCnt} Rating${curRevCnt === 1 ? '' : 's'})` : `<i class="fa-regular fa-star"></i> No ratings yet`}
                     </span>
@@ -11550,7 +11674,7 @@ function openQuickView(productId, opts = {}) {
                 ${window.renderFoodTypeBadge ? window.renderFoodTypeBadge(product.food_type) : ''}
             </div>
             <h2 class="qv-title">${product.title}</h2>
-            <div class="product-unit" style="margin-bottom: 6px;">Pack Size: ${product.unit}</div>
+            <div class="product-unit" style="margin-bottom: 6px;">Pack Size: ${vInfo.unit}</div>
             ${window._buildProductDatesHtml(product, 'qv')}
             
             <div class="product-supplier-tag" style="margin-bottom: 12px; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -11599,7 +11723,7 @@ function openQuickView(productId, opts = {}) {
             <div class="product-footer" style="border: none; padding: 0;">
                 <div class="price-container">
                     <span class="current-price" style="font-size: 1.5rem;">₹${currentPrice}</span>
-                    <span class="original-price">₹${product.originalPrice}</span>
+                    ${currentOrigPrice > currentPrice ? `<span class="original-price">₹${currentOrigPrice}</span>` : ''}
                 </div>
                 <button class="btn btn-primary btn-lg" onclick="addToCart('${product.id}', 1, ${selectedIdx}); closeModals();" ${(!isOnline || !storeCheck.isOpen || !inStock) ? 'disabled style="opacity:0.5; cursor:not-allowed;" title="' + (!isOnline ? 'Product is offline' : (!inStock ? 'Out of Stock' : storeCheck.reason)) + '"' : ''}>
                     <i class="fa-solid fa-cart-shopping"></i> ${!isOnline ? 'Offline' : (!storeCheck.isOpen ? 'Store Closed' : (!inStock ? 'Out of Stock' : 'Add to Cart'))}
@@ -15759,6 +15883,7 @@ function renderSearchSuggestions(query, isMobile) {
             (p.category && p.category.toLowerCase().includes(search)) ||
             (p.description && p.description.toLowerCase().includes(search)) ||
             (p.unit && p.unit.toLowerCase().includes(search)) ||
+            (Array.isArray(p.variants) && p.variants.some(v => String(v?.name || '').toLowerCase().includes(search))) ||
             (p.badge && p.badge.toLowerCase().includes(search))
         );
     }).slice(0, 6); // Max 6 mode-scoped suggestions
@@ -15769,20 +15894,24 @@ function renderSearchSuggestions(query, isMobile) {
             : (curMode === 'food' ? 'No matching Food dishes or Hotels found...' : 'No matching items found...');
         container.innerHTML = `<div style="padding: 14px 16px; color: #64748B; font-weight: 600; background: #FFFFFF; text-align: center;">${emptySearchText}</div>`;
     } else {
-        container.innerHTML = suggestions.map(product => `
+        container.innerHTML = suggestions.map(product => {
+            const vInfo = window._getActiveProductVariant(product);
+            const unitLabel = vInfo.hasVariants ? product.variants.map(v => v.name).join(' / ') : (product.unit || '');
+            return `
             <div class="search-suggestion-item" onclick="selectSuggestion('${product.id}')" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #FFFFFF; border-bottom: 1px solid #F1F5F9; cursor: pointer;">
                 <div style="display: flex; align-items: center; gap: 12px;">
                     <img src="${product.image}" class="search-suggestion-img" style="width: 44px; height: 44px; border-radius: 8px; object-fit: contain; background: #FFFFFF; border: 1px solid #E2E8F0;" alt="">
                     <div class="search-suggestion-info">
                         <span class="search-suggestion-title" style="font-weight: 700; font-size: 0.95rem; color: #0F172A;">${product.title}</span>
-                        <span class="search-suggestion-category" style="font-size: 0.78rem; color: #059669; font-weight: 600;">${String(product.category || '').toUpperCase()} • ${product.unit || ''}</span>
+                        <span class="search-suggestion-category" style="font-size: 0.78rem; color: #059669; font-weight: 600;">${String(product.category || '').toUpperCase()} • ${unitLabel}</span>
                     </div>
                 </div>
                 <div style="font-weight: 800; font-size: 1rem; color: #059669; background: #ECFDF5; padding: 4px 10px; border-radius: 20px;">
-                    ₹${product.price}
+                    ₹${vInfo.price}
                 </div>
             </div>
-        `).join('');
+        `;
+        }).join('');
     }
     container.classList.remove('hidden');
 }

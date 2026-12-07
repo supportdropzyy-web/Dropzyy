@@ -4,6 +4,7 @@ Seed catalog containing all 107 handwritten notebook Kirana items uploaded by Dr
 Shampoos, Honey, Lotions, Pickles, Biscuits, Noodles/Oats, Dry Fruits, Papad & Rice).
 """
 import datetime
+import json
 from sqlalchemy.orm import Session
 import models
 
@@ -192,46 +193,176 @@ _RAW_ITEMS = [
     (107, "H.M.T Kolam Rice (5 kg)", "staples", "5 kg", 420, 369, "hmt_kolam_rice", "", 100, "Aged HMT Kolam"),
 ]
 
-KIRANA_NOTEBOOK_PRODUCTS_107 = [
-    {
-        "id": f"km_{num:03d}",
-        "title": title,
-        "category": cat,
-        "price": float(price),
-        "original_price": float(mrp),
-        "unit": unit,
-        "rating": 0.0,
-        "reviews_count": 0,
-        "image": f"uploads/kirana/{img_slug}.jpg",
-        "badge": badge,
-        "discount": _disc_pct(float(price), float(mrp)),
-        "description": f"{title} ({unit}) - Dropzyy assured quality available for fast doorstep delivery.",
-        "nutrition": "",
-        "supplier_name": "Dropzyy",
-        "is_online": True,
-        "in_stock": True,
-        "stock_quantity": 50,
-        "show_stock_to_customer": True,
-        "service_region": "All",
-        "service_cities": "",
-        "is_deal_item": False,
-        "deal_min_order": 200.0,
-        "max_qty_per_order": 1,
-        "deal_frequency": "daily",
-        "grocery_shelf": shelf,
-        "shelf_priority": priority,
-    }
-    for (num, title, cat, unit, mrp, price, img_slug, shelf, priority, badge) in _RAW_ITEMS
+# Consolidate duplicate pack-size SKUs into 1 canonical parent SKU with switchable `variants`.
+# Tuple: (parent_id, clean_title, base_unit, base_price, base_orig, shelf, prio, variants, child_ids)
+_PACK_CONSOLIDATION_GROUPS = [
+    (
+        "km_002", "Tide Detergent Powder Jasmine & Rose", "8 kg", 899.0, 1049.0, None, None,
+        [
+            {"name": "3 kg", "price": 265.0, "original_price": 299.0},
+            {"name": "8 kg", "price": 899.0, "original_price": 1049.0},
+        ],
+        ["km_007"],
+    ),
+    (
+        "km_003", "Tide Detergent Powder Lemon & Mint", "8 kg", 899.0, 1049.0, None, None,
+        [
+            {"name": "6 kg", "price": 710.0, "original_price": 815.0},
+            {"name": "8 kg", "price": 899.0, "original_price": 1049.0},
+        ],
+        ["km_004"],
+    ),
+    (
+        "km_006", "Surf Excel Easy Wash Powder", "7 kg", 725.0, 880.0, "both", 3,
+        [
+            {"name": "200 g x 4", "price": 119.0, "original_price": 135.0},
+            {"name": "5 kg", "price": 665.0, "original_price": 780.0},
+            {"name": "7 kg", "price": 725.0, "original_price": 880.0},
+        ],
+        ["km_031", "km_005"],
+    ),
+    (
+        "km_008", "Wheel Active Detergent Powder", "2 kg", 139.0, 156.0, None, None,
+        [
+            {"name": "2 kg", "price": 139.0, "original_price": 156.0},
+            {"name": "4 kg", "price": 265.0, "original_price": 300.0},
+        ],
+        ["km_016"],
+    ),
+    (
+        "km_011", "Vim Lemon Dishwash Gel", "3 Litre", 469.0, 545.0, "grab_or_gone", 4,
+        [
+            {"name": "750 ml", "price": 175.0, "original_price": 199.0},
+            {"name": "3 Litre", "price": 469.0, "original_price": 545.0},
+        ],
+        ["km_012"],
+    ),
+    (
+        "km_022", "Santoor Sandal & Turmeric Soap", "125 g x 4", 179.0, 209.0, "top_picks", 6,
+        [
+            {"name": "125 g x 4", "price": 179.0, "original_price": 209.0},
+            {"name": "150 g x 5", "price": 289.0, "original_price": 340.0},
+        ],
+        ["km_023"],
+    ),
+    (
+        "km_049", "Clinic Plus Strong & Long Shampoo", "650 ml", 599.0, 760.0, "grab_or_gone", 1,
+        [
+            {"name": "355 ml", "price": 289.0, "original_price": 350.0},
+            {"name": "650 ml", "price": 599.0, "original_price": 760.0},
+        ],
+        ["km_048"],
+    ),
+    (
+        "km_052", "Dabur Pure Honey", "1.2 kg", 419.0, 491.0, "top_picks", 7,
+        [
+            {"name": "650 g", "price": 275.0, "original_price": 315.0},
+            {"name": "1.2 kg", "price": 419.0, "original_price": 491.0},
+        ],
+        ["km_051"],
+    ),
+    (
+        "km_060", "Rambandhu Mango Pickle", "1 kg", 239.0, 280.0, "top_picks", 10,
+        [
+            {"name": "1 kg", "price": 239.0, "original_price": 280.0},
+            {"name": "5 kg", "price": 589.0, "original_price": 690.0},
+        ],
+        ["km_057"],
+    ),
+    (
+        "km_064", "Parle 20-20 Gold Cookies", "936 g", 245.0, 285.0, None, None,
+        [
+            {"name": "561.6 g", "price": 145.0, "original_price": 170.0},
+            {"name": "936 g", "price": 245.0, "original_price": 285.0},
+        ],
+        ["km_074"],
+    ),
+    (
+        "km_078", "Sundar Super Coconut Cookies", "1 kg", 135.0, 160.0, None, None,
+        [
+            {"name": "600 g", "price": 82.0, "original_price": 95.0},
+            {"name": "1 kg", "price": 135.0, "original_price": 160.0},
+        ],
+        ["km_077"],
+    ),
+    (
+        "km_104", "Rajbhog Basmati Rice Packing", "5 kg", 565.0, 650.0, "top_picks", 1,
+        [
+            {"name": "1 kg", "price": 125.0, "original_price": 145.0},
+            {"name": "5 kg", "price": 565.0, "original_price": 650.0},
+        ],
+        ["km_103"],
+    ),
 ]
+
+_PACK_GROUPS_BY_PARENT = {g[0]: g for g in _PACK_CONSOLIDATION_GROUPS}
+_MERGED_CHILD_IDS = {cid for g in _PACK_CONSOLIDATION_GROUPS for cid in g[8]}
+
+def _build_consolidated_kirana_catalog():
+    items = []
+    for (num, title, cat, unit, mrp, price, img_slug, shelf, priority, badge) in _RAW_ITEMS:
+        pid = f"km_{num:03d}"
+        if pid in _MERGED_CHILD_IDS:
+            continue
+        grp = _PACK_GROUPS_BY_PARENT.get(pid)
+        variants = None
+        if grp:
+            _, clean_title, base_unit, base_price, base_orig, grp_shelf, grp_prio, grp_vars, _ = grp
+            title = clean_title
+            unit = base_unit
+            price = base_price
+            mrp = base_orig
+            if grp_shelf is not None:
+                shelf = grp_shelf
+            if grp_prio is not None:
+                priority = grp_prio
+            variants = [dict(v) for v in grp_vars]
+        pack_desc = (
+            f"Available in {', '.join(v['name'] for v in variants)}"
+            if variants else f"{unit}"
+        )
+        items.append({
+            "id": pid,
+            "title": title,
+            "category": cat,
+            "price": float(price),
+            "original_price": float(mrp),
+            "unit": unit,
+            "rating": 0.0,
+            "reviews_count": 0,
+            "image": f"uploads/kirana/{img_slug}.jpg",
+            "badge": badge,
+            "discount": _disc_pct(float(price), float(mrp)),
+            "description": f"{title} ({pack_desc}) - Dropzyy assured quality available for fast doorstep delivery.",
+            "nutrition": "",
+            "supplier_name": "Dropzyy",
+            "is_online": True,
+            "in_stock": True,
+            "stock_quantity": 50,
+            "show_stock_to_customer": True,
+            "service_region": "All",
+            "service_cities": "",
+            "is_deal_item": False,
+            "deal_min_order": 200.0,
+            "max_qty_per_order": 1,
+            "deal_frequency": "daily",
+            "grocery_shelf": shelf,
+            "shelf_priority": priority,
+            "variants": variants,
+        })
+    return items
+
+KIRANA_NOTEBOOK_PRODUCTS_107 = _build_consolidated_kirana_catalog()
 
 ALL_MATCHED_IMAGES = {
     **K1_K12_MATCHED_IMAGES,
-    **{p["id"]: p["image"] for p in KIRANA_NOTEBOOK_PRODUCTS_107},
+    **{f"km_{num:03d}": f"uploads/kirana/{img_slug}.jpg" for (num, *_r, img_slug, _s, _p, _b) in _RAW_ITEMS},
 }
 
 _SEED_FLAG_KEY = "kirana_107_catalog_v1"
 _OWNER_FLAG_KEY = "mandi_account_owner_v2"
 _IMAGE_SYNC_FLAG_KEY = "kirana_matched_images_v2"
+_PACK_MERGE_FLAG_KEY = "kirana_pack_variants_merged_v1"
 
 def _ensure_system_flags(db: Session):
     from sqlalchemy import text
@@ -362,9 +493,100 @@ def sync_matched_kirana_images(db: Session, mongo_db_mod=None) -> int:
 
     return updated
 
+def consolidate_kirana_pack_variants(db: Session, mongo_db_mod=None) -> int:
+    """One-time safe consolidation merging duplicate Kirana pack-size SKUs into parent variants."""
+    from sqlalchemy import text
+    _ensure_system_flags(db)
+    sql_done = False
+    try:
+        row = db.execute(text("SELECT flag_value FROM system_flags WHERE flag_key = :k"), {"k": _PACK_MERGE_FLAG_KEY}).fetchone()
+        if row and row[0] == "done":
+            sql_done = True
+    except Exception:
+        pass
+
+    merged = 0
+    if not sql_done:
+        for (parent_id, clean_title, base_unit, base_price, base_orig, grp_shelf, grp_prio, grp_vars, child_ids) in _PACK_CONSOLIDATION_GROUPS:
+            parent = db.query(models.Product).filter(models.Product.id == parent_id).first()
+            if not parent:
+                continue
+            parent.title = clean_title
+            parent.unit = base_unit
+            parent.price = float(base_price)
+            parent.original_price = float(base_orig)
+            parent.discount = _disc_pct(float(base_price), float(base_orig))
+            if grp_shelf is not None:
+                parent.grocery_shelf = grp_shelf
+            if grp_prio is not None:
+                parent.shelf_priority = grp_prio
+            if not parent.variants:
+                parent.variants = [dict(v) for v in grp_vars]
+
+            for cid in child_ids:
+                child = db.query(models.Product).filter(models.Product.id == cid).first()
+                if not child:
+                    continue
+                child_ratings = db.query(models.ProductRating).filter(models.ProductRating.product_id == cid).all()
+                for cr in child_ratings:
+                    dup_r = db.query(models.ProductRating).filter(
+                        models.ProductRating.product_id == parent_id,
+                        models.ProductRating.user_id == cr.user_id,
+                    ).first()
+                    if dup_r:
+                        db.delete(cr)
+                    else:
+                        cr.product_id = parent_id
+                db.delete(child)
+                merged += 1
+
+        try:
+            db.execute(text("INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES (:k, 'done')"), {"k": _PACK_MERGE_FLAG_KEY})
+        except Exception:
+            pass
+        db.commit()
+
+    if mongo_db_mod and getattr(mongo_db_mod, "is_mongo_active", None) and mongo_db_mod.is_mongo_active():
+        try:
+            m_db = mongo_db_mod.get_mongo_db()
+            if m_db is not None and not m_db.system_flags.find_one({"flag_key": _PACK_MERGE_FLAG_KEY, "flag_value": "done"}):
+                for (parent_id, clean_title, base_unit, base_price, base_orig, grp_shelf, grp_prio, grp_vars, child_ids) in _PACK_CONSOLIDATION_GROUPS:
+                    m_parent = m_db.products.find_one({"id": parent_id})
+                    if not m_parent:
+                        continue
+                    upd = {
+                        "title": clean_title,
+                        "unit": base_unit,
+                        "price": float(base_price),
+                        "original_price": float(base_orig),
+                        "discount": _disc_pct(float(base_price), float(base_orig)),
+                    }
+                    if grp_shelf is not None:
+                        upd["grocery_shelf"] = grp_shelf
+                    if grp_prio is not None:
+                        upd["shelf_priority"] = grp_prio
+                    if not m_parent.get("variants"):
+                        upd["variants"] = [dict(v) for v in grp_vars]
+                    m_db.products.update_one({"id": parent_id}, {"$set": upd})
+                    for cid in child_ids:
+                        for cr in list(m_db.product_ratings.find({"product_id": cid})):
+                            if not m_db.product_ratings.find_one({"product_id": parent_id, "user_id": cr.get("user_id")}):
+                                m_db.product_ratings.update_one({"_id": cr["_id"]}, {"$set": {"product_id": parent_id}})
+                            else:
+                                m_db.product_ratings.delete_one({"_id": cr["_id"]})
+                    m_db.products.delete_many({"id": {"$in": child_ids}})
+                m_db.system_flags.update_one(
+                    {"flag_key": _PACK_MERGE_FLAG_KEY},
+                    {"$set": {"flag_key": _PACK_MERGE_FLAG_KEY, "flag_value": "done", "updated_at": datetime.datetime.utcnow()}},
+                    upsert=True
+                )
+        except Exception as m_merge_err:
+            print(f"[KIRANA PACK MERGE NOTICE]: {m_merge_err}")
+    return merged
+
 def seed_kirana_107_catalog(db: Session, mongo_db_mod=None, mandi_user_id: int = None) -> int:
     """
-    One-time idempotent import of the 107 notebook Kirana items into SQLite and MongoDB.
+    One-time idempotent import of consolidated Kirana catalog items into SQLite and MongoDB.
     Uses `system_flags` so items deleted later by Admin stay deleted across restarts.
     """
     from sqlalchemy import text
@@ -391,6 +613,7 @@ def seed_kirana_107_catalog(db: Session, mongo_db_mod=None, mandi_user_id: int =
     if already_seeded:
         bind_direct_mandi_owner(db, mongo_db_mod, mandi_user_id)
         sync_matched_kirana_images(db, mongo_db_mod)
+        consolidate_kirana_pack_variants(db, mongo_db_mod)
         return 0
 
     inserted = 0
@@ -425,6 +648,7 @@ def seed_kirana_107_catalog(db: Session, mongo_db_mod=None, mandi_user_id: int =
                 deal_frequency="daily",
                 grocery_shelf=item["grocery_shelf"],
                 shelf_priority=item["shelf_priority"],
+                variants_json=json.dumps(item["variants"]) if item.get("variants") else "",
             ))
             inserted += 1
 
@@ -432,6 +656,10 @@ def seed_kirana_107_catalog(db: Session, mongo_db_mod=None, mandi_user_id: int =
         db.execute(
             text("INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES (:k, 'done')"),
             {"k": _SEED_FLAG_KEY}
+        )
+        db.execute(
+            text("INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES (:k, 'done')"),
+            {"k": _PACK_MERGE_FLAG_KEY}
         )
     except Exception:
         pass
@@ -445,22 +673,24 @@ def seed_kirana_107_catalog(db: Session, mongo_db_mod=None, mandi_user_id: int =
                     if not m_db.products.find_one({"id": item["id"]}):
                         doc = {
                             **item,
-                            "supplier_company_name": "Dropzyy Direct Mandi",
+                            "supplier_company_name": "Dropzyy",
                             "supplier_user_id": str(mandi_user_id) if mandi_user_id else None,
-                            "variants": None,
+                            "variants": item.get("variants"),
                             "food_type": None,
                         }
                         m_db.products.update_one({"id": item["id"]}, {"$set": doc}, upsert=True)
-                m_db.system_flags.update_one(
-                    {"flag_key": _SEED_FLAG_KEY},
-                    {"$set": {"flag_key": _SEED_FLAG_KEY, "flag_value": "done", "updated_at": datetime.datetime.utcnow()}},
-                    upsert=True
-                )
+                for fk in (_SEED_FLAG_KEY, _PACK_MERGE_FLAG_KEY):
+                    m_db.system_flags.update_one(
+                        {"flag_key": fk},
+                        {"$set": {"flag_key": fk, "flag_value": "done", "updated_at": datetime.datetime.utcnow()}},
+                        upsert=True
+                    )
         except Exception as m_err:
             print(f"[KIRANA 107 MONGO SEED NOTICE]: {m_err}")
 
     bind_direct_mandi_owner(db, mongo_db_mod, mandi_user_id)
     sync_matched_kirana_images(db, mongo_db_mod)
+    consolidate_kirana_pack_variants(db, mongo_db_mod)
     if inserted:
-        print(f"[KIRANA 107 SEED] Imported {inserted} Kirana catalog items.")
+        print(f"[KIRANA 107 SEED] Imported {inserted} consolidated Kirana catalog items.")
     return inserted

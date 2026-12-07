@@ -7332,7 +7332,6 @@ body.grocery-mode-active #modeBtnKirana.active {
     padding: 8px;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
     scroll-snap-align: start;
     cursor: pointer;
     transition: box-shadow 0.18s ease, transform 0.18s ease;
@@ -7459,6 +7458,36 @@ body.grocery-mode-active #modeBtnKirana.active {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.gs-variant-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 5px;
+}
+.gs-var-pill {
+    border: 1.5px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #334155;
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 7px;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    white-space: nowrap;
+}
+.gs-var-pill:hover {
+    border-color: #10B981;
+    background: #ECFDF5;
+    color: #065F46;
+}
+.gs-var-pill.active {
+    background: #059669;
+    border-color: #059669;
+    color: #FFFFFF;
+    box-shadow: 0 2px 5px rgba(5, 150, 105, 0.28);
+}
 .gs-title {
     font-size: 0.8rem;
     font-weight: 700;
@@ -7477,6 +7506,8 @@ body.grocery-mode-active #modeBtnKirana.active {
     align-items: center;
     gap: 5px;
     flex-wrap: nowrap;
+    margin-top: auto;
+    padding-top: 4px;
 }
 .gs-price-yellow {
     background: #FDE047;

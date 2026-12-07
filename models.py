@@ -2,6 +2,7 @@
 Dropzyy 1 - SQLAlchemy Database Models
 """
 import datetime
+import json
 from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Text, Boolean
 from sqlalchemy.orm import relationship
 from database import Base
@@ -93,12 +94,36 @@ class Product(Base):
     shelf_priority = Column(Integer, default=100)               # Lower shows first in Grocery shelves
     mfg_date = Column(String, default="")                       # Optional Grocery manufacturing date (YYYY-MM-DD)
     expiry_date = Column(String, default="")                    # Optional Grocery expiry date (YYYY-MM-DD)
-    
+    variants_json = Column(Text, default="")                    # JSON list of pack-size/flavor variants [{name, price, original_price}]
+
     supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True)
     supplier_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
 
     supplier = relationship("Supplier", back_populates="products")
     supplier_user = relationship("User", back_populates="products")
+
+    @property
+    def variants(self):
+        raw = self.variants_json
+        if not raw:
+            return None
+        try:
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, list) and len(parsed) > 0 else None
+        except Exception:
+            return None
+
+    @variants.setter
+    def variants(self, value):
+        if not value:
+            self.variants_json = ""
+        elif isinstance(value, str):
+            self.variants_json = value
+        else:
+            try:
+                self.variants_json = json.dumps(value)
+            except Exception:
+                self.variants_json = ""
 
 class Order(Base):
     __tablename__ = "orders"

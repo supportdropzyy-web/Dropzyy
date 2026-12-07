@@ -23,7 +23,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=6.1">
+    <link rel="stylesheet" href="style.css?v=6.2">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -2611,21 +2611,21 @@
                     </select>
                 </div>
 
-                <!-- 🍔 Item Variations / Addons (Regular, + Cheese, Dbl Cheese etc.) -->
-                <div class="form-group full-width" style="background: #F8FAFC; border: 1.5px solid #E2E8F0; border-radius: 12px; padding: 14px; margin-top: 4px;">
+                <!-- Item Variations / Pack Sizes (500 g, 1 kg, 5 kg or Half / Full / + Cheese) -->
+                <div class="form-group full-width" id="prodVariantsCard" style="background: #F8FAFC; border: 1.5px solid #E2E8F0; border-radius: 12px; padding: 14px; margin-top: 4px;">
                     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
                         <label style="font-weight: 700; color: #0F172A; margin: 0; display: flex; align-items: center; gap: 8px; cursor: pointer;">
                             <input type="checkbox" id="prodHasVariants" onchange="toggleProductVariantsUI(this.checked)" style="width: 18px; height: 18px; accent-color: #10B981; cursor: pointer;">
-                            <span><i class="fa-solid fa-layer-group text-primary"></i> Enable Item Variations / Add-ons (e.g., Regular vs + Cheese)</span>
+                            <span id="prodVariantsToggleLabel"><i class="fa-solid fa-layer-group text-primary"></i> Enable Pack Sizes / Price Options (e.g. 500 g, 1 kg, 5 kg)</span>
                         </label>
-                        <span style="font-size: 0.78rem; color: #64748B; background: #E2E8F0; padding: 2px 8px; border-radius: 6px;">
-                            Banjos, Burgers, Pizza, Rolls etc.
+                        <span id="prodVariantsHelperTag" style="font-size: 0.76rem; font-weight: 700; color: #065F46; background: #DCFCE7; padding: 2px 9px; border-radius: 999px;">
+                            1 Item • Multi-Pack Options
                         </span>
                     </div>
 
                     <div id="prodVariantsContainer" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #CBD5E1;">
                         <div style="font-size: 0.8rem; color: #475569; margin-bottom: 8px;">
-                            Define pack weights or food sizes (e.g. <strong>1 kg</strong> ₹55, <strong>5 kg</strong> ₹245 or <strong>Half / Full</strong>).
+                            Keep <strong>1 single product card</strong> with multiple pack sizes &amp; per-pack prices (e.g. <strong>1 kg</strong> ₹125 MRP ₹145, <strong>5 kg</strong> ₹565 MRP ₹650).
                         </div>
                         <div class="kirana-pack-presets" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;">
                             <button type="button" class="btn btn-secondary btn-sm" onclick="applyKiranaVariantPreset('grams')" style="font-size: 0.74rem; padding: 4px 9px; border-radius: 999px;">🌾 250g / 500g / 1kg</button>
@@ -2633,11 +2633,17 @@
                             <button type="button" class="btn btn-secondary btn-sm" onclick="applyKiranaVariantPreset('litres')" style="font-size: 0.74rem; padding: 4px 9px; border-radius: 999px;">🧴 250ml / 500ml / 1L</button>
                             <button type="button" class="btn btn-secondary btn-sm" onclick="applyKiranaVariantPreset('portions')" style="font-size: 0.74rem; padding: 4px 9px; border-radius: 999px;">🍽️ Half / Full</button>
                         </div>
+                        <div style="display: grid; grid-template-columns: 1.4fr 1fr 1fr 34px; gap: 8px; padding: 0 2px 4px; font-size: 0.72rem; font-weight: 800; color: #475569;">
+                            <span>Pack Size / Option</span>
+                            <span>Selling ₹</span>
+                            <span>MRP ₹ (Opt.)</span>
+                            <span></span>
+                        </div>
                         <div id="variantRowsList" style="display: flex; flex-direction: column; gap: 8px;">
                             <!-- Variant Rows injected by JavaScript -->
                         </div>
                         <button type="button" class="btn btn-secondary btn-sm" onclick="addVariantRow()" style="margin-top: 10px; font-weight: 700; font-size: 0.8rem; background: #FFFFFF; border: 1.5px dashed #94A3B8; color: #0F172A; padding: 6px 14px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid fa-plus text-primary"></i> Add Another Variation
+                            <i class="fa-solid fa-plus text-primary"></i> Add Another Pack Option
                         </button>
                     </div>
                 </div>
@@ -4243,7 +4249,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=7.8"></script>
+    <script src="app.js?v=7.9"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

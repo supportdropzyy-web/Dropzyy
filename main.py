@@ -287,6 +287,7 @@ def auto_migrate_db():
             ("shelf_priority", "INTEGER DEFAULT 100"),
             ("mfg_date", "VARCHAR DEFAULT ''"),
             ("expiry_date", "VARCHAR DEFAULT ''"),
+            ("variants_json", "TEXT DEFAULT ''"),
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE products ADD COLUMN {col} {col_type}"))
@@ -4478,6 +4479,37 @@ def _product_extra_fields(product_data: schemas.ProductCreate, _caller: dict, ex
         "expiry_date": raw_exp,
     }
 
+def _sanitize_product_variants(raw_variants: Any) -> Optional[List[Dict[str, Any]]]:
+    """Validate and normalize product pack/size variants ({name, price, optional original_price})."""
+    if not raw_variants or not isinstance(raw_variants, list):
+        return None
+    cleaned: List[Dict[str, Any]] = []
+    seen_names = set()
+    for item in raw_variants:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or item.get("label") or item.get("unit") or item.get("size") or "").strip()[:60]
+        if not name or name.lower() in seen_names:
+            continue
+        try:
+            v_price = float(item.get("price"))
+        except (TypeError, ValueError):
+            continue
+        if v_price <= 0:
+            continue
+        entry: Dict[str, Any] = {"name": name, "price": round(v_price, 2)}
+        raw_mrp = item.get("original_price") if item.get("original_price") is not None else item.get("mrp")
+        if raw_mrp not in (None, ""):
+            try:
+                v_mrp = float(raw_mrp)
+                if v_mrp > 0:
+                    entry["original_price"] = round(max(v_mrp, v_price), 2)
+            except (TypeError, ValueError):
+                pass
+        seen_names.add(name.lower())
+        cleaned.append(entry)
+    return cleaned or None
+
 def _product_matches_location(prod: Dict[str, Any], dest_city: Optional[str], dest_region: Optional[str]) -> bool:
     p_reg = str(prod.get("service_region") or "All").strip()
     if p_reg and p_reg.lower() != "all" and dest_region:
@@ -4643,6 +4675,7 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
 
     sup_uid = int(eff_sup_uid_str) if (eff_sup_uid_str and str(eff_sup_uid_str).isdigit()) else None
     extra = _product_extra_fields(product_data, _supplier)
+    clean_variants = _sanitize_product_variants(product_data.variants)
     new_product = models.Product(
         id=product_id,
         title=product_data.title,
@@ -4673,7 +4706,8 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
         grocery_shelf=extra["grocery_shelf"],
         shelf_priority=extra["shelf_priority"],
         mfg_date=extra["mfg_date"],
-        expiry_date=extra["expiry_date"]
+        expiry_date=extra["expiry_date"],
+        variants_json=json.dumps(clean_variants) if clean_variants else ""
     )
     db.add(new_product)
     db.commit()
@@ -4702,7 +4736,7 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
                 "in_stock": in_st,
                 "stock_quantity": st_qty,
                 "show_stock_to_customer": sh_st,
-                "variants": product_data.variants,
+                "variants": clean_variants,
                 "food_type": product_data.food_type,
                 **extra
             })
@@ -4716,7 +4750,6 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
     setattr(new_product, 'in_stock', in_st)
     setattr(new_product, 'stock_quantity', st_qty)
     setattr(new_product, 'show_stock_to_customer', sh_st)
-    setattr(new_product, 'variants', product_data.variants)
     setattr(new_product, 'food_type', product_data.food_type)
     for k, v in extra.items():
         setattr(new_product, k, v)
@@ -4749,6 +4782,7 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
     st_qty = max(0, int(product_data.stock_quantity if product_data.stock_quantity is not None else 50))
     sh_st = bool(product_data.show_stock_to_customer if product_data.show_stock_to_customer is not None else True)
     extra = _product_extra_fields(product_data, _supplier, existing_prod=product or m_existing)
+    clean_variants = _sanitize_product_variants(product_data.variants)
     if mongo_db.is_mongo_active():
         try:
             mongo_db.mongo_save_product({
@@ -4770,7 +4804,7 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
                 "in_stock": in_st,
                 "stock_quantity": st_qty,
                 "show_stock_to_customer": sh_st,
-                "variants": product_data.variants,
+                "variants": clean_variants,
                 "food_type": product_data.food_type,
                 **extra
             })
@@ -4809,6 +4843,7 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         product.shelf_priority = extra["shelf_priority"]
         product.mfg_date = extra["mfg_date"]
         product.expiry_date = extra["expiry_date"]
+        product.variants = clean_variants
         db.commit()
         db.refresh(product)
         setattr(product, 'supplier_company_name', eff_sup_comp)
@@ -4817,7 +4852,6 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         setattr(product, 'in_stock', in_st)
         setattr(product, 'stock_quantity', st_qty)
         setattr(product, 'show_stock_to_customer', sh_st)
-        setattr(product, 'variants', product_data.variants)
         setattr(product, 'food_type', product_data.food_type)
         for k, v in extra.items():
             setattr(product, k, v)
@@ -4851,7 +4885,7 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         supplier_company_name=eff_sup_comp,
         supplier_user_id=eff_sup_uid_str,
         is_online=is_on,
-        variants=product_data.variants,
+        variants=clean_variants,
         food_type=product_data.food_type,
         **extra
     )
@@ -6189,7 +6223,9 @@ def create_order(
     for raw_it in raw_items:
         if not isinstance(raw_it, dict):
             raise HTTPException(status_code=400, detail="Invalid cart item format.")
-        item_id = str(raw_it.get("id") or raw_it.get("product_id") or "").strip()
+        raw_cid = str(raw_it.get("id") or raw_it.get("product_id") or "").strip()
+        base_cid = str(raw_it.get("baseProductId") or raw_it.get("base_product_id") or "").strip()
+        item_id = re.sub(r"__v_.*$", "", base_cid or raw_cid).strip()
         if not item_id:
             raise HTTPException(status_code=400, detail="Each ordered item must include a valid product id.")
         try:
@@ -6199,7 +6235,7 @@ def create_order(
         if qty < 1 or qty > 100:
             raise HTTPException(status_code=400, detail="Item quantity must be between 1 and 100.")
 
-        if item_id == "kirana_parchi" or item_id.startswith("kirana_parchi__"):
+        if item_id == "kirana_parchi" or raw_cid.startswith("kirana_parchi__"):
             if not platform_flags["parchi_enabled"] or not loc_parchi_enabled:
                 raise HTTPException(
                     status_code=400,
@@ -6275,6 +6311,9 @@ def create_order(
         # Authoritative unit price from DB (or matching DB variant price)
         unit_price = float(db_prod.get("price") or 0.0)
         req_variant = str(raw_it.get("variantName") or raw_it.get("variant_name") or "").strip()
+        if not req_variant and "__v_" in raw_cid:
+            req_variant = raw_cid.split("__v_", 1)[1].replace("_", " ").strip()
+        matched_variant = ""
         variants = db_prod.get("variants")
         if isinstance(variants, str):
             try:
@@ -6282,12 +6321,15 @@ def create_order(
             except Exception:
                 variants = None
         if req_variant and isinstance(variants, list):
+            req_var_norm = re.sub(r"\s+", " ", req_variant.replace("_", " ")).strip().lower()
             for v in variants:
                 if not isinstance(v, dict):
                     continue
                 v_label = str(v.get("name") or v.get("label") or v.get("unit") or v.get("size") or "").strip()
-                if v_label and v_label.lower() == req_variant.lower() and v.get("price") is not None:
+                v_norm = re.sub(r"\s+", " ", v_label.replace("_", " ")).strip().lower()
+                if v_label and (v_label.lower() == req_variant.lower() or v_norm == req_var_norm) and v.get("price") is not None:
                     unit_price = float(v["price"])
+                    matched_variant = v_label
                     break
 
         if unit_price <= 0:
@@ -6300,21 +6342,25 @@ def create_order(
             regular_subtotal += line_price * qty
         total_qty += qty
 
+        base_prod_id = str(db_prod.get("id") or item_id)
+        base_title = str(db_prod.get("title") or "Item")
+        eff_variant = matched_variant or req_variant
         clean_item = {
-            "id": str(db_prod.get("id") or item_id),
-            "title": str(db_prod.get("title") or "Item"),
+            "id": raw_cid or base_prod_id,
+            "baseProductId": base_prod_id,
+            "title": f"{base_title} ({eff_variant})" if eff_variant else base_title,
             "category": str(db_prod.get("category") or ""),
             "price": line_price,
             "qty": qty,
-            "unit": req_variant or str(db_prod.get("unit") or ""),
+            "unit": eff_variant or str(db_prod.get("unit") or ""),
             "image": str(db_prod.get("image") or raw_it.get("image") or ""),
             "supplier_name": str(db_prod.get("supplier_name") or "Dropzyy Direct"),
             "supplier_company_name": str(db_prod.get("supplier_company_name") or db_prod.get("supplier_name") or "Dropzyy Direct"),
             "supplier_user_id": db_prod.get("supplier_user_id"),
             "is_deal_item": is_deal,
         }
-        if req_variant:
-            clean_item["variantName"] = req_variant
+        if eff_variant:
+            clean_item["variantName"] = eff_variant
         if is_deal:
             deal_items_claimed.append((db_prod, qty, clean_item))
         sanitized_items.append(clean_item)
