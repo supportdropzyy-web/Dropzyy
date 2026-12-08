@@ -5198,9 +5198,10 @@ def get_products(
 def _is_direct_mandi_product_record(product_id: str, comp_name: str, sup_name: str) -> bool:
     clean_comp = str(comp_name or "").strip()
     clean_sup = str(sup_name or "").strip()
-    if _is_platform_direct_name(clean_comp) or _is_platform_direct_name(clean_sup):
+    pid = str(product_id or "").strip()
+    if pid.startswith("km_") or bool(re.match(r"^k([1-9]|1[0-2])$", pid)):
         return True
-    if (not clean_comp and not clean_sup) and (str(product_id or "").startswith("km_") or bool(re.match(r"^k([1-9]|1[0-2])$", str(product_id or "")))):
+    if _is_platform_direct_name(clean_comp) or _is_platform_direct_name(clean_sup):
         return True
     return False
 
@@ -7084,6 +7085,12 @@ def create_order(
             if sk and sk in supplier_store_type_map:
                 item_st = supplier_store_type_map[sk]
                 break
+
+        if item_st == "kirana" and not loc_kirana_enabled:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Kirana & Grocery delivery is currently OFFLINE for {matched_loc.get('city')} ({dest_region}), so '{db_prod.get('title')}' cannot be ordered right now."
+            )
 
         item_sup_uname = str(db_prod.get("supplier_username") or "").strip()
         if not item_sup_uname:

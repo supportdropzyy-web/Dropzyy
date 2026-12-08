@@ -643,6 +643,27 @@ window.isDirectMandiOnlineForLocation = function(loc = null) {
     return true;
 };
 
+window.isKiranaOnlineForLocation = window.isDirectMandiOnlineForLocation;
+
+window.toggleAdminOfflineKiranaPreview = function(forceState = null) {
+    window._adminShowOfflineKirana = typeof forceState === 'boolean' ? forceState : !window._adminShowOfflineKirana;
+    if (typeof renderCategories === 'function') renderCategories();
+    if (typeof renderRestaurants === 'function') renderRestaurants();
+    if (typeof renderCategoryPills === 'function') renderCategoryPills();
+    if (typeof renderProducts === 'function') renderProducts();
+    if (document.body.classList.contains('categories-hub-open') && typeof window.renderFlipkartCategoriesView === 'function') {
+        window.renderFlipkartCategoriesView();
+    }
+    if (typeof showToast === 'function') {
+        showToast(
+            window._adminShowOfflineKirana
+                ? '👁️ Admin Preview: Showing Kirana items hidden by this village\'s Offline setting.'
+                : '🔒 Admin Preview off: Matching exact customer view for this village.',
+            'info'
+        );
+    }
+};
+
 window.isParchiEnabledForLocation = function(loc = null) {
     if (typeof state !== 'undefined' && state && state.deliverySettings) {
         const v = state.deliverySettings.parchi_enabled;
@@ -665,11 +686,22 @@ window.isParchiFeatureEnabled = function() {
 
 window.isProductAvailableForLocation = function(product) {
     if (!product) return true;
-    const isAdminOrSupplier = typeof state !== 'undefined' && state && state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin' || state.currentUser.role === 'supplier');
-    if (isAdminOrSupplier) return true;
+    const roleStr = (typeof state !== 'undefined' && state && state.currentUser) ? String(state.currentUser.role || '').toLowerCase() : '';
+    const isAdminUser = roleStr === 'admin' || roleStr === 'sub_admin';
+    const isSupplierUser = roleStr === 'supplier';
+    if (isSupplierUser) return true;
+
+    const selLoc = window.getSelectedCityLocation();
+    const isKiranaItem = typeof window.getProductStoreSegment === 'function' && window.getProductStoreSegment(product) === 'kirana';
+    if (isKiranaItem && typeof window.isDirectMandiOnlineForLocation === 'function' && !window.isDirectMandiOnlineForLocation(selLoc)) {
+        if (!(isAdminUser && window._adminShowOfflineKirana)) {
+            return false;
+        }
+    }
+
+    if (isAdminUser) return true;
 
     const pReg = String(product.service_region || 'All').trim();
-    const selLoc = window.getSelectedCityLocation();
     const selRegion = selLoc ? window.getLocationRegion(selLoc) : (typeof window.getSelectedRegion === 'function' ? window.getSelectedRegion() : null);
 
     if (pReg && pReg.toLowerCase() !== 'all' && selRegion) {
@@ -716,10 +748,11 @@ window.getStoreType = function(sup) {
 
 window.getProductStoreSegment = function(product) {
     if (!product) return 'kirana';
-    const sName = String(product.supplier_company_name || product.supplier_name || product.supplierName || '').trim();
+    const sComp = String(product.supplier_company_name || '').trim();
+    const sName = String(product.supplier_name || product.supplierName || sComp || '').trim();
     const pid = String(product.id || '');
-    if (window.isPlatformDirectName(sName)) return 'kirana';
-    if (!sName && (pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid))) return 'kirana';
+    if (pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid)) return 'kirana';
+    if (window.isPlatformDirectName(sName) || window.isPlatformDirectName(sComp)) return 'kirana';
     const sup = typeof getSupplierForProduct === 'function' ? getSupplierForProduct(product) : null;
     if (sup) {
         const st = window.getStoreType(sup);
@@ -1793,8 +1826,11 @@ async function fetchLocationsFromAPI() {
                 if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
                 if (typeof renderAdminLocationsList === 'function') renderAdminLocationsList();
                 if (typeof renderHeaderLocationSelector === 'function') renderHeaderLocationSelector();
+                if (typeof renderCategories === 'function') renderCategories();
                 if (typeof renderRestaurants === 'function') renderRestaurants();
+                if (typeof renderCategoryPills === 'function') renderCategoryPills();
                 if (typeof renderProducts === 'function') renderProducts();
+                if (document.body.classList.contains('categories-hub-open') && typeof window.renderFlipkartCategoriesView === 'function') window.renderFlipkartCategoriesView();
                 if (typeof updateCartUI === 'function') updateCartUI();
             }
         }
@@ -1889,13 +1925,13 @@ window.getCategoryForMode = function(cat) {
 window.getCategoryItemCount = function(catId) {
     const prods = (state && Array.isArray(state.products) && state.products.length > 0) ? state.products : DEFAULT_PRODUCTS;
     const mode = (state && state.storeMode) ? state.storeMode : 'all';
-    const modeFiltered = mode === 'all' ? prods : prods.filter(p => window.getProductStoreSegment(p) === mode);
+    const modeFiltered = (mode === 'all' ? prods : prods.filter(p => window.getProductStoreSegment(p) === mode))
+        .filter(p => isProductOnline(p) && (typeof window.isProductAvailableForLocation !== 'function' || window.isProductAvailableForLocation(p)));
     if (catId === 'all') {
-        return modeFiltered.filter(p => isProductOnline(p)).length;
+        return modeFiltered.length;
     }
     const target = String(catId || '').toLowerCase().trim();
     return modeFiltered.filter(p => {
-        if (!isProductOnline(p)) return false;
         const pCat = String(p.category || '').toLowerCase().trim();
         return pCat === target;
     }).length;
@@ -1933,7 +1969,16 @@ window.toggleCategoriesExpanded = function() {
 
 // 6. RENDER CATEGORIES
 function renderCategories() {
-    const orderedCategories = window.getOrderedCategoriesForMode();
+    const catSec = document.getElementById('categoriesSection');
+    const curMode = (typeof state !== 'undefined' && state.storeMode) ? state.storeMode : 'all';
+    const kiranaOffHere = typeof window.isDirectMandiOnlineForLocation === 'function' && !window.isDirectMandiOnlineForLocation();
+    if (catSec) {
+        catSec.classList.toggle('hidden', curMode === 'kirana' && kiranaOffHere);
+    }
+    let orderedCategories = window.getOrderedCategoriesForMode();
+    if (kiranaOffHere && curMode === 'all') {
+        orderedCategories = orderedCategories.filter(c => c._segment !== 'kirana');
+    }
     const isMobileViewport = window.innerWidth <= 768;
     const activeOnlyCount = orderedCategories.filter(c => String(c.id).toLowerCase() === 'all' || c._count > 0).length;
     const collapseLimit = isMobileViewport
@@ -2128,8 +2173,12 @@ window.renderFlipkartCategoriesView = function() {
     const view = document.getElementById('flipkartCategoriesView');
     if (!view || typeof state === 'undefined') return;
     const mode = state.storeMode || 'kirana';
+    const kiranaOffHere = typeof window.isDirectMandiOnlineForLocation === 'function' && !window.isDirectMandiOnlineForLocation();
     const prods = Array.isArray(state.products) && state.products.length > 0 ? state.products : DEFAULT_PRODUCTS;
-    const visibleGroups = FLIPKART_CATEGORY_GROUPS.filter(g => mode === 'all' || g.segment === mode);
+    const visibleGroups = FLIPKART_CATEGORY_GROUPS.filter(g => {
+        if (kiranaOffHere && g.segment === 'kirana') return false;
+        return mode === 'all' || g.segment === mode;
+    });
 
     window._fkActiveCategoryTilesMap = {};
     const groupData = visibleGroups.map(g => {
@@ -2143,9 +2192,11 @@ window.renderFlipkartCategoriesView = function() {
     });
 
     const totalMatchedAcrossGroups = groupData.reduce((acc, g) => acc + g.activeTiles.length, 0);
-    const groupsToRender = groupData
-        .map(g => ({ ...g, tiles: totalMatchedAcrossGroups > 0 ? g.activeTiles : g.allTiles }))
-        .filter(g => g.tiles.length > 0);
+    const groupsToRender = (mode === 'kirana' && kiranaOffHere)
+        ? []
+        : groupData
+            .map(g => ({ ...g, tiles: totalMatchedAcrossGroups > 0 ? g.activeTiles : g.allTiles }))
+            .filter(g => g.tiles.length > 0);
 
     const headingTitle = mode === 'kirana'
         ? 'Grocery &amp; Kirana Categories'
@@ -2188,7 +2239,16 @@ window.renderFlipkartCategoriesView = function() {
                     </button>
                 </div>
             </div>
-            ${groupsToRender.map(group => `
+            ${groupsToRender.length === 0 && mode === 'kirana' && kiranaOffHere ? `
+                <div style="background:#FEF2F2; border:1.5px solid #FECACA; border-radius:16px; padding:26px 18px; text-align:center; margin-top:14px;">
+                    <div style="font-size:1.1rem; font-weight:800; color:#991B1B; margin-bottom:6px;">🔴 Kirana &amp; Grocery is currently OFFLINE in this village</div>
+                    <p style="font-size:0.88rem; color:#7F1D1D; margin:0 0 14px 0;">Switch to Food &amp; Hotels or choose another delivery location.</p>
+                    <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-primary" onclick="window.setStoreMode('food', { closeCategories: true })">🍽️ Browse Food &amp; Hotels</button>
+                        <button type="button" class="btn btn-secondary" onclick="window.closeFlipkartCategoriesView(false); toggleLocationDropdown(event);">📍 Change Location</button>
+                    </div>
+                </div>
+            ` : groupsToRender.map(group => `
                 <div class="fk-cat-group" data-fk-group="${group.id}">
                     <h3 class="fk-cat-group-title">${group.title}</h3>
                     <div class="fk-cat-grid">
@@ -2391,17 +2451,23 @@ window.evaluateUserStoreHours = function(user) {
     const formattedClose = formatTime12Hour(closeTime);
 
     // 0. MANUAL STORE ONLINE / OFFLINE TOGGLE CHECK
-    const isDirectEntity = String(liveUser.id || '').toLowerCase() === 'dropzyy_direct'
+    const isDirectEntity = (typeof window.isMandiAccountUser === 'function' && window.isMandiAccountUser(liveUser))
+        || String(liveUser.id || '').toLowerCase() === 'dropzyy_direct'
         || String(liveUser.username || '').toLowerCase() === 'dropzyy_direct'
         || Boolean(liveUser.is_direct_platform);
-    if ((isDirectEntity && !window.isDirectMandiOnline())
+    const isKiranaStoreType = typeof window.getStoreType === 'function' && window.getStoreType(liveUser) === 'kirana';
+    if (((isDirectEntity || isKiranaStoreType) && !window.isDirectMandiOnline())
         || liveUser.store_open === false || liveUser.store_open === 0 || liveUser.store_open === 'false' || liveUser.is_online === false) {
         return {
             isOpen: false,
             isManuallyClosed: true,
             openTimeFormatted: formattedOpen,
             closeTimeFormatted: formattedClose,
-            reason: isDirectEntity ? 'Dropzyy Kirana is Offline 🔴' : 'Store is Offline / Currently Closed 🔴'
+            reason: isDirectEntity
+                ? 'Dropzyy Kirana is Offline 🔴'
+                : (isKiranaStoreType && !window.isDirectMandiOnline()
+                    ? 'Kirana Delivery is Offline in selected village 🔴'
+                    : 'Store is Offline / Currently Closed 🔴')
         };
     }
 
@@ -2497,9 +2563,12 @@ window.evaluateUserStoreHours = function(user) {
 window.doesProductBelongToSupplier = function(product, supplierUser) {
     if (!product || !supplierUser) return false;
 
-    const pSup = String(product.supplier_company_name || product.supplier_name || product.supplierName || '').trim();
-    const pid = String(product.id || '');
-    const pIsDirect = window.isPlatformDirectName(pSup) || (!pSup && (pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid)));
+    const pComp = String(product.supplier_company_name || '').trim();
+    const pName = String(product.supplier_name || product.supplierName || '').trim();
+    const pSup = pComp || pName;
+    const pid = String(product.id || '').trim();
+    const pIsDirect = pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid)
+        || window.isPlatformDirectName(pName) || window.isPlatformDirectName(pComp);
     const sIsMandi = window.isMandiAccountUser(supplierUser);
 
     // Dedicated Dropzyy Direct Mandi account NEVER cross-matches named partner restaurants (e.g. Bhupesh)
@@ -2666,9 +2735,14 @@ window.isSupplierStoreOpen = function(productOrSupplier) {
     if (typeof productOrSupplier === 'object' && (productOrSupplier.id || productOrSupplier.title || productOrSupplier.price !== undefined)) {
         const sup = getSupplierForProduct(productOrSupplier);
         if (!sup) {
-            const pSup = String(productOrSupplier.supplier_company_name || productOrSupplier.supplier_name || productOrSupplier.supplierName || '').trim();
-            if (window.isPlatformDirectName(pSup) && !window.isDirectMandiOnline()) {
-                return { isOpen: false, isManuallyClosed: true, reason: 'Dropzyy Kirana is Offline 🔴' };
+            const pid = String(productOrSupplier.id || '').trim();
+            const pName = String(productOrSupplier.supplier_name || productOrSupplier.supplierName || '').trim();
+            const pComp = String(productOrSupplier.supplier_company_name || '').trim();
+            const isKiranaSeg = typeof window.getProductStoreSegment === 'function' && window.getProductStoreSegment(productOrSupplier) === 'kirana';
+            const isDirectId = pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid)
+                || window.isPlatformDirectName(pName) || window.isPlatformDirectName(pComp);
+            if ((isDirectId || isKiranaSeg) && !window.isDirectMandiOnline()) {
+                return { isOpen: false, isManuallyClosed: true, reason: 'Kirana Delivery is Offline in selected village 🔴' };
             }
             // General store item not belonging to any custom supplier -> Always Open
             return { isOpen: true, reason: 'Store is Open' };
@@ -2915,6 +2989,18 @@ window.renderRestaurants = function() {
         });
     }
 
+    // Location-wise Kirana toggle: hide Kirana/Direct shops when Kirana is offline in the selected village
+    const kiranaOffHere = !isSupplierUser
+        && typeof window.isDirectMandiOnlineForLocation === 'function'
+        && !window.isDirectMandiOnlineForLocation()
+        && !(isAdminUser && window._adminShowOfflineKirana);
+    if (kiranaOffHere) {
+        displaySuppliers = displaySuppliers.filter(sup => {
+            const st = window.getStoreType(sup);
+            return st !== 'kirana' && st !== 'direct';
+        });
+    }
+
     // Apply Store Mode Filter ('all' | 'food' | 'kirana')
     const curMode = state.storeMode || 'all';
     if (!isSupplierUser && curMode !== 'all') {
@@ -2932,7 +3018,7 @@ window.renderRestaurants = function() {
     // Update Quick Store Filter Strip directly below Mode Switcher
     const quickStrip = document.getElementById('quickStoresStrip');
     if (quickStrip) {
-        if (displaySuppliers.length === 0 && !isSupplierUser && !isAdminUser && curMode === 'kirana') {
+        if (displaySuppliers.length === 0 && !isSupplierUser && curMode === 'kirana' && (!isAdminUser || kiranaOffHere)) {
             quickStrip.innerHTML = '';
             quickStrip.classList.add('hidden');
         } else {
@@ -2956,7 +3042,7 @@ window.renderRestaurants = function() {
     // Dynamic Header Title & Subtitle based on whether logged in as supplier
     const restSecEl = document.getElementById('restaurantsSection');
     if (restSecEl) {
-        if (displaySuppliers.length === 0 && !isSupplierUser && !isAdminUser && curMode === 'kirana') {
+        if (displaySuppliers.length === 0 && !isSupplierUser && curMode === 'kirana' && (!isAdminUser || kiranaOffHere)) {
             restSecEl.style.display = 'none';
         } else {
             restSecEl.style.display = '';
@@ -4112,8 +4198,11 @@ function renderProducts() {
         const isOnline = isProductOnline(p);
         const canEdit = canUserEditProduct(p);
         
-        // Hide offline or location-restricted products from customers browsing the store
-        if ((!isOnline || !window.isProductAvailableForLocation(p)) && !canEdit) {
+        // Hide offline items from customers; enforce location & village Kirana availability consistently
+        if (!isOnline && !canEdit) {
+            return false;
+        }
+        if (typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(p)) {
             return false;
         }
 
@@ -4285,7 +4374,48 @@ function renderProducts() {
         resetFilterBtn.classList.add('hidden');
     }
 
+    const isAdminUser = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin');
+    const kiranaOffHere = !isSupplierUser
+        && typeof window.isDirectMandiOnlineForLocation === 'function'
+        && !window.isDirectMandiOnlineForLocation();
+
+    if (isAdminUser && window._adminShowOfflineKirana && kiranaOffHere && productCountText) {
+        productCountText.innerHTML += ` <button type="button" class="btn btn-secondary btn-sm" style="margin-left:8px; padding:2px 10px; font-size:0.75rem;" onclick="window.toggleAdminOfflineKiranaPreview(false)">Exit Kirana Offline Preview</button>`;
+    }
+
     if (filtered.length === 0) {
+        if (state.storeMode === 'kirana' && kiranaOffHere && !isSupplierUser && !(isAdminUser && window._adminShowOfflineKirana)) {
+            emptyState.classList.add('hidden');
+            const selLocObj = typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null;
+            const locName = selLocObj ? `${selLocObj.area || selLocObj.city}${selLocObj.pincode ? ` (${selLocObj.pincode})` : ''}` : 'your selected village';
+            const parchiCardHtml = (!state.searchQuery.trim() && window.isParchiFeatureEnabled()) ? `
+                <div class="parchi-upload-card" onclick="openParchiUploadModal()" role="button" tabindex="0" title="Upload your handwritten Kirana list">
+                    <div class="parchi-card-icon"><i class="fa-solid fa-camera"></i></div>
+                    <div style="font-weight: 800; font-size: 1rem; color: #065F46;">Upload Kirana List (Parchi)</div>
+                    <div style="font-size: 0.8rem; color: #047857; line-height: 1.4;">Parchi service is open in ${locName} — send your handwritten list</div>
+                    <span class="btn btn-primary btn-sm" style="background: #059669; border: none; border-radius: 999px; padding: 6px 14px; font-weight: 700;">Snap / Type List →</span>
+                </div>
+            ` : '';
+            const adminPreviewBtn = isAdminUser
+                ? `<button type="button" class="btn btn-secondary btn-sm" onclick="window.toggleAdminOfflineKiranaPreview(true)"><i class="fa-regular fa-eye"></i> Admin: Preview Hidden Kirana Items</button>`
+                : '';
+            productGrid.innerHTML = `
+                <div style="grid-column: 1 / -1; text-align: center; padding: 28px 20px; background: #FFFBEB; border: 1.5px solid #FDE68A; border-radius: 16px;">
+                    <div style="font-size: 2rem; margin-bottom: 8px;">🛒🔴</div>
+                    <h3 style="margin: 0 0 6px; font-size: 1.12rem; font-weight: 800; color: #92400E;">Kirana & Grocery is Offline in ${locName}</h3>
+                    <p style="margin: 0 0 14px; font-size: 0.88rem; color: #78350F; max-width: 520px; margin-inline: auto;">
+                        Grocery / Kirana delivery is currently turned off for this location. Fresh Food & Hotel delivery is active — switch mode or pick another village.
+                    </p>
+                    <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="window.setStoreMode('food')"><i class="fa-solid fa-utensils"></i> Browse Food & Hotels</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="window.scrollTo({ top: 0, behavior: 'smooth' }); if (typeof toggleLocationDropdown === 'function') toggleLocationDropdown(event);"><i class="fa-solid fa-location-dot text-danger"></i> Change Village</button>
+                        ${adminPreviewBtn}
+                    </div>
+                </div>
+                ${parchiCardHtml}
+            `;
+            return;
+        }
         if (state.storeMode === 'kirana' && !state.searchQuery.trim() && !isSupplierUser && window.isParchiFeatureEnabled()) {
             emptyState.classList.add('hidden');
             productGrid.innerHTML = `
@@ -4525,9 +4655,14 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
         return;
     }
 
-    // Guard: Verify product is available for selected city/region
+    // Guard: Verify product is available for selected city/region (including Kirana toggle)
     if (typeof window.isProductAvailableForLocation === 'function' && !window.isProductAvailableForLocation(product)) {
-        showToast(`'${product.title}' is not available in your selected city/region.`, 'error');
+        const isKiranaSeg = typeof window.getProductStoreSegment === 'function' && window.getProductStoreSegment(product) === 'kirana';
+        if (isKiranaSeg && typeof window.isDirectMandiOnlineForLocation === 'function' && !window.isDirectMandiOnlineForLocation()) {
+            showToast(`🔴 Kirana & Grocery is currently OFFLINE in your selected city/village.`, 'error');
+        } else {
+            showToast(`'${product.title}' is not available in your selected city/region.`, 'error');
+        }
         return;
     }
 
@@ -12516,15 +12651,19 @@ window.selectAdminCreateStoreType = function(val) {
                 return;
             }
             if (typeof window.isDirectMandiOnlineForLocation === 'function' && !window.isDirectMandiOnlineForLocation(checkoutDest)) {
-                const hasDirectMandiItem = state.cart.some(i => {
+                const hasBlockedKiranaItem = state.cart.some(i => {
                     if (!i) return false;
-                    const sName = String(i.supplier_company_name || i.supplier_name || i.supplierName || '').trim();
-                    const iid = String(i.id || '');
-                    return (typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(sName)) ||
-                        (!sName && (iid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(iid)));
+                    const pid = String(i.id || '').trim();
+                    if (pid === 'kirana_parchi' || pid.startsWith('kirana_parchi__')) return false;
+                    const sName = String(i.supplier_name || i.supplierName || '').trim();
+                    const sComp = String(i.supplier_company_name || '').trim();
+                    const isSegKirana = typeof window.getProductStoreSegment === 'function' && window.getProductStoreSegment(i) === 'kirana';
+                    return isSegKirana
+                        || (typeof window.isPlatformDirectName === 'function' && (window.isPlatformDirectName(sName) || window.isPlatformDirectName(sComp)))
+                        || pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid);
                 });
-                if (hasDirectMandiItem) {
-                    showToast(`🔴 <strong>Dropzyy Kirana is currently OFFLINE</strong> for ${destLabel}. Please remove Dropzyy items or choose another online store.`, 'error');
+                if (hasBlockedKiranaItem) {
+                    showToast(`🔴 <strong>Kirana & Grocery is currently OFFLINE</strong> for ${destLabel}. Please remove Kirana items or switch to another online village.`, 'error');
                     return;
                 }
             }
@@ -16829,10 +16968,22 @@ window.deleteCategory = function(catId) {
 function renderCategoryPills() {
     const pillsContainer = document.getElementById('categoryPills');
     if (!pillsContainer) return;
-    
+    const roleStr = (typeof state !== 'undefined' && state.currentUser) ? String(state.currentUser.role || '').toLowerCase() : '';
+    const isAdminUser = roleStr === 'admin' || roleStr === 'sub_admin';
+    const isSupplierUser = roleStr === 'supplier';
+    const kiranaOffHere = !isSupplierUser
+        && typeof window.isDirectMandiOnlineForLocation === 'function'
+        && !window.isDirectMandiOnlineForLocation()
+        && !(isAdminUser && window._adminShowOfflineKirana);
+
+    if (state.storeMode === 'kirana' && kiranaOffHere) {
+        pillsContainer.innerHTML = '';
+        return;
+    }
+
     let catsToDisplay = CATEGORIES.filter(c => window.getCategoryForMode(c) && (c.id === 'all' || (window.getCategoryItemCount ? window.getCategoryItemCount(c.id) > 0 : true)));
     if (state.activeSupplierFilter) {
-        const restProducts = state.products.filter(p => doesProductBelongToSupplier(p, state.activeSupplierFilter) && isProductOnline(p));
+        const restProducts = state.products.filter(p => doesProductBelongToSupplier(p, state.activeSupplierFilter) && isProductOnline(p) && (typeof window.isProductAvailableForLocation !== 'function' || window.isProductAvailableForLocation(p)));
         const restCatKeys = new Set(restProducts.map(p => (p.category || 'general').toLowerCase()));
         catsToDisplay = CATEGORIES.filter(c => c.id === 'all' || restCatKeys.has(c.id.toLowerCase()));
     }
@@ -19112,9 +19263,13 @@ function refreshStorefrontForRegionChange(prevRegion, newRegion, forceCityRefres
         state.activeSupplierFilter = null;
     }
     if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+    if (typeof renderCategories === 'function') renderCategories();
     if (typeof window.renderRestaurants === 'function') window.renderRestaurants();
     if (typeof renderProducts === 'function') renderProducts();
     if (typeof renderCategoryPills === 'function') renderCategoryPills();
+    if (document.body.classList.contains('categories-hub-open') && typeof window.renderFlipkartCategoriesView === 'function') {
+        window.renderFlipkartCategoriesView();
+    }
 }
 
 function clearCartForRegionSwitch(targetRegion) {
@@ -19361,7 +19516,9 @@ window.selectDeliveryLocation = function(locIdOrPin, areaName, pincode) {
         if (dDropdown) dDropdown.classList.add('hidden');
         if (mDropdown) mDropdown.classList.add('hidden');
         if (typeof showToast === 'function') {
-            showToast(`📍 Delivery set to <strong>${loc.area || loc.city} (${loc.pincode})</strong> [${newRegion}]`, 'success');
+            const kiranaOnHere = typeof window.isDirectMandiOnlineForLocation === 'function' ? window.isDirectMandiOnlineForLocation(loc) : true;
+            const kiranaNote = kiranaOnHere ? '' : ' — Kirana Offline here (Food & Hotels Open)';
+            showToast(`📍 Delivery set to <strong>${loc.area || loc.city} (${loc.pincode})</strong> [${newRegion}]${kiranaNote}`, 'success');
         }
     }
 };
