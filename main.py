@@ -9245,7 +9245,7 @@ def _get_firebase_messaging():
     return messaging
 
 
-def _send_fcm_push(token: str, payload_dict: dict) -> Tuple[bool, bool, str]:
+def _send_fcm_push(token: str, payload_dict: dict, use_v2_ring_channel: bool = False) -> Tuple[bool, bool, str]:
     """Send a push notification to a native device token via Firebase Cloud Messaging."""
     messaging, init_reason = _get_firebase_messaging_with_reason()
     if messaging is None:
@@ -9270,6 +9270,14 @@ def _send_fcm_push(token: str, payload_dict: dict) -> Tuple[bool, bool, str]:
     if payload_dict.get("total") is not None:
         data_map["total"] = str(payload_dict.get("total"))
 
+    _is_new_order = data_map["type"] == "new_order"
+    _android_channel = (
+        ("dropzyy_order_ring_v2" if use_v2_ring_channel else "dropzyy_order_ring")
+        if _is_new_order
+        else "dropzyy_alerts"
+    )
+    _android_sound = "dropzyy_order_ring" if (_is_new_order and use_v2_ring_channel) else "default"
+
     message = messaging.Message(
         notification=messaging.Notification(
             title=title,
@@ -9281,9 +9289,9 @@ def _send_fcm_push(token: str, payload_dict: dict) -> Tuple[bool, bool, str]:
             priority="high",
             ttl=datetime.timedelta(seconds=86400),
             notification=messaging.AndroidNotification(
-                channel_id="dropzyy_order_ring" if data_map["type"] == "new_order" else "dropzyy_alerts",
-                color="#E11D48" if data_map["type"] == "new_order" else "#191A2E",
-                sound="default",
+                channel_id=_android_channel,
+                color="#E11D48" if _is_new_order else "#191A2E",
+                sound=_android_sound,
             ),
         ),
         apns=messaging.APNSConfig(
@@ -9328,7 +9336,8 @@ def _dispatch_push_to_sub(sub_dict: dict, payload_dict: dict, config: Optional[d
         fcm_token = _extract_fcm_token(endpoint)
         if not fcm_token:
             return False, True, "Empty Firebase device token."
-        return _send_fcm_push(fcm_token, payload_dict)
+        is_v2_ring = str(sub_dict.get("p256dh") or "").strip() == "fcm_native_v2_ring"
+        return _send_fcm_push(fcm_token, payload_dict, use_v2_ring_channel=is_v2_ring)
 
     if endpoint.startswith(_LEGACY_NATIVE_PREFIX):
         return False, True, "Removed outdated pre-Firebase device record(s). Ask the user to install the latest Dropzyy APK and open the app to receive notifications."

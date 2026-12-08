@@ -1,5 +1,5 @@
 // Dropzyy Service Worker for Background Web Push Notifications (Screen-Off Wakeup)
-const CACHE_NAME = 'dropzyy-push-v2';
+const CACHE_NAME = 'dropzyy-push-v3';
 
 self.addEventListener('install', function(event) {
     self.skipWaiting();
@@ -32,6 +32,7 @@ self.addEventListener('push', function(event) {
         badge: payload.badge || '/dropzyy-logo.png',
         image: payload.image || undefined,
         tag: 'dropzyy-push-' + (orderId || Date.now()),
+        silent: false,
         renotify: true,
         requireInteraction: true,
         vibrate: [700, 200, 700, 200, 1000, 200, 1200],
@@ -47,6 +48,7 @@ self.addEventListener('push', function(event) {
     };
 
     if (payload && payload.type === 'new_order' && typeof options === 'object' && options) {
+        options.silent = false;
         options.vibrate = [450, 150, 450, 150, 450];
         options.requireInteraction = true;
         options.renotify = true;

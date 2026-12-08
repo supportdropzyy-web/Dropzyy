@@ -13314,8 +13314,12 @@ function showLiveRingingBanner(info) {
     const store = info && info.storeName ? info.storeName : 'Dropzyy';
     const count = info && info.count && info.count > 1 ? `(${info.count} Orders)` : '';
 
+    const audioBlockedNote = (!window._dropzyyAudioUnlocked && typeof dropzyyAudioCtx !== 'undefined' && dropzyyAudioCtx && dropzyyAudioCtx.state === 'suspended')
+        ? ' • Tap anywhere to unmute loud bell'
+        : ' • Bell & Vibration Active';
+
     banner.innerHTML = `
-        <div class="ringing-banner-inner">
+        <div class="ringing-banner-inner" onclick="try { getDropzyyAudioContext(); if (window._dropzyyAudioBlockedPending && window._dropzyyOrderAudio) { window._dropzyyAudioBlockedPending = false; window._dropzyyOrderAudio.play().catch(()=>{}); } } catch(_){}">
             <div class="ringing-bell-pulse">
                 <i class="fa-solid fa-bell"></i>
             </div>
@@ -13324,11 +13328,11 @@ function showLiveRingingBanner(info) {
                     🚨 NEW ORDER RECEIVED! ${count}
                 </div>
                 <div class="ringing-banner-subtitle">
-                    ${store} • <strong>${orderId}</strong> ${total ? `• Total: <strong>${total}</strong>` : ''} • Bell & Vibration Active
+                    ${store} • <strong>${orderId}</strong> ${total ? `• Total: <strong>${total}</strong>` : ''}${audioBlockedNote}
                 </div>
             </div>
             <div class="ringing-banner-actions">
-                <button type="button" class="btn-ring-accept" onclick="window.openLiveNotificationModal()">
+                <button type="button" class="btn-ring-accept" onclick="try { getDropzyyAudioContext(); } catch(_){} window.openLiveNotificationModal()">
                     <i class="fa-solid fa-circle-check"></i> View & Accept
                 </button>
                 <button type="button" class="btn-ring-stop" onclick="window.stopOrderAlertRing()" title="Stop Alarm Ringing">
@@ -13377,8 +13381,40 @@ window._playOrderAlertAudioFile = function() {
         }
         window._dropzyyOrderAudio.currentTime = 0;
         const p = window._dropzyyOrderAudio.play();
-        if (p && typeof p.catch === 'function') {
-            p.catch(() => {});
+        if (p && typeof p.then === 'function') {
+            p.then(() => {
+                window._dropzyyAudioBlockedPending = false;
+                window._dropzyyAudioUnlocked = true;
+                if (typeof window._syncAdminOrderSoundBtnUI === 'function') {
+                    window._syncAdminOrderSoundBtnUI();
+                }
+            }).catch(() => {
+                window._dropzyyAudioBlockedPending = true;
+                if (typeof window._syncAdminOrderSoundBtnUI === 'function') {
+                    window._syncAdminOrderSoundBtnUI();
+                }
+                const subEl = document.querySelector('#dropzyyLiveRingingBanner .ringing-banner-subtitle');
+                if (subEl && !subEl.textContent.includes('Tap')) {
+                    subEl.innerHTML += ' • <strong style="color:#FEF08A;">🔇 Tap anywhere to unmute bell</strong>';
+                }
+                if (!window._dropzyyRetryAudioOnTap) {
+                    window._dropzyyRetryAudioOnTap = true;
+                    const _retryOnTap = () => {
+                        window._dropzyyRetryAudioOnTap = false;
+                        window._dropzyyAudioBlockedPending = false;
+                        try {
+                            const ctx = typeof getDropzyyAudioContext === 'function' ? getDropzyyAudioContext() : null;
+                            if (ctx && ctx.state === 'running') window._dropzyyAudioUnlocked = true;
+                            if (window._dropzyyOrderAudio && document.getElementById('dropzyyLiveRingingBanner')?.classList.contains('active')) {
+                                window._dropzyyOrderAudio.play().catch(() => {});
+                                if (typeof playRestaurantBellChime === 'function') playRestaurantBellChime();
+                            }
+                            if (typeof window._syncAdminOrderSoundBtnUI === 'function') window._syncAdminOrderSoundBtnUI();
+                        } catch (_) {}
+                    };
+                    document.addEventListener('pointerdown', _retryOnTap, { once: true, passive: true });
+                }
+            });
         }
     } catch (_) {}
 };
@@ -13463,7 +13499,10 @@ window._syncAdminOrderSoundBtnUI = function() {
 
     const isNative = Boolean(typeof window !== 'undefined' && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
     const notifGranted = isNative || (typeof Notification !== 'undefined' && Notification.permission === 'granted');
-    const audioReady = isNative || Boolean(window._dropzyyAudioUnlocked || (typeof audioCtx !== 'undefined' && audioCtx && audioCtx.state === 'running'));
+    const audioReady = isNative || (
+        !window._dropzyyAudioBlockedPending &&
+        Boolean(window._dropzyyAudioUnlocked || (typeof dropzyyAudioCtx !== 'undefined' && dropzyyAudioCtx && dropzyyAudioCtx.state === 'running'))
+    );
 
     if (isOrderSoundEnabled && notifGranted && audioReady) {
         btn.style.borderColor = '#10B981';
@@ -13592,6 +13631,50 @@ function urlBase64ToUint8Array(base64String) {
     return outputArray;
 }
 
+window._bindDropzyySwMessageListener = function() {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || window._dropzyySwMsgBound) {
+        return;
+    }
+    window._dropzyySwMsgBound = true;
+    navigator.serviceWorker.addEventListener('message', event => {
+        if (!event.data) return;
+        if (event.data.type === 'DROPZYY_PUSH_OPEN_ORDER') {
+            if (typeof window._routeNotificationDeepLink === 'function') {
+                window._routeNotificationDeepLink(event.data);
+            } else if (typeof openLiveNotificationModal === 'function') {
+                openLiveNotificationModal();
+            }
+        } else if (event.data.type === 'DROPZYY_PUSH_NEW_ORDER') {
+            const roleStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.role || '').toLowerCase()) || '';
+            const unameStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.username || '').toLowerCase()) || '';
+            const isEligible = ['admin', 'sub_admin', 'supplier'].includes(roleStr) || ['admin', 'yash', 'yashpatil'].includes(unameStr);
+            if (!isEligible) return;
+
+            const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
+            const storeTitle = roleStr === 'supplier'
+                ? (isMandiView ? 'Dropzyy Direct Mandi' : (state.currentUser.supplier_company_name || 'Your Store'))
+                : (event.data.storeName || 'Dropzyy');
+
+            if (typeof fetchOrdersFromAPI === 'function') {
+                try { fetchOrdersFromAPI(); } catch (_) {}
+            }
+            if (typeof window.playOrderAlertRing === 'function') {
+                window.playOrderAlertRing({
+                    orderId: event.data.orderId || '',
+                    total: isMandiView ? null : (event.data.total || null),
+                    storeName: storeTitle,
+                    count: 1
+                });
+            }
+            if (typeof showToast === 'function') {
+                const oid = event.data.orderId ? `#${event.data.orderId}` : 'New Order';
+                const amtText = (!isMandiView && event.data.total) ? ` (₹${event.data.total})` : '';
+                showToast(`🚨 <strong>NEW ORDER RECEIVED!</strong><br>${oid}${amtText}`, 'success');
+            }
+        }
+    });
+};
+
 window.registerDropzyyServiceWorker = async function() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
         console.warn('Web Push / ServiceWorker not supported on this browser.');
@@ -13599,48 +13682,10 @@ window.registerDropzyyServiceWorker = async function() {
     }
 
     try {
+        window._bindDropzyySwMessageListener();
         const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+        try { reg.update().catch(() => {}); } catch (_) {}
         console.log('Dropzyy ServiceWorker registered successfully:', reg.scope);
-
-        // Listen for messages from sw.js when push notification arrives or is clicked
-        if (!window._dropzyySwMsgBound) {
-            window._dropzyySwMsgBound = true;
-            navigator.serviceWorker.addEventListener('message', event => {
-                if (!event.data) return;
-                if (event.data.type === 'DROPZYY_PUSH_OPEN_ORDER') {
-                    if (typeof window._routeNotificationDeepLink === 'function') {
-                        window._routeNotificationDeepLink(event.data);
-                    } else if (typeof openLiveNotificationModal === 'function') {
-                        openLiveNotificationModal();
-                    }
-                } else if (event.data.type === 'DROPZYY_PUSH_NEW_ORDER') {
-                    const roleStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.role || '').toLowerCase()) || '';
-                    if (!['admin', 'sub_admin', 'supplier'].includes(roleStr)) return;
-
-                    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
-                    const storeTitle = roleStr === 'supplier'
-                        ? (isMandiView ? 'Dropzyy Direct Mandi' : (state.currentUser.supplier_company_name || 'Your Store'))
-                        : (event.data.storeName || 'Dropzyy');
-
-                    if (typeof fetchOrdersFromAPI === 'function') {
-                        try { fetchOrdersFromAPI(); } catch (_) {}
-                    }
-                    if (typeof window.playOrderAlertRing === 'function') {
-                        window.playOrderAlertRing({
-                            orderId: event.data.orderId || '',
-                            total: isMandiView ? null : (event.data.total || null),
-                            storeName: storeTitle,
-                            count: 1
-                        });
-                    }
-                    if (typeof showToast === 'function') {
-                        const oid = event.data.orderId ? `#${event.data.orderId}` : 'New Order';
-                        const amtText = (!isMandiView && event.data.total) ? ` (₹${event.data.total})` : '';
-                        showToast(`🚨 <strong>NEW ORDER RECEIVED!</strong><br>${oid}${amtText}`, 'success');
-                    }
-                }
-            });
-        }
 
         return reg;
     } catch (err) {
@@ -13649,12 +13694,26 @@ window.registerDropzyyServiceWorker = async function() {
     }
 };
 
+window._getNativeCapacitorBuild = async function() {
+    try {
+        const AppPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+        if (AppPlugin && typeof AppPlugin.getInfo === 'function') {
+            const appInfo = await AppPlugin.getInfo();
+            return Number(appInfo && appInfo.build ? appInfo.build : 0) || 0;
+        }
+    } catch (_) {}
+    return 0;
+};
+
 window._syncNativePushEndpointToServer = async function(endpointUrl) {
     if (!endpointUrl) return false;
+    const appBuild = await window._getNativeCapacitorBuild();
     const payload = {
         endpoint: endpointUrl,
         keys: {
-            p256dh: endpointUrl.startsWith('fcm://') ? 'fcm_native_device' : 'native_android_app_device_token',
+            p256dh: endpointUrl.startsWith('fcm://')
+                ? (appBuild >= 10 ? 'fcm_native_v2_ring' : 'fcm_native_device')
+                : 'native_android_app_device_token',
             auth: endpointUrl.startsWith('fcm://') ? 'fcm_native_auth' : 'native_android_auth'
         },
         role: (typeof state !== 'undefined' && state.currentUser && state.currentUser.role) || 'customer',
@@ -13689,36 +13748,43 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
             if (PushNotifications) {
                 try {
                     if (typeof PushNotifications.createChannel === 'function') {
+                        // One-time cleanup of old channel poisoned by sound:'default' (/raw/default missing on Android)
+                        if (typeof PushNotifications.deleteChannel === 'function' && !localStorage.getItem('dropzyy_notif_chans_v3')) {
+                            try { await PushNotifications.deleteChannel({ id: 'dropzyy_alerts' }); } catch (_) {}
+                            try { await PushNotifications.deleteChannel({ id: 'dropzyy_order_ring' }); } catch (_) {}
+                            localStorage.setItem('dropzyy_notif_chans_v3', '1');
+                        }
                         await PushNotifications.createChannel({
                             id: 'dropzyy_alerts',
                             name: 'Dropzyy Alerts & Offers',
                             description: 'Order updates, flash deals, and app alerts',
                             importance: 5,
-                            sound: 'default',
                             visibility: 1,
                             vibration: true,
                             lights: true
                         });
-                        let hasBundledOrderRingWav = false;
-                        try {
-                            if (Plugins.App && typeof Plugins.App.getInfo === 'function') {
-                                const appInfo = await Plugins.App.getInfo();
-                                hasBundledOrderRingWav = Number(appInfo && appInfo.build ? appInfo.build : 0) >= 10;
-                            }
-                        } catch (_) {}
-                        const orderChannelCfg = {
+                        const appBuild = await window._getNativeCapacitorBuild();
+                        await PushNotifications.createChannel({
                             id: 'dropzyy_order_ring',
                             name: 'Dropzyy New Order Ring',
-                            description: 'Loud instant ringtone when a new order arrives',
+                            description: 'Instant alert sound when a new order arrives',
                             importance: 5,
                             visibility: 1,
                             vibration: true,
                             lights: true
-                        };
-                        if (hasBundledOrderRingWav) {
-                            orderChannelCfg.sound = 'dropzyy_order_ring';
+                        });
+                        if (appBuild >= 10) {
+                            await PushNotifications.createChannel({
+                                id: 'dropzyy_order_ring_v2',
+                                name: 'Dropzyy Order Bell Ringtone',
+                                description: 'Loud custom bell ringtone when a new order arrives',
+                                importance: 5,
+                                sound: 'dropzyy_order_ring',
+                                visibility: 1,
+                                vibration: true,
+                                lights: true
+                            });
                         }
-                        await PushNotifications.createChannel(orderChannelCfg);
                     }
                 } catch (chanErr) {
                     console.warn('[FCM] createChannel notice:', chanErr);
@@ -13761,6 +13827,8 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
                         const orderId = data.orderId ? String(data.orderId) : '';
                         if (data.type === 'new_order' || (orderId && !orderId.startsWith('ADMIN-ALERT') && !orderId.startsWith('TEST-'))) {
                             const roleStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.role || '').toLowerCase()) || '';
+                            const unameStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.username || '').toLowerCase()) || '';
+                            const isEligible = ['admin', 'sub_admin', 'supplier'].includes(roleStr) || ['admin', 'yash', 'yashpatil'].includes(unameStr);
                             const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
                             const storeTitle = roleStr === 'supplier'
                                 ? (isMandiView ? 'Dropzyy Direct Mandi' : (state.currentUser.supplier_company_name || 'Your Store'))
@@ -13768,7 +13836,7 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
                             if (typeof fetchOrdersFromAPI === 'function') {
                                 try { fetchOrdersFromAPI(); } catch (_) {}
                             }
-                            if (['admin', 'sub_admin', 'supplier'].includes(roleStr) && typeof window.playOrderAlertRing === 'function') {
+                            if (isEligible && typeof window.playOrderAlertRing === 'function') {
                                 window.playOrderAlertRing({
                                     orderId: orderId,
                                     total: isMandiView ? null : (data.total || null),
@@ -13839,7 +13907,11 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
     }
 
     try {
-        const perm = await Notification.requestPermission();
+        let perm = Notification.permission;
+        if (perm === 'default') {
+            if (isSilent) return false;
+            perm = await Notification.requestPermission();
+        }
         if (perm !== 'granted') {
             if (!isSilent) showToast('Notification permission denied by browser settings', 'warning');
             return false;
@@ -13854,19 +13926,21 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
         const keyData = await keyRes.json();
         const applicationServerKey = urlBase64ToUint8Array(keyData.publicKey);
 
-        // Always unsubscribe any old/stale subscription first to get a clean key pair
         let sub = await reg.pushManager.getSubscription();
-        if (sub) {
+        if (sub && !isSilent) {
             try {
                 await sub.unsubscribe();
+                sub = null;
             } catch (unsubErr) {
                 console.warn('Old sub unsubscribe notice:', unsubErr);
             }
         }
-        sub = await reg.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: applicationServerKey
-        });
+        if (!sub) {
+            sub = await reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: applicationServerKey
+            });
+        }
 
         dropzyyPushSubscription = sub;
         const subJson = sub.toJSON();
@@ -21560,16 +21634,8 @@ window._routeNotificationDeepLink = function(targetOrData) {
     }
 };
 
-if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !window._dropzyySwMsgBound) {
-    window._dropzyySwMsgBound = true;
-    navigator.serviceWorker.addEventListener('message', event => {
-        if (event.data && event.data.type === 'DROPZYY_PUSH_OPEN_ORDER') {
-            console.log('[PUSH MESSAGE RECEIVED]', event.data);
-            setTimeout(() => {
-                window._routeNotificationDeepLink(event.data);
-            }, 250);
-        }
-    });
+if (typeof window._bindDropzyySwMessageListener === 'function') {
+    window._bindDropzyySwMessageListener();
 }
 
 function handleNotificationStartupParams() {
