@@ -4270,7 +4270,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.8"></script>
+    <script src="app.js?v=8.9"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>
@@ -4468,6 +4468,7 @@
                     <label for="adminPushSpecificUserSelect" style="display: block; font-size: 0.8rem; font-weight: 800; color: #0369A1; margin-bottom: 6px;">
                         <i class="fa-solid fa-user-check"></i> Choose Registered Supplier or User from List:
                     </label>
+                    <input type="text" id="adminPushSpecificUserSearch" placeholder="🔍 Type name or @username (e.g. Sangita Patil)..." oninput="populatePushUsersDropdown()" style="width: 100%; padding: 8px 12px; margin-bottom: 8px; border: 1.5px solid #BAE6FD; border-radius: 8px; font-size: 0.86rem; background: #FFFFFF; color: #0F172A;">
                     <select id="adminPushSpecificUserSelect" onchange="updatePushPreview()" style="width: 100%; padding: 10px 12px; border: 1.5px solid #7DD3FC; border-radius: 8px; font-size: 0.9rem; font-weight: 700; background: #FFFFFF; color: #0F172A;">
                         <option value="">-- Click to Select User / Supplier --</option>
                     </select>

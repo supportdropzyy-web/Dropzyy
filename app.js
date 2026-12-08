@@ -21221,12 +21221,19 @@ window.handlePushTargetChange = function(targetRole) {
     if (userContainer) {
         userContainer.style.display = (targetRole === 'specific_user') ? 'block' : 'none';
     }
+    if (targetRole === 'specific_user' && typeof syncUsersWithAPI === 'function') {
+        syncUsersWithAPI().then(() => window.populatePushUsersDropdown()).catch(() => {});
+    }
     updatePushPreview();
 };
 
 window.populatePushUsersDropdown = function() {
     const select = document.getElementById('adminPushSpecificUserSelect');
     if (!select) return;
+
+    const prevValue = select.value;
+    const searchIn = document.getElementById('adminPushSpecificUserSearch');
+    const searchTerm = searchIn ? searchIn.value.trim().toLowerCase() : '';
 
     select.innerHTML = '<option value="">-- Click to Select User / Supplier --</option>';
 
@@ -21253,52 +21260,29 @@ window.populatePushUsersDropdown = function() {
         }
     });
 
-    if (suppliers.length > 0) {
+    const matchesSearch = (item) => !searchTerm || item.label.toLowerCase().includes(searchTerm) || item.username.toLowerCase().includes(searchTerm);
+    const appendGroup = (groupLabel, items) => {
+        const filtered = items.filter(matchesSearch);
+        if (filtered.length === 0) return;
         const grp = document.createElement('optgroup');
-        grp.label = '--- Restaurant Suppliers ---';
-        suppliers.forEach(s => {
+        grp.label = groupLabel;
+        filtered.forEach(item => {
             const opt = document.createElement('option');
-            opt.value = s.username;
-            opt.textContent = s.label;
+            opt.value = item.username;
+            opt.textContent = item.label;
             grp.appendChild(opt);
         });
         select.appendChild(grp);
-    }
+    };
 
-    if (riders.length > 0) {
-        const grp = document.createElement('optgroup');
-        grp.label = '--- Delivery Riders ---';
-        riders.forEach(r => {
-            const opt = document.createElement('option');
-            opt.value = r.username;
-            opt.textContent = r.label;
-            grp.appendChild(opt);
-        });
-        select.appendChild(grp);
-    }
+    appendGroup('--- Restaurant Suppliers ---', suppliers);
+    appendGroup('--- Delivery Riders ---', riders);
+    appendGroup('--- Administrators ---', admins);
+    // Show all registered customers with newest accounts first (no 30-item limit)
+    appendGroup('--- Registered Customers ---', customers.slice().reverse());
 
-    if (admins.length > 0) {
-        const grp = document.createElement('optgroup');
-        grp.label = '--- Administrators ---';
-        admins.forEach(a => {
-            const opt = document.createElement('option');
-            opt.value = a.username;
-            opt.textContent = a.label;
-            grp.appendChild(opt);
-        });
-        select.appendChild(grp);
-    }
-
-    if (customers.length > 0) {
-        const grp = document.createElement('optgroup');
-        grp.label = '--- Registered Customers ---';
-        customers.slice(0, 30).forEach(c => {
-            const opt = document.createElement('option');
-            opt.value = c.username;
-            opt.textContent = c.label;
-            grp.appendChild(opt);
-        });
-        select.appendChild(grp);
+    if (prevValue && Array.from(select.options).some(o => o.value === prevValue)) {
+        select.value = prevValue;
     }
 };
 
@@ -21455,8 +21439,12 @@ window.openAdminPushModal = async function() {
     overlay.classList.add('active');
     document.body.classList.add('modal-open');
 
-    // 1. Populate specific user dropdown with all suppliers & users
+    // 1. Populate immediately from cache, then fetch newest registered users live from server
     window.populatePushUsersDropdown();
+    if (typeof syncUsersWithAPI === 'function') {
+        await syncUsersWithAPI();
+        window.populatePushUsersDropdown();
+    }
 
     // 2. Check current device status
     await window.checkCurrentDevicePushStatus();
