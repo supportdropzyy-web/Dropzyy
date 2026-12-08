@@ -36,7 +36,7 @@
     },
     "LocalNotifications": {
       "smallIcon": "ic_stat_dropzyy",
-      "iconColor": "#10B981",
+      "iconColor": "#191A2E",
       "sound": "dropzyy_order_alert_english_10s.mp3"
     },
     "PushNotifications": {

@@ -493,6 +493,14 @@ def get_logo():
             return FileResponse(p, media_type="image/png")
     raise HTTPException(status_code=404, detail="logo.png not found")
 
+@app.get("/dropzyy-notif-badge.png")
+def get_dropzyy_notif_badge():
+    for fn in ("dropzyy-notif-badge.png", "dropzyy-logo.png"):
+        p = _root_asset_path(fn)
+        if os.path.exists(p):
+            return FileResponse(p, media_type="image/png", headers=_PUBLIC_IMG_HEADERS)
+    raise HTTPException(status_code=404, detail="dropzyy-notif-badge.png not found")
+
 @app.get("/rangoli-banner.jpg")
 def get_rangoli_banner_jpg():
     for fn, mt in (("rangoli-banner.jpg", "image/jpeg"), ("uploaded-rangoli.png", "image/png")):
@@ -9001,7 +9009,7 @@ def _send_fcm_push(token: str, payload_dict: dict) -> Tuple[bool, bool, str]:
     title = str(payload_dict.get("title") or "Dropzyy Alert")
     body = str(payload_dict.get("body") or "New update from Dropzyy!")
     target_url = str(payload_dict.get("url") or "/")
-    resolved_image = _resolve_fcm_image_url(payload_dict.get("image"))
+    resolved_image = _resolve_fcm_image_url(payload_dict.get("image") or "/dropzyy-notif-badge.png")
 
     data_map = {
         "title": title,
@@ -9027,7 +9035,7 @@ def _send_fcm_push(token: str, payload_dict: dict) -> Tuple[bool, bool, str]:
             ttl=datetime.timedelta(seconds=86400),
             notification=messaging.AndroidNotification(
                 channel_id="dropzyy_alerts",
-                color="#10B981",
+                color="#191A2E",
                 sound="default",
             ),
         ),
