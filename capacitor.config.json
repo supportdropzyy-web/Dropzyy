@@ -8,7 +8,8 @@
   },
   "server": {
     "url": "https://freshkart-9j9b.onrender.com",
-    "cleartext": true,
+    "cleartext": false,
+    "errorPath": "offline.html",
     "allowNavigation": [
       "www.dropzyy.in",
       "dropzyy.in",

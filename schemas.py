@@ -597,3 +597,9 @@ class AdminWalletSendRequest(BaseModel):
     expiry_days: Optional[int] = Field(None, ge=1, le=730)
     reason: Optional[str] = ""
     send_push: bool = False
+
+
+class SelfDeleteAccountRequest(BaseModel):
+    password: str = Field(..., min_length=1, max_length=128)
+    identifier: Optional[str] = Field(None, max_length=128)
+    reason: Optional[str] = Field("", max_length=240)

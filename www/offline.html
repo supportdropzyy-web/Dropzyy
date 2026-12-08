@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>No Internet Connection — Dropzyy</title>
+<style>
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(135deg, #ECFDF5 0%, #F8FAFC 100%);
+    color: #0F172A;
+    box-sizing: border-box;
+  }
+  .card {
+    max-width: 380px;
+    width: 100%;
+    background: #FFFFFF;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 20px;
+    padding: 28px 22px;
+    text-align: center;
+    box-shadow: 0 14px 30px rgba(15, 23, 42, 0.08);
+  }
+  .logo {
+    width: 68px;
+    height: 68px;
+    object-fit: contain;
+    margin-bottom: 10px;
+  }
+  h1 {
+    font-size: 1.25rem;
+    margin: 0 0 8px 0;
+    color: #0F172A;
+  }
+  p {
+    font-size: 0.9rem;
+    color: #475569;
+    line-height: 1.5;
+    margin: 0 0 20px 0;
+  }
+  button {
+    width: 100%;
+    padding: 13px 18px;
+    border: none;
+    border-radius: 12px;
+    background: #059669;
+    color: #FFFFFF;
+    font-size: 0.96rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <img src="dropzyy-logo.png" alt="Dropzyy" class="logo" onerror="this.style.display='none'">
+    <h1>You Are Offline</h1>
+    <p>Dropzyy needs an active internet connection to load live menus, groceries, and delivery availability. Please turn on Mobile Data or Wi-Fi and try again.</p>
+    <button type="button" onclick="window.location.href='https://freshkart-9j9b.onrender.com'">Retry Connection</button>
+  </div>
+</body>
+</html>

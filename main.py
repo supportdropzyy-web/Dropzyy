@@ -27,7 +27,7 @@ from email.mime.application import MIMEApplication
 from typing import List, Optional, Dict, Any, Tuple
 from pydantic import BaseModel
 from fastapi import FastAPI, Depends, HTTPException, status, Query, Response, Request, Body, UploadFile, File
-from fastapi.responses import Response, FileResponse
+from fastapi.responses import Response, FileResponse, HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -539,6 +539,186 @@ def read_index():
     if os.path.exists(index_path):
         return FileResponse(index_path, media_type="text/html", headers=_NO_CACHE_HEADERS)
     return {"message": "Dropzyy Instant Delivery API Server Running"}
+
+
+@app.get("/privacy-policy", response_class=HTMLResponse)
+def get_privacy_policy():
+    """Public Privacy Policy page required for Google Play Store listing and in-app disclosure."""
+    html = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Privacy Policy — Dropzyy</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #F8FAFC; color: #1E293B; margin: 0; padding: 20px 14px; line-height: 1.65; }
+  .card { max-width: 780px; margin: 0 auto; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 16px; padding: 26px 24px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06); }
+  .badge { display: inline-block; background: #ECFDF5; color: #065F46; font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; border: 1px solid #A7F3D0; }
+  h1 { color: #0F172A; font-size: 1.55rem; margin: 10px 0 4px 0; }
+  h2 { color: #065F46; font-size: 1.08rem; margin: 20px 0 6px 0; border-bottom: 1px solid #E2E8F0; padding-bottom: 4px; }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li { margin-bottom: 6px; }
+  .actions { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn { display: inline-block; padding: 10px 16px; border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 0.9rem; }
+  .btn-primary { background: #059669; color: #FFFFFF; }
+  .btn-danger { background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">DROPZYY INSTANT DELIVERY</span>
+    <h1>Privacy Policy</h1>
+    <p style="color:#64748B; font-size:0.9rem;">Last updated: December 2026 • Support: <a href="mailto:supportdropzyy@gmail.com">supportdropzyy@gmail.com</a></p>
+
+    <p>Dropzyy (&ldquo;we&rdquo;, &ldquo;our&rdquo;, &ldquo;us&rdquo;) operates the Dropzyy mobile app and web platform for local hotel food, groceries, kirana essentials, and parchi orders. This Privacy Policy explains what information we collect, why we collect it, and how you control it.</p>
+
+    <h2>1. Information We Collect</h2>
+    <ul>
+      <li><strong>Account &amp; Contact Info:</strong> Full name, email address, username, mobile number, and encrypted account password.</li>
+      <li><strong>Delivery &amp; Location Info:</strong> Street address, village/city, pincode, and optional GPS coordinates (only when you grant permission to detect delivery availability).</li>
+      <li><strong>Order &amp; Wallet Activity:</strong> Ordered items, order status, transaction records, and Dropzyy Coins loyalty balances/redemptions.</li>
+      <li><strong>Device &amp; Push Notification Tokens:</strong> Device identifier and Firebase Cloud Messaging (FCM) / Web Push tokens used strictly to deliver real-time order updates and store alerts.</li>
+      <li><strong>Uploaded Photos:</strong> Customer Kirana Parchi photos or store catalog images voluntarily uploaded within the app.</li>
+    </ul>
+
+    <h2>2. How We Use Your Information</h2>
+    <ul>
+      <li>To confirm, prepare, dispatch, and deliver your food and kirana orders to the right address.</li>
+      <li>To send real-time order status updates, cancellation alerts, and promotional Dropzyy Coins notifications.</li>
+      <li>To calculate delivery charges, eligibility, and prevent fraudulent Cash-on-Delivery (COD) abuse.</li>
+    </ul>
+
+    <h2>3. Data Sharing &amp; Security</h2>
+    <ul>
+      <li>All traffic between the Dropzyy app and our servers is encrypted using HTTPS/TLS. Passwords are stored using bcrypt hashing.</li>
+      <li>We <strong>never sell</strong> customer personal information to third-party advertisers or data brokers.</li>
+      <li>Customer contact and address details are shared strictly with the fulfilling local store/delivery team needed to complete your order (and masked in standard partner views where configured).</li>
+    </ul>
+
+    <h2>4. Account Deletion &amp; Data Retention</h2>
+    <p>You can permanently delete your customer account at any time directly inside the Dropzyy app (<em>My Profile &rarr; Delete Account</em>) or online via our web deletion portal. Deleting your account immediately erases your profile, saved addresses, push notification tokens, cart, wishlist, and active Dropzyy Coins. Anonymized invoice totals for past completed orders may be retained strictly for partner settlement and tax compliance.</p>
+
+    <div class="actions">
+      <a href="/" class="btn btn-primary">Back to Dropzyy</a>
+      <a href="/delete-account" class="btn btn-danger">Delete My Account</a>
+    </div>
+  </div>
+</body>
+</html>"""
+    return HTMLResponse(content=html, headers=dict(_NO_CACHE_HEADERS))
+
+
+@app.get("/delete-account", response_class=HTMLResponse)
+def get_delete_account_portal():
+    """Public web Account Deletion portal required for Google Play Data Safety compliance."""
+    html = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Delete Account — Dropzyy</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #F8FAFC; color: #1E293B; margin: 0; padding: 20px 14px; line-height: 1.55; }
+  .card { max-width: 540px; margin: 0 auto; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 16px; padding: 24px 22px; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.07); }
+  h1 { color: #0F172A; font-size: 1.45rem; margin: 0 0 6px 0; }
+  .warn { background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B; border-radius: 10px; padding: 12px 14px; font-size: 0.88rem; margin: 14px 0; }
+  .info { background: #EFF6FF; border: 1px solid #BFDBFE; color: #1E3A8A; border-radius: 10px; padding: 12px 14px; font-size: 0.86rem; margin: 12px 0; }
+  label { display: block; font-size: 0.86rem; font-weight: 700; margin: 12px 0 5px 0; color: #0F172A; }
+  input[type="text"], input[type="password"], textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1.5px solid #CBD5E1; border-radius: 9px; font-size: 0.95rem; font-family: inherit; }
+  .chk-row { display: flex; align-items: flex-start; gap: 8px; margin: 14px 0; font-size: 0.86rem; color: #334155; cursor: pointer; }
+  button { width: 100%; padding: 12px; border: none; border-radius: 10px; background: #DC2626; color: #FFFFFF; font-size: 0.96rem; font-weight: 800; cursor: pointer; }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
+  .msg { margin-top: 12px; padding: 10px 12px; border-radius: 9px; font-size: 0.88rem; font-weight: 700; display: none; }
+  .msg.ok { display: block; background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
+  .msg.err { display: block; background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
+  .links { margin-top: 18px; display: flex; justify-content: space-between; font-size: 0.85rem; }
+  .links a { color: #059669; font-weight: 700; text-decoration: none; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Delete Your Dropzyy Account</h1>
+    <p style="color:#475569; font-size:0.9rem; margin:0 0 10px 0;">Submit this form to permanently delete your Dropzyy customer account, or open the Dropzyy app &rarr; <strong>My Profile &rarr; Delete Account</strong>.</p>
+
+    <div class="warn">
+      <strong>Deleted immediately &amp; permanently:</strong>
+      <ul style="margin:6px 0 0 18px; padding:0;">
+        <li>Account profile, username, email, mobile number &amp; password</li>
+        <li>Saved delivery addresses, active sessions &amp; push alert tokens</li>
+        <li>Shopping cart, wishlist &amp; remaining Dropzyy Wallet Coins</li>
+      </ul>
+    </div>
+
+    <div class="info">
+      <strong>Order safety &amp; retention notice:</strong> Active orders in progress must finish or be cancelled before deletion. Completed/cancelled order invoice amounts stay anonymized (all customer contact &amp; street address scrubbed) strictly for store payout &amp; tax accounting.
+    </div>
+
+    <form id="webDeleteAcctForm">
+      <label for="delIdent">Username, Email, or Mobile Number</label>
+      <input type="text" id="delIdent" required placeholder="e.g. rahul@gmail.com or @username">
+
+      <label for="delPass">Account Password</label>
+      <input type="password" id="delPass" required placeholder="Enter your current password">
+
+      <label for="delReason">Reason (Optional)</label>
+      <input type="text" id="delReason" maxlength="200" placeholder="Optional feedback">
+
+      <label class="chk-row">
+        <input type="checkbox" id="delConfirmChk" required style="margin-top:3px;">
+        <span>I understand this permanently deletes my account, saved addresses, and remaining Dropzyy Wallet Coins.</span>
+      </label>
+
+      <button type="submit" id="delSubmitBtn">Permanently Delete My Account</button>
+    </form>
+
+    <div id="delResultMsg" class="msg"></div>
+
+    <div class="links">
+      <a href="/">&larr; Back to Dropzyy</a>
+      <a href="/privacy-policy">Privacy Policy</a>
+    </div>
+  </div>
+  <script>
+    document.getElementById('webDeleteAcctForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      var btn = document.getElementById('delSubmitBtn');
+      var msg = document.getElementById('delResultMsg');
+      msg.className = 'msg';
+      msg.textContent = '';
+      if (!document.getElementById('delConfirmChk').checked) return;
+      btn.disabled = true;
+      btn.textContent = 'Deleting Account...';
+      try {
+        var res = await fetch('/api/auth/delete-account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            identifier: document.getElementById('delIdent').value.trim(),
+            password: document.getElementById('delPass').value,
+            reason: document.getElementById('delReason').value.trim()
+          })
+        });
+        var data = await res.json().catch(function() { return {}; });
+        if (res.ok && data.ok) {
+          msg.className = 'msg ok';
+          msg.textContent = data.message || 'Your account and personal data have been permanently deleted.';
+          document.getElementById('webDeleteAcctForm').reset();
+        } else {
+          msg.className = 'msg err';
+          msg.textContent = data.detail || 'Could not delete account. Check your credentials.';
+        }
+      } catch (err) {
+        msg.className = 'msg err';
+        msg.textContent = 'Network error. Please try again.';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Permanently Delete My Account';
+      }
+    });
+  </script>
+</body>
+</html>"""
+    return HTMLResponse(content=html, headers=dict(_NO_CACHE_HEADERS))
 
 @app.get("/style.css")
 def get_css(request: Request):
@@ -3782,6 +3962,225 @@ def get_current_user_profile(
         raise HTTPException(status_code=404, detail="User profile not found")
 
     return user
+
+
+def _execute_customer_self_deletion(
+    identifier: str,
+    plain_password: str,
+    reason: str,
+    db: Session,
+) -> Dict[str, Any]:
+    """Verify credentials, enforce active-order/role safety, and erase user PII across SQLite & MongoDB."""
+    raw_ident = str(identifier or "").strip()
+    if raw_ident.startswith("@"):
+        raw_ident = raw_ident[1:].strip()
+    if not raw_ident or not plain_password:
+        raise HTTPException(status_code=400, detail="Account identifier and password are required.")
+
+    clean_low = raw_ident.lower()
+    digits = re.sub(r"\D", "", raw_ident)
+    phone10 = digits[-10:] if len(digits) >= 10 else ""
+
+    # 1. Locate user across SQLite + MongoDB Atlas
+    sql_user = db.query(models.User).filter(
+        (models.User.username.ilike(clean_low)) |
+        (models.User.email.ilike(clean_low)) |
+        (models.User.phone == raw_ident)
+    ).first()
+    if not sql_user and phone10:
+        for cand in db.query(models.User).filter(models.User.phone.isnot(None)).all():
+            c_digits = re.sub(r"\D", "", str(cand.phone or ""))
+            if len(c_digits) >= 10 and c_digits[-10:] == phone10:
+                sql_user = cand
+                break
+
+    m_user = None
+    if mongo_db.is_mongo_active():
+        try:
+            mdb = mongo_db.get_mongo_db()
+            if mdb is not None:
+                or_q = [
+                    {"username": {"$regex": f"^{re.escape(raw_ident)}$", "$options": "i"}},
+                    {"email": {"$regex": f"^{re.escape(raw_ident)}$", "$options": "i"}},
+                ]
+                if phone10:
+                    or_q.append({"phone": {"$regex": f"{re.escape(phone10)}$"}})
+                m_user = mdb.users.find_one({"$or": or_q})
+        except Exception as e:
+            print(f"[SELF DELETE LOOKUP MONGO ERR]: {e}")
+
+    if not sql_user and not m_user:
+        raise HTTPException(status_code=401, detail="Invalid account credentials.")
+
+    # 2. Verify password against authoritative hash
+    pw_ok = False
+    if m_user and m_user.get("password_hash") and auth.verify_password(plain_password, m_user["password_hash"]):
+        pw_ok = True
+    if not pw_ok and sql_user and sql_user.password_hash and auth.verify_password(plain_password, sql_user.password_hash):
+        pw_ok = True
+    if not pw_ok:
+        raise HTTPException(status_code=401, detail="Incorrect password. Please try again.")
+
+    uname = str((m_user or {}).get("username") or (sql_user.username if sql_user else "")).strip()
+    role = str((m_user or {}).get("role") or (sql_user.role if sql_user else "customer")).strip().lower()
+    email_val = str((m_user or {}).get("email") or (sql_user.email if sql_user else "") or "").strip().lower()
+    uid_val = (m_user or {}).get("id") or (sql_user.id if sql_user else None)
+
+    if role in ("admin", "sub_admin", "supplier") or uname.lower() in ("admin", "dropzyymandi", "dropzyy_direct"):
+        raise HTTPException(
+            status_code=403,
+            detail="Admin and partner store accounts cannot be self-deleted. Contact supportdropzyy@gmail.com."
+        )
+
+    # 3. Prevent deletion while any order is still in-flight
+    terminal_statuses = {"delivered", "cancelled", "canceled", "rejected", "refunded"}
+    id_cands_raw = [x for x in {uname, uname.lower(), str(uid_val) if uid_val is not None else ""} if x]
+    id_cands_low = {x.lower() for x in id_cands_raw}
+
+    if mongo_db.is_mongo_active():
+        try:
+            mdb = mongo_db.get_mongo_db()
+            if mdb is not None and id_cands_low:
+                id_rx_list = [re.compile(f"^{re.escape(x)}$", re.IGNORECASE) for x in id_cands_low]
+                m_orders = list(mdb.orders.find({"$or": [{"userId": {"$in": id_rx_list}}, {"user_id": {"$in": id_rx_list}}]}))
+                for mo in m_orders:
+                    st = str(mo.get("status") or "Placed").strip().lower()
+                    if st not in terminal_statuses:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=f"Order #{mo.get('id', 'Active')} is currently '{mo.get('status', 'In Progress')}'. Please wait until it is delivered or cancelled before deleting your account."
+                        )
+        except HTTPException:
+            raise
+        except Exception as e:
+            print(f"[SELF DELETE ORDER CHECK MONGO ERR]: {e}")
+
+    if id_cands_low:
+        for so in db.query(models.Order).filter(or_(*(models.Order.user_id.ilike(k) for k in id_cands_low))).all():
+            st = str(so.status or "Placed").strip().lower()
+            if st not in terminal_statuses:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Order #{so.id} is currently '{so.status}'. Please wait until it is delivered or cancelled before deleting your account."
+                )
+
+    anon_tag = f"deleted_{hashlib.sha256(uname.lower().encode('utf-8')).hexdigest()[:12]}"
+    uname_low = uname.lower()
+
+    # 4. Scrub / delete across MongoDB Atlas
+    if mongo_db.is_mongo_active():
+        try:
+            mdb = mongo_db.get_mongo_db()
+            if mdb is not None:
+                user_rx = {"$regex": f"^{re.escape(uname_low)}$", "$options": "i"}
+                id_rx_list = [re.compile(f"^{re.escape(x)}$", re.IGNORECASE) for x in id_cands_low]
+                # Anonymize past completed/cancelled order PII while preserving settlement totals
+                for mo in mdb.orders.find({"$or": [{"user_id": {"$in": id_rx_list}}, {"userId": {"$in": id_rx_list}}]}):
+                    deliv = dict(mo.get("delivery") or {}) if isinstance(mo.get("delivery"), dict) else {}
+                    deliv["fullName"] = "Deleted Account"
+                    if "name" in deliv:
+                        deliv["name"] = "Deleted Account"
+                    deliv["phone"] = "Deleted"
+                    deliv["address"] = "[Removed]"
+                    deliv["email"] = ""
+                    mdb.orders.update_one(
+                        {"_id": mo["_id"]},
+                        {"$set": {"user_id": anon_tag, "userId": anon_tag, "delivery": deliv}}
+                    )
+
+                mdb.device_sessions.delete_many({"$or": [{"username": user_rx}, {"user_id": {"$in": id_cands_raw}}]})
+                mdb.push_subscriptions.delete_many({"$or": [{"username": user_rx}, {"user_id": uid_val}]})
+                mdb.cart.delete_many({"user_id": {"$in": id_rx_list}})
+                mdb.wishlist.delete_many({"user_id": {"$in": id_rx_list}})
+                mdb.wallet_buckets.delete_many({"user_key": {"$in": list({uname_low, str(uid_val or "").lower()} - {""})}})
+                mdb.wallet_transactions.delete_many({"user_key": {"$in": list({uname_low, str(uid_val or "").lower()} - {""})}})
+                mdb.product_ratings.delete_many({"$or": [{"username": user_rx}, {"user_id": {"$in": id_rx_list}}]})
+                del_clauses = [{"username": user_rx}]
+                if email_val:
+                    del_clauses.append({"email": {"$regex": f"^{re.escape(email_val)}$", "$options": "i"}})
+                if uid_val is not None:
+                    del_clauses.append({"id": uid_val})
+                mdb.users.delete_many({"$or": del_clauses})
+        except Exception as e:
+            print(f"[SELF DELETE MONGO ERR]: {e}")
+
+    # 5. Scrub / delete across SQLite
+    try:
+        wallet_keys = [k for k in {uname_low, str(uid_val or "").lower()} if k]
+        if id_cands_low:
+            for so in db.query(models.Order).filter(or_(*(models.Order.user_id.ilike(k) for k in id_cands_low))).all():
+                so.user_id = anon_tag
+                if so.delivery_json:
+                    try:
+                        d_obj = json.loads(so.delivery_json)
+                        if isinstance(d_obj, dict):
+                            d_obj["fullName"] = "Deleted Account"
+                            if "name" in d_obj:
+                                d_obj["name"] = "Deleted Account"
+                            d_obj["phone"] = "Deleted"
+                            d_obj["address"] = "[Removed]"
+                            d_obj["email"] = ""
+                            so.delivery_json = json.dumps(d_obj)
+                    except Exception:
+                        pass
+
+            db.query(models.CartItem).filter(or_(*(models.CartItem.user_id.ilike(k) for k in id_cands_low))).delete(synchronize_session=False)
+            db.query(models.WishlistItem).filter(or_(*(models.WishlistItem.user_id.ilike(k) for k in id_cands_low))).delete(synchronize_session=False)
+            db.query(models.ProductRating).filter(
+                (models.ProductRating.username.ilike(uname_low)) | or_(*(models.ProductRating.user_id.ilike(k) for k in id_cands_low))
+            ).delete(synchronize_session=False)
+        if wallet_keys:
+            db.query(models.WalletRewardBucket).filter(models.WalletRewardBucket.user_key.in_(wallet_keys)).delete(synchronize_session=False)
+            db.query(models.WalletTransaction).filter(models.WalletTransaction.user_key.in_(wallet_keys)).delete(synchronize_session=False)
+        if uid_val is not None and str(uid_val).isdigit():
+            uid_int = int(uid_val)
+            db.query(models.PushSubscription).filter(
+                (models.PushSubscription.user_id == uid_int) | (models.PushSubscription.username.ilike(uname_low))
+            ).delete(synchronize_session=False)
+            db.query(models.UserDeviceSession).filter(models.UserDeviceSession.user_id == uid_int).delete(synchronize_session=False)
+        else:
+            db.query(models.PushSubscription).filter(models.PushSubscription.username.ilike(uname_low)).delete(synchronize_session=False)
+
+        if sql_user:
+            db.delete(sql_user)
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"[SELF DELETE SQLITE ERR]: {e}")
+        raise HTTPException(status_code=500, detail="Could not complete account deletion. Please try again.")
+
+    return {
+        "ok": True,
+        "deleted_username": uname,
+        "message": "Your Dropzyy account and personal information have been permanently deleted.",
+    }
+
+
+@app.delete("/api/auth/me")
+def delete_current_user_account(
+    payload: schemas.SelfDeleteAccountRequest,
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_authenticated_user),
+):
+    """In-app self-serve account deletion for authenticated customers."""
+    uname = str(caller.get("username") or caller.get("email") or caller.get("sub") or "").strip()
+    return _execute_customer_self_deletion(uname, payload.password, payload.reason or "", db)
+
+
+@app.post("/api/auth/delete-account")
+def delete_account_from_web_portal(
+    payload: schemas.SelfDeleteAccountRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Public web portal self-serve account deletion (Play Console Data Safety deletion link)."""
+    client_ip = request.client.host if request.client else "unknown"
+    if not check_rate_limit(f"del_acct_{client_ip}", limit=8, window_sec=60):
+        raise HTTPException(status_code=429, detail="Too many requests. Please wait a minute and try again.")
+    ident = str(payload.identifier or "").strip()
+    if not ident:
+        raise HTTPException(status_code=400, detail="Please enter your username, email, or mobile number.")
+    return _execute_customer_self_deletion(ident, payload.password, payload.reason or "", db)
 
 @app.put("/api/auth/profile/address", response_model=schemas.UserResponse)
 def update_user_address(

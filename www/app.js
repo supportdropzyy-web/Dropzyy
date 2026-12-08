@@ -5954,6 +5954,15 @@ window.openProfileAddressModal = function() {
         window._syncProfileWalletCard();
     }
 
+    const delSection = document.getElementById('profileDeleteAccountSection');
+    if (delSection) {
+        const curRole = String(state.currentUser.role || 'customer').toLowerCase();
+        delSection.classList.toggle('hidden', ['admin', 'sub_admin', 'supplier'].includes(curRole));
+    }
+    if (typeof window.toggleDeleteAccountConfirm === 'function') {
+        window.toggleDeleteAccountConfirm(false);
+    }
+
     const saved = (typeof getSavedUserAddress === 'function' ? getSavedUserAddress(state.currentUser.username) : null) || state.currentUser.address || {};
     const fullName = saved.fullName || state.currentUser.full_name || '';
     const phone = saved.phone || state.currentUser.phone || '';
@@ -23858,6 +23867,83 @@ window.saveAdminWalletConfig = async function(e) {
         }
     } catch (err) {
         showToast('Error saving wallet settings.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
+// ==============================================================================
+// IN-APP CUSTOMER SELF-DELETE ACCOUNT (GOOGLE PLAY COMPLIANCE)
+// ==============================================================================
+window.toggleDeleteAccountConfirm = function(show) {
+    const form = document.getElementById('profileDeleteConfirmForm');
+    const openBtn = document.getElementById('openDeleteAcctConfirmBtn');
+    const errEl = document.getElementById('deleteAcctErrorNotice');
+    const pwEl = document.getElementById('deleteAcctPassword');
+    const txtEl = document.getElementById('deleteAcctConfirmText');
+    if (errEl) {
+        errEl.style.display = 'none';
+        errEl.textContent = '';
+    }
+    if (form) form.classList.toggle('hidden', !show);
+    if (openBtn) openBtn.classList.toggle('hidden', Boolean(show));
+    if (!show) {
+        if (pwEl) pwEl.value = '';
+        if (txtEl) txtEl.value = '';
+    }
+};
+
+window.handleDeleteMyAccountSubmit = async function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!state.currentUser) return;
+    const pwEl = document.getElementById('deleteAcctPassword');
+    const txtEl = document.getElementById('deleteAcctConfirmText');
+    const errEl = document.getElementById('deleteAcctErrorNotice');
+    const btn = document.getElementById('deleteAcctSubmitBtn');
+
+    const showErr = (msg) => {
+        if (errEl) {
+            errEl.textContent = msg;
+            errEl.style.display = 'block';
+        }
+        showToast(msg, 'error');
+    };
+
+    const pw = pwEl ? pwEl.value : '';
+    const txt = (txtEl ? txtEl.value : '').trim().toUpperCase();
+    if (!pw) {
+        showErr('Please enter your current password.');
+        return;
+    }
+    if (txt !== 'DELETE') {
+        showErr('Please type DELETE in capital letters to confirm.');
+        return;
+    }
+
+    const token = state.currentUser.access_token || state.currentUser.token || '';
+    if (btn) btn.disabled = true;
+    if (errEl) errEl.style.display = 'none';
+
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/auth/me`, {
+            method: 'DELETE',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            },
+            body: JSON.stringify({ password: pw, reason: 'In-app customer deletion' })
+        }, 12000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (res && res.ok && data.ok) {
+            showToast('Your account and personal data have been permanently deleted.', 'success');
+            if (typeof window.logoutUser === 'function') {
+                window.logoutUser();
+            }
+        } else {
+            showErr(data.detail || 'Could not delete account. Please verify your password.');
+        }
+    } catch (err) {
+        showErr('Network error while deleting account. Please try again.');
     } finally {
         if (btn) btn.disabled = false;
     }

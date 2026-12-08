@@ -2429,6 +2429,12 @@
                 <i class="fa-solid fa-right-to-bracket" id="loginSubmitBtnIcon"></i>
             </button>
             <div id="loginStatusNotice" style="margin-top: 10px; font-size: 0.82rem; text-align: center; display: none; padding: 6px 10px; border-radius: 8px;"></div>
+            <div style="margin-top: 12px; text-align: center; font-size: 0.76rem; color: #64748B;">
+                By continuing, you agree to our
+                <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" style="color: #059669; font-weight: 700; text-decoration: none;">Privacy Policy</a>
+                &bull;
+                <a href="/delete-account" target="_blank" rel="noopener noreferrer" style="color: #64748B; font-weight: 600; text-decoration: underline;">Delete Account</a>
+            </div>
         </form>
 
         <!-- Register Form -->
@@ -3073,6 +3079,43 @@
                 </button>
             </div>
         </form>
+
+        <!-- Customer Self-Serve Account Deletion & Privacy Disclosure (Google Play Compliance) -->
+        <div id="profileDeleteAccountSection" style="margin-top: 18px; padding: 12px 14px; background: #FEF2F2; border: 1.5px solid #FECACA; border-radius: 12px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                <div>
+                    <div style="font-weight: 800; font-size: 0.88rem; color: #991B1B;">
+                        <i class="fa-solid fa-user-xmark"></i> Account Privacy &amp; Deletion
+                    </div>
+                    <div style="font-size: 0.76rem; color: #7F1D1D;">
+                        Permanently delete your account, saved addresses &amp; Wallet Coins.
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" style="font-size: 0.78rem; font-weight: 700; color: #047857; text-decoration: underline;">Privacy Policy</a>
+                    <button type="button" id="openDeleteAcctConfirmBtn" onclick="window.toggleDeleteAccountConfirm(true)" style="background: #FFFFFF; color: #DC2626; border: 1.5px solid #FCA5A5; border-radius: 8px; padding: 6px 11px; font-size: 0.78rem; font-weight: 800; cursor: pointer;">
+                        Delete My Account
+                    </button>
+                </div>
+            </div>
+
+            <form id="profileDeleteConfirmForm" class="hidden" onsubmit="window.handleDeleteMyAccountSubmit(event)" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #FCA5A5;">
+                <p style="font-size: 0.77rem; color: #991B1B; margin: 0 0 8px 0; font-weight: 600;">
+                    Active orders must be delivered or cancelled first. Remaining Dropzyy Wallet Coins and saved addresses will be permanently erased.
+                </p>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-bottom: 8px;">
+                    <input type="password" id="deleteAcctPassword" required placeholder="Current password" style="padding: 8px 10px; border: 1px solid #FCA5A5; border-radius: 8px; font-size: 0.84rem; background: #FFFFFF;">
+                    <input type="text" id="deleteAcctConfirmText" required placeholder="Type DELETE to confirm" style="padding: 8px 10px; border: 1px solid #FCA5A5; border-radius: 8px; font-size: 0.84rem; background: #FFFFFF;">
+                </div>
+                <div id="deleteAcctErrorNotice" style="display: none; font-size: 0.78rem; font-weight: 700; color: #B91C1C; margin-bottom: 8px;"></div>
+                <div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;">
+                    <button type="button" onclick="window.toggleDeleteAccountConfirm(false)" class="btn btn-secondary btn-sm">Keep Account</button>
+                    <button type="submit" id="deleteAcctSubmitBtn" style="background: #DC2626; color: #FFFFFF; border: none; border-radius: 8px; padding: 7px 14px; font-size: 0.8rem; font-weight: 800; cursor: pointer;">
+                        Confirm Permanent Delete
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 
     <!-- Datalist for Serviceable Cities Autocomplete -->
@@ -4326,6 +4369,8 @@
                     <li><a href="#" onclick="openBookingTrackingModal(); return false;"><i class="fa-solid fa-truck-fast"></i> Track Live Order</a></li>
                     <li><a href="#" onclick="openSupportModal(); return false;"><i class="fa-solid fa-headset"></i> 24/7 Support Activity</a></li>
                     <li><a href="#" onclick="openRefundPolicyModal(); return false;"><i class="fa-solid fa-rotate-left"></i> Return & Refund Policy</a></li>
+                    <li><a href="/privacy-policy" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-shield-halved"></i> Privacy Policy</a></li>
+                    <li><a href="/delete-account" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-user-xmark"></i> Delete Account</a></li>
                 </ul>
             </div>
         </div>
@@ -4347,7 +4392,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.18"></script>
+    <script src="app.js?v=8.19"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>
