@@ -1837,9 +1837,11 @@ async function syncWishlistFromDB() {
 
 async function syncUserDataFromDB() {
     if (!state.currentUser) return;
-    await syncCartFromDB();
-    await syncWishlistFromDB();
-    await fetchOrdersFromAPI();
+    await Promise.allSettled([
+        fetchOrdersFromAPI(),
+        syncCartFromDB(),
+        syncWishlistFromDB(),
+    ]);
 }
 
 window.getCategorySegment = function(cat) {
@@ -14450,9 +14452,13 @@ window.updateNotificationBadgeUI = function() {
     }
 };
 
-window.openLiveNotificationModal = function() {
+window.openLiveNotificationModal = async function(focusOrderId = '') {
     closeModals();
-    stopOrderAlertRing(); // Stop 10-second alarm sound when clicked!
+    stopOrderAlertRing(); // Stop alarm sound when clicked!
+
+    if (focusOrderId) {
+        window._focusedPushOrderId = String(focusOrderId).trim();
+    }
 
     const overlay = document.getElementById('liveNotificationOverlay');
     const modal = document.getElementById('liveNotificationModal');
@@ -14461,7 +14467,30 @@ window.openLiveNotificationModal = function() {
         modal.classList.add('active');
     }
 
-    renderLiveNotificationsList();
+    const listEl = document.getElementById('liveNotificationsList');
+    const targetId = window._focusedPushOrderId || '';
+    const hasOrders = Array.isArray(state.ordersHistory) && state.ordersHistory.length > 0;
+    const hasTargetOrder = !targetId || (hasOrders && state.ordersHistory.some(o => String(o.id) === targetId));
+
+    if (!hasOrders && listEl) {
+        listEl.innerHTML = `<div style="padding: 28px; text-align: center; color: #475569; font-weight: 600;"><i class="fa-solid fa-spinner fa-spin" style="font-size: 1.8rem; margin-bottom: 10px; color: #059669; display: block;"></i>Loading incoming order${targetId ? ' #' + window._escParchiHtml(targetId) : 's'}...</div>`;
+    } else {
+        renderLiveNotificationsList();
+    }
+
+    // Wait briefly for auth restoration on cold boot if needed, then force-fetch live orders from backend
+    if (!state.currentUser) {
+        for (let i = 0; i < 15 && !state.currentUser; i++) {
+            await new Promise(r => setTimeout(r, 100));
+        }
+    }
+    if (state.currentUser) {
+        await fetchOrdersFromAPI(!hasTargetOrder);
+    }
+
+    if (modal && modal.classList.contains('active')) {
+        renderLiveNotificationsList();
+    }
 
     // Clear unread count badge on open
     unreadOrdersList = [];
@@ -14683,6 +14712,15 @@ function renderLiveNotificationsList() {
         allOrders = allOrders.filter(o => (o.items || []).some(item => isItemFromSupplier(item)));
     }
 
+    const focusId = window._focusedPushOrderId ? String(window._focusedPushOrderId).trim() : '';
+    if (focusId && allOrders.length > 1) {
+        const idx = allOrders.findIndex(o => String(o.id) === focusId);
+        if (idx > 0) {
+            const [targetOrd] = allOrders.splice(idx, 1);
+            allOrders.unshift(targetOrd);
+        }
+    }
+
     if (allOrders.length === 0) {
         container.innerHTML = '<div style="padding: 24px; text-align: center; color: #64748B;"><i class="fa-solid fa-bell-slash" style="font-size: 2rem; margin-bottom: 8px; color: #CBD5E1; display: block;"></i> No incoming orders found for your supplier products.</div>';
         return;
@@ -14691,6 +14729,7 @@ function renderLiveNotificationsList() {
     container.innerHTML = `
         <div style="display: flex; flex-direction: column; gap: 12px;">
             ${allOrders.map(o => {
+                const isFocusedOrd = Boolean(focusId && String(o.id) === focusId);
                 const relevantItems = isSupplierRole 
                     ? (o.items || []).filter(i => isItemFromSupplier(i)) 
                     : (o.items || []);
@@ -14705,7 +14744,7 @@ function renderLiveNotificationsList() {
                 const oTimeLeft = getOrderCancellationTimeLeft(o);
 
                 return `
-                    <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 12px; padding: 14px; position: relative;">
+                    <div style="background: ${isFocusedOrd ? '#ECFDF5' : '#F8FAFC'}; border: ${isFocusedOrd ? '2px solid #059669' : '1px solid #CBD5E1'}; border-radius: 12px; padding: 14px; position: relative;">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; flex-wrap: wrap; gap: 8px;">
                             <div>
                                 <h4 style="margin: 0; color: #0F172A; font-size: 1rem; display: flex; align-items: center; gap: 8px;">
@@ -14758,12 +14797,16 @@ function renderLiveNotificationsList() {
     startCancellationCountdownTicker();
 }
 
-async function fetchOrdersFromAPI() {
+async function fetchOrdersFromAPI(forceFresh = false) {
     // 0. Only authenticated users can access order streams
     if (!state.currentUser) {
         return;
     }
+    if (window._inFlightOrdersFetch && !forceFresh) {
+        return window._inFlightOrdersFetch;
+    }
 
+    const fetchPromise = (async () => {
     try {
         const isPrivileged = state.currentUser.role === 'admin' || state.currentUser.role === 'supplier' || state.currentUser.role === 'sub_admin';
         const userId = state.currentUser.username || state.currentUser.id || '';
@@ -14800,6 +14843,11 @@ async function fetchOrdersFromAPI() {
                 apiOrders.forEach(o => { if (o.id) knownOrderIds.add(String(o.id)); });
 
                 state.ordersHistory = apiOrders;
+
+                const liveModalEl = document.getElementById('liveNotificationModal');
+                if (liveModalEl && liveModalEl.classList.contains('active') && typeof renderLiveNotificationsList === 'function') {
+                    renderLiveNotificationsList();
+                }
 
                 const isAdminUser = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'supplier' || state.currentUser.role === 'sub_admin');
 
@@ -14866,6 +14914,16 @@ async function fetchOrdersFromAPI() {
         }
     } catch (e) {
         console.warn('Orders API sync error:', e);
+    }
+    })();
+
+    window._inFlightOrdersFetch = fetchPromise;
+    try {
+        return await fetchPromise;
+    } finally {
+        if (window._inFlightOrdersFetch === fetchPromise) {
+            window._inFlightOrdersFetch = null;
+        }
     }
 }
 
@@ -21651,7 +21709,7 @@ window._routeNotificationDeepLink = function(targetOrData) {
             if (finalOrderId || openLiveOrderParam) {
                 setTimeout(() => {
                     if (typeof openLiveNotificationModal === 'function') {
-                        openLiveNotificationModal();
+                        openLiveNotificationModal(finalOrderId);
                     }
                     if (finalOrderId && typeof showToast === 'function') {
                         showToast(`🔔 Opened Order #${finalOrderId}`, 'info');
