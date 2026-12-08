@@ -19248,37 +19248,79 @@ window._getNativeLocationStatusSafe = async function(NativeGeo, NativeFallback) 
 
 window._ensureNativeLocationPermissions = async function(NativeGeo, NativeFallback) {
     let status = await window._getNativeLocationStatusSafe(NativeGeo, NativeFallback);
-    if (!status.locationEnabled) {
-        throw { code: 2, gpsDisabled: true, message: 'Location services are not enabled.' };
+
+    // 1. Ask app location permission FIRST (even when device GPS switch starts OFF)
+    if (!status.hasAny) {
+        if (NativeFallback && typeof NativeFallback.requestLocationPermission === 'function') {
+            try {
+                const natPerm = await NativeFallback.requestLocationPermission();
+                status.hasFine = Boolean(natPerm && natPerm.fineGranted);
+                status.hasCoarse = Boolean(natPerm && (natPerm.coarseGranted || natPerm.fineGranted));
+                status.hasAny = Boolean(natPerm && natPerm.hasAnyPermission);
+                if (!status.hasAny) {
+                    status = await window._getNativeLocationStatusSafe(NativeGeo, NativeFallback);
+                }
+                if (!status.hasAny) {
+                    throw { code: 1, nativeDenied: true, message: 'Location permission denied' };
+                }
+            } catch (natPermErr) {
+                if (natPermErr && natPermErr.code === 1) throw natPermErr;
+                const info = _classifyNativeGeoError(natPermErr);
+                if (info.isPermDenied) {
+                    throw { code: 1, nativeDenied: true, message: natPermErr?.message || 'Permission denied' };
+                }
+            }
+        } else if (NativeGeo && typeof NativeGeo.requestPermissions === 'function') {
+            try {
+                const reqPerm = await NativeGeo.requestPermissions({ permissions: ['location'] });
+                const nextLoc = String(reqPerm?.location || '').toLowerCase();
+                const nextCoarse = String(reqPerm?.coarseLocation || '').toLowerCase();
+                status.hasFine = nextLoc === 'granted';
+                status.hasCoarse = nextLoc === 'granted' || nextCoarse === 'granted';
+                status.hasAny = status.hasCoarse;
+                if (!status.hasAny) {
+                    status = await window._getNativeLocationStatusSafe(NativeGeo, NativeFallback);
+                }
+                if (!status.hasAny) {
+                    throw {
+                        code: 1,
+                        nativeDenied: true,
+                        isPermanent: nextLoc === 'denied' && nextCoarse === 'denied',
+                        message: 'Location permission denied'
+                    };
+                }
+            } catch (reqErr) {
+                if (reqErr && (reqErr.code === 1 || reqErr.code === 2)) throw reqErr;
+                const info = _classifyNativeGeoError(reqErr);
+                if (info.isLocationDisabled) {
+                    // Older Capacitor plugin rejects requestPermissions when GPS is off; if we have native promptEnableLocation later, handle below
+                    status.locationEnabled = false;
+                } else {
+                    throw { code: 1, nativeDenied: true, message: reqErr?.message || 'Permission denied' };
+                }
+            }
+        }
     }
 
-    if (!status.hasAny && NativeGeo && typeof NativeGeo.requestPermissions === 'function') {
+    // 2. If device GPS switch is OFF, show 1-tap in-app 'Turn on device location' dialog instead of failing immediately
+    if (!status.locationEnabled && NativeFallback && typeof NativeFallback.promptEnableLocation === 'function') {
         try {
-            const reqPerm = await NativeGeo.requestPermissions({ permissions: ['location'] });
-            const nextLoc = String(reqPerm?.location || '').toLowerCase();
-            const nextCoarse = String(reqPerm?.coarseLocation || '').toLowerCase();
-            status.hasFine = nextLoc === 'granted';
-            status.hasCoarse = nextLoc === 'granted' || nextCoarse === 'granted';
-            status.hasAny = status.hasCoarse;
-            if (!status.hasAny) {
-                status = await window._getNativeLocationStatusSafe(NativeGeo, NativeFallback);
+            const enableRes = await NativeFallback.promptEnableLocation();
+            if (enableRes && enableRes.enabled) {
+                status.locationEnabled = true;
+                if (enableRes.turnedOnNow) {
+                    // Wait briefly so network/GPS providers finish initializing after turning on Location
+                    await new Promise(r => setTimeout(r, 650));
+                }
+                return status;
             }
-            if (!status.hasAny) {
-                throw {
-                    code: 1,
-                    nativeDenied: true,
-                    isPermanent: nextLoc === 'denied' && nextCoarse === 'denied',
-                    message: 'Location permission denied'
-                };
+        } catch (enableErr) {
+            const info = _classifyNativeGeoError(enableErr);
+            if (!info.isLocationDisabled && !info.isSettingsDeclined) {
+                throw { code: 2, gpsDisabled: true, message: enableErr?.message || 'Location services are not enabled.' };
             }
-        } catch (reqErr) {
-            if (reqErr && (reqErr.code === 1 || reqErr.code === 2)) throw reqErr;
-            const info = _classifyNativeGeoError(reqErr);
-            if (info.isLocationDisabled) {
-                throw { code: 2, gpsDisabled: true, message: reqErr.message };
-            }
-            throw { code: 1, nativeDenied: true, message: reqErr?.message || 'Permission denied' };
         }
+        throw { code: 2, gpsDisabled: true, message: 'Location services are not enabled.' };
     }
 
     return status;
