@@ -5358,9 +5358,8 @@ function updateUserAuthUI() {
             if (mobileCartBtn) mobileCartBtn.classList.remove('hidden');
         }
 
-        const headerWalletBtn = document.getElementById('headerWalletBtn');
-        if (headerWalletBtn) {
-            headerWalletBtn.classList.toggle('hidden', isSupplierRole);
+        if (typeof window._syncFrontWalletVisibilityAndBadges === 'function') {
+            window._syncFrontWalletVisibilityAndBadges();
         }
         if (!isSupplierRole && typeof window.fetchMyWalletSummary === 'function') {
             window.fetchMyWalletSummary(false);
@@ -5380,12 +5379,8 @@ function updateUserAuthUI() {
                 <span class="auth-btn-text">Login / Register</span>
             </button>
         `;
-        const headerWalletBtn = document.getElementById('headerWalletBtn');
-        if (headerWalletBtn) {
-            headerWalletBtn.classList.toggle('hidden', isSupplierRole);
-        }
-        if (!isSupplierRole && typeof window.fetchMyWalletSummary === 'function') {
-            window.fetchMyWalletSummary(false);
+        if (typeof window._syncFrontWalletVisibilityAndBadges === 'function') {
+            window._syncFrontWalletVisibilityAndBadges();
         }
 
         const mobileUserNavLabel = document.getElementById('mobileUserNavLabel');
@@ -5417,12 +5412,10 @@ function updateUserAuthUI() {
         if (mobileAdminNavBtn) mobileAdminNavBtn.classList.add('hidden');
         if (mobileAnalyticsNavBtn) mobileAnalyticsNavBtn.classList.add('hidden');
         if (mobileAddItemNavBtn) mobileAddItemNavBtn.classList.add('hidden');
+        const adminToolbarWalletHideOut = document.getElementById('adminToolbarWalletBtn');
+        if (adminToolbarWalletHideOut) adminToolbarWalletHideOut.classList.add('hidden');
     }
 
-            const adminToolbarWalletHideOut = document.getElementById('adminToolbarWalletBtn');
-        if (adminToolbarWalletHideOut) adminToolbarWalletHideOut.classList.add('hidden');
-        const headerWalletBtnOut = document.getElementById('headerWalletBtn');
-        if (headerWalletBtnOut) headerWalletBtnOut.classList.add('hidden');
         const mobileUserAuthWrapper = document.getElementById('mobileUserAuthWrapper');
         if (mobileUserAuthWrapper && userAuthWrapper) {
             mobileUserAuthWrapper.innerHTML = userAuthWrapper.innerHTML;
@@ -22729,13 +22722,112 @@ window.fetchMyWalletSummary = async function(force = false) {
     return window._walletSummaryCache;
 };
 
-window._syncWalletBadges = function() {
-    const summ = window._walletSummaryCache;
-    const lbl = document.getElementById('headerWalletCoinLabel');
-    if (lbl && summ) {
-        lbl.textContent = `${summ.spendable_coins || 0} Coins`;
+window._walletPublicConfig = window._walletPublicConfig || null;
+
+window.fetchPublicWalletPromoConfig = async function() {
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/wallet/config-public`, {}, 6000);
+        if (res && res.ok) {
+            window._walletPublicConfig = await res.json();
+            window._syncFrontWalletVisibilityAndBadges();
+        }
+    } catch (e) {}
+};
+
+window._formatRupeeCompact = function(val) {
+    const num = Number(val || 0);
+    if (!Number.isFinite(num) || num <= 0) return '₹0';
+    return Number.isInteger(num) ? `₹${num}` : `₹${num.toFixed(2)}`;
+};
+
+window.handleFrontWalletClick = function() {
+    if (!state || !state.currentUser) {
+        if (typeof openAuthModal === 'function') openAuthModal();
+        return;
+    }
+    if (typeof window.openWalletModal === 'function') {
+        window.openWalletModal();
     }
 };
+
+window._syncFrontWalletVisibilityAndBadges = function() {
+    const isSup = Boolean(state && state.currentUser && String(state.currentUser.role || '').toLowerCase() === 'supplier');
+    const summ = window._walletSummaryCache;
+    const pub = window._walletPublicConfig;
+    const cfg = (summ && summ.config) || pub || { is_enabled: true, food_cashback_percent: 5, kirana_cashback_percent: 2, signup_bonus_coins: 100, signup_bonus_rupees: 10 };
+    const enabled = cfg.is_enabled !== false;
+    const hideAll = isSup || !enabled;
+
+    const topDeskBtn = document.getElementById('headerWalletBtn');
+    const topMobBtn = document.getElementById('mobileTopWalletBtn');
+    const deskBar = document.getElementById('desktopFrontWalletBar');
+    const mobStrip = document.getElementById('mobileFrontWalletStrip');
+
+    if (topDeskBtn) topDeskBtn.classList.toggle('hidden', hideAll);
+    if (topMobBtn) topMobBtn.classList.toggle('hidden', hideAll);
+    if (deskBar) deskBar.classList.toggle('hidden', hideAll);
+    if (mobStrip) mobStrip.classList.toggle('hidden', hideAll);
+
+    if (hideAll) return;
+
+    const rs = (state && state.currentUser && summ) ? Number(summ.spendable_rupees || 0) : 0;
+    const coins = (state && state.currentUser && summ) ? Number(summ.spendable_coins || 0) : 0;
+    const rsText = window._formatRupeeCompact(rs);
+
+    // Top Header: Show Balance Only
+    const hLbl = document.getElementById('headerWalletCoinLabel');
+    const mLbl = document.getElementById('mobileTopWalletCoinLabel');
+    if (hLbl) hLbl.textContent = rsText;
+    if (mLbl) mLbl.textContent = rsText;
+
+    // Below Search Bar Strip (Zepto style)
+    const dTitle = document.getElementById('desktopFrontWalletTitle');
+    const dSub = document.getElementById('desktopFrontWalletSub');
+    const dBtn = document.getElementById('desktopFrontWalletBtnTxt');
+    const mTitle = document.getElementById('mobileFrontWalletTitle');
+    const mSub = document.getElementById('mobileFrontWalletSub');
+    const mBtn = document.getElementById('mobileFrontWalletBtnTxt');
+
+    const fPct = Number(cfg.food_cashback_percent ?? 5);
+    const kPct = Number(cfg.kirana_cashback_percent ?? 2);
+
+    if (state && state.currentUser) {
+        let subLine = `Earn ${fPct}% Food & ${kPct}% Kirana Coins on every COD order`;
+        const buckets = (summ && Array.isArray(summ.active_buckets)) ? summ.active_buckets : [];
+        const condB = buckets.find(b => Number(b.min_order_amount || 0) > 0 && Number(b.coins_remaining || 0) > 0);
+        const cpr = Math.max(1, Number((summ && summ.coins_per_rupee) || cfg.coins_per_rupee || 10));
+        if (condB) {
+            const condRs = window._formatRupeeCompact(Number(condB.coins_remaining || 0) / cpr);
+            subLine = `🔒 ${condRs} Bonus unlocks at ₹${Math.round(Number(condB.min_order_amount))}+ • Earn up to ${fPct}% COD`;
+        } else if (summ && Number(summ.pending_coins || 0) > 0) {
+            subLine = `🕒 ${summ.pending_coins} Pending Coins unlock after COD delivery`;
+        }
+
+        if (dTitle) dTitle.textContent = `Dropzyy Wallet: ${rsText} (${coins} Coins)`;
+        if (dSub) dSub.textContent = subLine;
+        if (dBtn) dBtn.textContent = 'Open Wallet & Send →';
+        if (mTitle) mTitle.textContent = `Dropzyy Wallet • ${rsText} (${coins} Coins)`;
+        if (mSub) mSub.textContent = subLine;
+        if (mBtn) mBtn.textContent = 'Wallet →';
+    } else {
+        const sBonusCoins = Number(cfg.signup_bonus_coins ?? 100);
+        const sBonusRs = window._formatRupeeCompact(cfg.signup_bonus_rupees ?? (sBonusCoins / Math.max(1, Number(cfg.coins_per_rupee || 10))));
+        const gSub = `Earn ${fPct}% Food & ${kPct}% Kirana Coins on COD orders • Tap to Login`;
+        if (dTitle) dTitle.textContent = `Dropzyy Wallet: Get ${sBonusRs} Bonus Coins + Cashback`;
+        if (dSub) dSub.textContent = gSub;
+        if (dBtn) dBtn.textContent = 'Claim / Login →';
+        if (mTitle) mTitle.textContent = `Dropzyy Wallet • Get ${sBonusRs} Coins`;
+        if (mSub) mSub.textContent = `Up to ${fPct}% COD Cashback • Tap to Login`;
+        if (mBtn) mBtn.textContent = 'Login →';
+    }
+};
+
+window._syncWalletBadges = window._syncFrontWalletVisibilityAndBadges;
+
+document.addEventListener('DOMContentLoaded', () => {
+    window._syncFrontWalletVisibilityAndBadges();
+    window.fetchPublicWalletPromoConfig();
+});
 
 window._syncProfileWalletCard = function() {
     const card = document.getElementById('profileWalletSummaryCard');
@@ -23130,12 +23222,15 @@ window.openAdminWalletModal = async function() {
     if (modal) modal.classList.add('active');
     document.body.classList.add('modal-open');
 
+    // Immediately populate grouped Customers & Suppliers dropdown from local cache just like Push Notifications
+    window.populateAdminWalletUsersDropdown('');
+    window.onAdminWalletTargetModeChange();
+    window.updateAdminWalletSendPreview();
+
     await Promise.all([
         window.refreshAdminWalletOverview(),
         window.loadAdminWalletUsers('')
     ]);
-    window.onAdminWalletTargetModeChange();
-    window.updateAdminWalletSendPreview();
 };
 
 window.refreshAdminWalletOverview = async function() {
@@ -23203,27 +23298,122 @@ window.refreshAdminWalletOverview = async function() {
     }
 };
 
+window.populateAdminWalletUsersDropdown = function(searchOverride = null) {
+    const select = document.getElementById('adminWalletUserSelect');
+    if (!select) return;
+
+    const prevValue = select.value;
+    const searchIn = document.getElementById('adminWalletUserSearch');
+    const searchTerm = (searchOverride !== null ? String(searchOverride) : (searchIn ? searchIn.value : '')).trim().toLowerCase();
+
+    // Index balances from server response if already fetched
+    const balByUname = {};
+    if (Array.isArray(window._adminWalletUsersList)) {
+        window._adminWalletUsersList.forEach(u => {
+            const k = String(u.username || '').trim().toLowerCase();
+            if (k) balByUname[k] = u;
+        });
+    }
+
+    // Merge server wallet list + registeredUsers cache so ALL Customers & Suppliers appear immediately
+    const mergedMap = new Map();
+    const pushUser = (u) => {
+        if (!u || !u.username) return;
+        const k = String(u.username).trim().toLowerCase();
+        if (!k) return;
+        const role = String(u.role || 'customer').toLowerCase();
+        if (role === 'admin' || role === 'sub_admin') return;
+        const prev = mergedMap.get(k) || {};
+        const b = balByUname[k] || {};
+        mergedMap.set(k, {
+            username: u.username,
+            full_name: u.full_name || prev.full_name || u.username,
+            supplier_company_name: u.supplier_company_name || prev.supplier_company_name || '',
+            phone: u.phone || prev.phone || '',
+            role: role || prev.role || 'customer',
+            spendable_coins: b.spendable_coins !== undefined ? b.spendable_coins : (u.spendable_coins ?? prev.spendable_coins ?? 0),
+            spendable_rupees: b.spendable_rupees !== undefined ? b.spendable_rupees : (u.spendable_rupees ?? prev.spendable_rupees ?? 0),
+        });
+    };
+
+    if (Array.isArray(window._adminWalletUsersList)) {
+        window._adminWalletUsersList.forEach(pushUser);
+    }
+    if (typeof registeredUsers !== 'undefined' && Array.isArray(registeredUsers)) {
+        registeredUsers.slice().reverse().forEach(pushUser);
+    }
+
+    const suppliers = [];
+    const riders = [];
+    const customers = [];
+
+    mergedMap.forEach(u => {
+        const uName = u.username || '';
+        const dispName = u.supplier_company_name || u.full_name || uName;
+        const phoneTxt = u.phone ? ` • ${u.phone}` : '';
+        const balTxt = ` — Bal: ${u.spendable_coins || 0} Coins (₹${u.spendable_rupees || 0})`;
+        const role = (u.role || 'customer').toLowerCase();
+        const searchHay = `${dispName} ${uName} ${u.phone || ''}`.toLowerCase();
+
+        if (role === 'supplier') {
+            suppliers.push({ username: uName, label: `🍳 ${dispName} (@${uName}${phoneTxt})${balTxt}`, searchHay });
+        } else if (role === 'rider' || role === 'delivery') {
+            riders.push({ username: uName, label: `🛵 ${dispName} (@${uName}${phoneTxt})${balTxt}`, searchHay });
+        } else {
+            customers.push({ username: uName, label: `🛒 ${dispName} (@${uName}${phoneTxt})${balTxt}`, searchHay });
+        }
+    });
+
+    select.innerHTML = '<option value="">-- Click to Select Customer / Supplier --</option>';
+
+    const appendGroup = (groupLabel, items) => {
+        const filtered = !searchTerm ? items : items.filter(it => it.searchHay.includes(searchTerm));
+        if (filtered.length === 0) return;
+        const grp = document.createElement('optgroup');
+        grp.label = groupLabel;
+        filtered.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.username;
+            opt.textContent = item.label;
+            grp.appendChild(opt);
+        });
+        select.appendChild(grp);
+    };
+
+    appendGroup('--- Partner Suppliers (Kirana & Food) ---', suppliers);
+    appendGroup('--- Delivery Riders ---', riders);
+    appendGroup('--- Registered Customers (Newest First) ---', customers);
+
+    if (prevValue && Array.from(select.options).some(o => o.value === prevValue)) {
+        select.value = prevValue;
+    } else if (searchTerm && select.options.length > 1) {
+        select.selectedIndex = 1;
+    }
+};
+
 window.loadAdminWalletUsers = async function(q = '') {
     try {
+        // Also refresh registeredUsers via syncUsersWithAPI if empty so dropdown mirrors Push Alerts completely
+        if ((!Array.isArray(registeredUsers) || registeredUsers.length === 0) && typeof syncUsersWithAPI === 'function') {
+            await syncUsersWithAPI().catch(() => {});
+            window.populateAdminWalletUsersDropdown(q);
+        }
         const res = await fetchWithTimeout(`${API_BASE_URL}/admin/wallet/users?q=${encodeURIComponent(q || '')}`, {
             headers: window._getWalletAuthHeaders()
-        }, 8000);
+        }, 15000);
         if (!res || !res.ok) return;
         const data = await res.json();
         window._adminWalletUsersList = Array.isArray(data.users) ? data.users : [];
-        const sel = document.getElementById('adminWalletUserSelect');
-        if (sel) {
-            sel.innerHTML = window._adminWalletUsersList.map(u => {
-                const phoneTxt = u.phone ? ` • ${u.phone}` : '';
-                return `<option value="${String(u.username || '').replace(/"/g, '&quot;')}">${u.full_name} (@${u.username}${phoneTxt}) — Bal: ${u.spendable_coins || 0} Coins (₹${u.spendable_rupees || 0})</option>`;
-            }).join('') || '<option value="">No matching customer found</option>';
-        }
+        window.populateAdminWalletUsersDropdown(q);
     } catch (err) {
         console.warn('[ADMIN WALLET USERS ERR]:', err);
+        window.populateAdminWalletUsersDropdown(q);
     }
 };
 
 window.onAdminWalletUserSearchInput = function(val) {
+    // Filter dropdown instantly on every keystroke, then sync latest server matches
+    window.populateAdminWalletUsersDropdown(val);
     if (window._adminWalletSearchTimer) clearTimeout(window._adminWalletSearchTimer);
     window._adminWalletSearchTimer = setTimeout(() => {
         window.loadAdminWalletUsers(val);

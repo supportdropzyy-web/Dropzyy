@@ -9895,6 +9895,22 @@ def _send_wallet_push_to_usernames(usernames: List[str], title: str, body: str, 
         return 0
 
 
+@app.get("/api/wallet/config-public")
+def get_public_wallet_promo_config(response: Response, db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    cfg = wallet_engine.get_wallet_config(db)
+    cpr = max(1, int(cfg.get("coins_per_rupee") or 10))
+    return {
+        "is_enabled": bool(cfg.get("is_enabled", True)),
+        "coins_per_rupee": cpr,
+        "food_cashback_percent": float(cfg.get("food_cashback_percent") or 5.0),
+        "kirana_cashback_percent": float(cfg.get("kirana_cashback_percent") or 2.0),
+        "signup_bonus_coins": int(cfg.get("signup_bonus_coins") or 100),
+        "signup_bonus_rupees": round(int(cfg.get("signup_bonus_coins") or 100) / cpr, 2),
+        "min_order_value_redeem": float(cfg.get("min_order_value_redeem") or 199.0),
+    }
+
+
 @app.get("/api/wallet/me")
 def get_my_wallet(
     response: Response,
@@ -10030,6 +10046,7 @@ def admin_search_wallet_users(
                 raw_users.append({
                     "username": mu.get("username"),
                     "full_name": mu.get("full_name") or mu.get("username"),
+                    "supplier_company_name": mu.get("supplier_company_name") or "",
                     "phone": mu.get("phone") or "",
                     "role": str(mu.get("role") or "customer").lower(),
                     "created_at": str(mu.get("created_at") or ""),
@@ -10045,6 +10062,7 @@ def admin_search_wallet_users(
         raw_users.append({
             "username": su.username,
             "full_name": su.full_name or su.username,
+            "supplier_company_name": getattr(su, "supplier_company_name", "") or "",
             "phone": su.phone or "",
             "role": str(su.role or "customer").lower(),
             "created_at": su.created_at.isoformat() if su.created_at else "",
@@ -10052,22 +10070,23 @@ def admin_search_wallet_users(
 
     cfg = wallet_engine.get_wallet_config(db)
     cpr = max(1, int(cfg.get("coins_per_rupee") or 10))
+    balances_map = wallet_engine.get_all_users_wallet_balances_map(db)
     matched = []
     for u in raw_users:
         if u["role"] in ("admin", "sub_admin"):
             continue
-        hay = f"{u['full_name']} {u['username']} {u['phone']}".lower()
+        hay = f"{u['full_name']} {u['supplier_company_name']} {u['username']} {u['phone']}".lower()
         if term and term not in hay:
             continue
-        summ = wallet_engine.get_user_wallet_summary(u["username"], db)
+        b_info = balances_map.get(wallet_engine.normalize_user_key(u["username"])) or {}
+        sp_c = int(b_info.get("spendable_coins") or 0)
+        pe_c = int(b_info.get("pending_coins") or 0)
         matched.append({
             **u,
-            "spendable_coins": summ["spendable_coins"],
-            "spendable_rupees": round(summ["spendable_coins"] / cpr, 2),
-            "pending_coins": summ["pending_coins"],
+            "spendable_coins": sp_c,
+            "spendable_rupees": round(sp_c / cpr, 2),
+            "pending_coins": pe_c,
         })
-        if not term and len(matched) >= 120:
-            break
 
     return {"users": matched, "coins_per_rupee": cpr}
 

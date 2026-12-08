@@ -280,10 +280,10 @@
                     <span class="hidden-mobile">Track Order</span>
                 </button>
 
-                <!-- Dropzyy Coins Wallet Button (Customers & Admins) -->
-                <button class="action-btn hidden" id="headerWalletBtn" onclick="openWalletModal()" title="Dropzyy Coins Wallet" style="background: #FFFBEB; border: 1.5px solid #FDE68A; color: #92400E; font-weight: 800;">
+                <!-- Dropzyy Wallet Balance Badge (Top Header: Balance Only) -->
+                <button class="action-btn" id="headerWalletBtn" onclick="openWalletModal()" title="Dropzyy Wallet Balance" style="background: #FFFBEB; border: 1.5px solid #F59E0B; color: #92400E; font-weight: 800; padding: 6px 11px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;">
                     <i class="fa-solid fa-coins" style="color: #D97706;"></i>
-                    <span id="headerWalletCoinLabel">0 Coins</span>
+                    <span id="headerWalletCoinLabel">₹0</span>
                 </button>
 
                 <!-- Live Orders Notification Bell with Digit Counter Badge (Admin ONLY) -->
@@ -315,6 +315,20 @@
             </div>
         </div>
     </header>
+
+    <!-- Desktop Zepto-Style Front Wallet Strip Directly Below Header Search Bar -->
+    <div id="desktopFrontWalletBar" class="hidden-mobile" style="background: #F8FAFC; border-bottom: 1px solid #E2E8F0; padding: 8px 0;">
+        <div class="container">
+            <div id="desktopFrontWalletCard" onclick="window.handleFrontWalletClick()" style="background: linear-gradient(135deg, #0F172A 0%, #064E3B 65%, #059669 100%); color: #FFFFFF; border-radius: 12px; padding: 9px 15px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; border: 1px solid #10B981; box-shadow: 0 3px 10px rgba(6,78,59,0.14);">
+                <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap;">
+                    <span style="background: #F59E0B; color: #111827; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 0.78rem; flex-shrink: 0;">₹</span>
+                    <span id="desktopFrontWalletTitle" style="font-size: 0.9rem; font-weight: 800; color: #FDE68A;">Dropzyy Wallet: ₹0</span>
+                    <span id="desktopFrontWalletSub" style="font-size: 0.8rem; color: #D1FAE5; font-weight: 600;">Get ₹10 Welcome Coins + up to 5% Cashback on COD Orders</span>
+                </div>
+                <span id="desktopFrontWalletBtnTxt" style="background: #F59E0B; color: #111827; font-size: 0.78rem; font-weight: 800; padding: 6px 12px; border-radius: 8px; white-space: nowrap; flex-shrink: 0;">Claim / Login →</span>
+            </div>
+        </div>
+    </div>
 
     <!-- Mobile Top Header & Search Bar (With Dropzyy Logo, Location & Login/Register Button) -->
     <div class="mobile-search-wrapper mobile-only">
@@ -365,6 +379,12 @@
                     <span class="badge notification-count-badge hidden" id="mobileLiveNotificationBadge" style="position: absolute; top: -5px; right: -5px; background: #EF4444; color: #FFFFFF; font-weight: 800; font-size: 0.68rem; padding: 1px 5px; border-radius: 10px; min-width: 16px; text-align: center; border: 2px solid #FFFFFF;">0</span>
                 </button>
 
+                <!-- Mobile Header Top Wallet Balance Only -->
+                <button class="action-btn" id="mobileTopWalletBtn" onclick="openWalletModal()" title="Dropzyy Wallet Balance" style="background: #FFFBEB; border: 1.5px solid #F59E0B; color: #92400E; font-weight: 800; font-size: 0.75rem; padding: 5px 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; white-space: nowrap;">
+                    <i class="fa-solid fa-coins" style="color: #D97706; font-size: 0.78rem;"></i>
+                    <span id="mobileTopWalletCoinLabel">₹0</span>
+                </button>
+
                 <!-- Login / Register Button (Same as Desktop View) -->
                 <div class="user-auth-wrapper mobile-auth-wrapper" id="mobileUserAuthWrapper" style="flex-shrink: 0;">
                     <button class="action-btn login-trigger-btn" id="mobileOpenAuthBtn" onclick="openAuthModal()" title="Login / Register" style="padding: 6px 10px; font-size: 0.75rem; font-weight: 700; background: #10B981; color: #FFF; border-radius: 20px; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 2px 8px rgba(16,185,129,0.3); white-space: nowrap;">
@@ -390,6 +410,20 @@
                         <span class="slider-veg"></span>
                     </label>
                 </div>
+            </div>
+
+            <!-- Mobile Zepto-Style Front Wallet Strip Directly Below Search Bar -->
+            <div id="mobileFrontWalletStrip" onclick="window.handleFrontWalletClick()" style="margin-top: 9px; background: linear-gradient(135deg, #0F172A 0%, #064E3B 65%, #059669 100%); color: #FFFFFF; border-radius: 11px; padding: 9px 11px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; border: 1px solid #10B981; box-shadow: 0 3px 10px rgba(6,78,59,0.16);">
+                <div style="min-width: 0; flex: 1;">
+                    <div style="font-size: 0.8rem; font-weight: 800; color: #FDE68A; display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        <i class="fa-solid fa-coins" style="color: #F59E0B;"></i>
+                        <span id="mobileFrontWalletTitle">Dropzyy Wallet • ₹0</span>
+                    </div>
+                    <div id="mobileFrontWalletSub" style="font-size: 0.7rem; color: #D1FAE5; font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Get ₹10 Welcome Coins + Cashback on COD Orders
+                    </div>
+                </div>
+                <span id="mobileFrontWalletBtnTxt" style="background: #F59E0B; color: #111827; font-size: 0.72rem; font-weight: 800; padding: 5px 10px; border-radius: 8px; white-space: nowrap; flex-shrink: 0;">Claim →</span>
             </div>
         </div>
     </div>
@@ -4336,7 +4370,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.12"></script>
+    <script src="app.js?v=8.13"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>
@@ -5018,10 +5052,14 @@
                             <option value="all_customers">All Customers</option>
                         </select>
                     </div>
-                    <div class="form-group" id="adminWalletSpecificUserWrap">
-                        <label for="adminWalletUserSearch">Search Customer (Name / Phone / @username)</label>
-                        <input type="text" id="adminWalletUserSearch" placeholder="Type name e.g. Sangita..." oninput="window.onAdminWalletUserSearchInput(this.value)" style="width:100%; padding:8px; border:1px solid #CBD5E1; border-radius:8px; margin-bottom:5px;">
-                        <select id="adminWalletUserSelect" style="width:100%; padding:8px; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC;"></select>
+                    <div class="form-group" id="adminWalletSpecificUserWrap" style="background: #F0F9FF; border: 1.5px solid #BAE6FD; border-radius: 10px; padding: 10px 12px;">
+                        <label for="adminWalletUserSelect" style="color: #0369A1; font-weight: 800; display: block; margin-bottom: 5px;">
+                            <i class="fa-solid fa-user-check"></i> Choose Customer or Supplier:
+                        </label>
+                        <input type="text" id="adminWalletUserSearch" placeholder="🔍 Type name, phone, or @username (e.g. Sangita Patil / Urban Tadka)..." oninput="window.onAdminWalletUserSearchInput(this.value)" style="width:100%; padding:8px 10px; border:1.5px solid #BAE6FD; border-radius:8px; margin-bottom:6px; background:#FFFFFF;">
+                        <select id="adminWalletUserSelect" style="width:100%; padding:9px 10px; border:1.5px solid #7DD3FC; border-radius:8px; background:#FFFFFF; font-weight:700; color:#0F172A;">
+                            <option value="">-- Click to Select Customer / Supplier --</option>
+                        </select>
                     </div>
                     <div class="form-group">
                         <label for="adminWalletSendAction">Action Type</label>

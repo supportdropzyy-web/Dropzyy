@@ -903,6 +903,50 @@ def handle_order_cancellation_wallet(
 # ==============================================================================
 # WALLET SUMMARY, P2P FRIEND TRANSFER & ADMIN ACTIONS
 # ==============================================================================
+def get_all_users_wallet_balances_map(db: Session) -> Dict[str, Dict[str, int]]:
+    """Fast single-query batch aggregation of spendable & pending coins per user_key."""
+    now = _now_utc()
+    docs: List[Dict[str, Any]] = []
+    if mongo_db.is_mongo_active():
+        try:
+            mdb = mongo_db.get_mongo_db()
+            if mdb is not None:
+                docs = list(mdb.wallet_buckets.find(
+                    {"status": {"$in": ["active", "pending"]}},
+                    {"_id": 0, "user_key": 1, "status": 1, "coins_remaining": 1, "expires_at": 1},
+                ))
+        except Exception as e:
+            print(f"[WALLET BATCH BAL MONGO ERR]: {e}")
+    if not docs:
+        rows = db.query(models.WalletRewardBucket).filter(
+            models.WalletRewardBucket.status.in_(["active", "pending"])
+        ).all()
+        docs = [{
+            "user_key": r.user_key,
+            "status": r.status,
+            "coins_remaining": r.coins_remaining,
+            "expires_at": r.expires_at,
+        } for r in rows]
+
+    out: Dict[str, Dict[str, int]] = {}
+    for b in docs:
+        uk = normalize_user_key(b.get("user_key"))
+        rem = int(b.get("coins_remaining") or 0)
+        if not uk or rem <= 0:
+            continue
+        st = b.get("status")
+        if st == "active":
+            exp_dt = _parse_iso(b.get("expires_at"))
+            if exp_dt and exp_dt <= now:
+                continue
+            entry = out.setdefault(uk, {"spendable_coins": 0, "pending_coins": 0})
+            entry["spendable_coins"] += rem
+        elif st == "pending":
+            entry = out.setdefault(uk, {"spendable_coins": 0, "pending_coins": 0})
+            entry["pending_coins"] += rem
+    return out
+
+
 def get_user_wallet_summary(user_key: str, db: Session) -> Dict[str, Any]:
     ukey = normalize_user_key(user_key)
     cfg = get_wallet_config(db)
