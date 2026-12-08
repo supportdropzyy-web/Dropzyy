@@ -151,6 +151,36 @@ def _is_mandi_manager(caller: Optional[Dict[str, Any]]) -> bool:
     comp = str(caller.get("supplier_company_name") or "").strip().lower()
     return uname == "dropzyymandi" or comp in ("dropzyy direct mandi", "dropzyy direct", "dropzyy")
 
+
+def _is_mandi_restricted_account(caller: Optional[Dict[str, Any]]) -> bool:
+    """Return True strictly for the non-admin Dropzyy Mandi account where customer/payment/total order info must be hidden."""
+    if not caller or _is_caller_admin(caller):
+        return False
+    uname = str(caller.get("username") or "").strip().lower()
+    uid = str(caller.get("sub") or caller.get("id") or "").strip().lower()
+    comp = str(caller.get("supplier_company_name") or "").strip().lower()
+    return (
+        uname in ("dropzyymandi", "dropzyy_direct")
+        or uid == "dropzyy_direct"
+        or comp in ("dropzyy direct mandi", "dropzyy direct", "dropzyy")
+    )
+
+
+def _is_mandi_store_label(store_name: Optional[str], store_items: Optional[list] = None) -> bool:
+    clean_store = str(store_name or "").strip().lower()
+    if clean_store in ("dropzyy direct mandi", "dropzyy direct", "dropzyy mandi", "dropzyy"):
+        return True
+    if "mandi" in clean_store and "dropzyy" in clean_store:
+        return True
+    for it in (store_items or []):
+        if isinstance(it, dict) and _is_direct_mandi_product_record(
+            str(it.get("id") or ""),
+            str(it.get("supplier_company_name") or ""),
+            str(it.get("supplier_name") or it.get("supplierName") or ""),
+        ):
+            return True
+    return False
+
 def _caller_matches_user(caller: Optional[Dict[str, Any]], target_identifier: str, db: Optional[Session] = None) -> bool:
     """Check whether caller owns target user/store (by id, username, email, or store name)."""
     if not caller or not target_identifier:
@@ -2279,22 +2309,36 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
             if s_parchi_images:
                 sup_parchi_block += "📸 <b>Handwritten Parchi Photo attached below 👇</b>\n"
 
-        # FULL PRIVACY PROTECTION: Customer exact phone and address are HIDDEN
-        supplier_ticket_message = (
-            f"🚨 <b>DROPZYY KITCHEN ORDER TICKET</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"🏪 <b>Store:</b> <b>{store_name}</b>\n"
-            f"🆔 <b>Order ID:</b> <code>#{order_id}</code>\n"
-            f"💰 <b>Store Subtotal:</b> <b>₹{store_subtotal:.2f}</b> (Kitchen Items Total)\n\n"
-            f"🍳 <b>Items to Prepare ({len(store_items)}):</b>\n{sup_items_str}\n"
-            f"{sup_parchi_block}\n"
-            f"🔒 <b>Customer Details (Protected View):</b>\n"
-            f"👤 <b>Customer:</b> [Protected for Privacy - Supplier View]\n"
-            f"📞 <b>Phone:</b> <i>*** Protected by Dropzyy ***</i>\n"
-            f"📍 <b>Delivery:</b> <i>[Handled by Dropzyy Rider • {c_city}]</i>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"⚡ <b>Kitchen Status:</b> Ready for Preparation!"
-        )
+        is_mandi_store = _is_mandi_store_label(store_name, store_items)
+        if is_mandi_store:
+            # STRICT PRIVACY FOR DROPZYY MANDI: Hide total order amount, customer identity, contact, delivery address & city
+            supplier_ticket_message = (
+                f"🚨 <b>DROPZYY MANDI ORDER TICKET</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━\n"
+                f"🏪 <b>Store:</b> <b>{html_lib.escape(str(store_name))}</b>\n"
+                f"🆔 <b>Order ID:</b> <code>#{html_lib.escape(str(order_id))}</code>\n\n"
+                f"🛒 <b>Ordered Products ({len(store_items)}):</b>\n{sup_items_str}\n"
+                f"{sup_parchi_block}\n"
+                f"━━━━━━━━━━━━━━━━━━━━\n"
+                f"⚡ <b>Mandi Status:</b> Ready for Packing!"
+            )
+        else:
+            # FULL PRIVACY PROTECTION: Customer exact phone and address are HIDDEN
+            supplier_ticket_message = (
+                f"🚨 <b>DROPZYY KITCHEN ORDER TICKET</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━\n"
+                f"🏪 <b>Store:</b> <b>{store_name}</b>\n"
+                f"🆔 <b>Order ID:</b> <code>#{order_id}</code>\n"
+                f"💰 <b>Store Subtotal:</b> <b>₹{store_subtotal:.2f}</b> (Kitchen Items Total)\n\n"
+                f"🍳 <b>Items to Prepare ({len(store_items)}):</b>\n{sup_items_str}\n"
+                f"{sup_parchi_block}\n"
+                f"🔒 <b>Customer Details (Protected View):</b>\n"
+                f"👤 <b>Customer:</b> [Protected for Privacy - Supplier View]\n"
+                f"📞 <b>Phone:</b> <i>*** Protected by Dropzyy ***</i>\n"
+                f"📍 <b>Delivery:</b> <i>[Handled by Dropzyy Rider • {c_city}]</i>\n"
+                f"━━━━━━━━━━━━━━━━━━━━\n"
+                f"⚡ <b>Kitchen Status:</b> Ready for Preparation!"
+            )
 
         for cid in target_chat_ids:
             sup_payload = {
@@ -2418,20 +2462,34 @@ def send_order_cancel_telegram_alert(
         if len(sup_item_lines) > 8:
             sup_items_str += f"\n• ...and {len(sup_item_lines) - 8} more item(s)"
 
-        supplier_cancel_msg = (
-            f"❌ <b>ORDER CANCELLED - STOP PREPARATION!</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"🏪 <b>Store:</b> <b>{html_lib.escape(str(store_name))}</b>\n"
-            f"🆔 <b>Cancelled Order ID:</b> <code>#{html_lib.escape(str(order_id))}</code>\n"
-            f"🚫 <b>Cancelled By:</b> <b>{safe_by}</b>\n"
-            f"📝 <b>Reason:</b> {safe_reason}\n"
-            f"🕒 <b>Time:</b> {safe_at}\n"
-            f"💰 <b>Store Subtotal:</b> <b>₹{store_subtotal:.2f}</b>\n\n"
-            f"🍳 <b>Cancelled Items ({len(store_items)}):</b>\n{sup_items_str}\n\n"
-            f"🔒 <b>Customer:</b> [Protected • {c_city}]\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"⚠️ <b>Action Required:</b> Do NOT prepare or pack this order!"
-        )
+        is_mandi_store = _is_mandi_store_label(store_name, store_items)
+        if is_mandi_store:
+            supplier_cancel_msg = (
+                f"❌ <b>MANDI ORDER CANCELLED - STOP PACKING!</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━\n"
+                f"🏪 <b>Store:</b> <b>{html_lib.escape(str(store_name))}</b>\n"
+                f"🆔 <b>Cancelled Order ID:</b> <code>#{html_lib.escape(str(order_id))}</code>\n"
+                f"📝 <b>Reason:</b> {safe_reason}\n"
+                f"🕒 <b>Time:</b> {safe_at}\n\n"
+                f"🛒 <b>Cancelled Items ({len(store_items)}):</b>\n{sup_items_str}\n"
+                f"━━━━━━━━━━━━━━━━━━━━\n"
+                f"⚠️ <b>Action Required:</b> Do NOT pack this order!"
+            )
+        else:
+            supplier_cancel_msg = (
+                f"❌ <b>ORDER CANCELLED - STOP PREPARATION!</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━\n"
+                f"🏪 <b>Store:</b> <b>{html_lib.escape(str(store_name))}</b>\n"
+                f"🆔 <b>Cancelled Order ID:</b> <code>#{html_lib.escape(str(order_id))}</code>\n"
+                f"🚫 <b>Cancelled By:</b> <b>{safe_by}</b>\n"
+                f"📝 <b>Reason:</b> {safe_reason}\n"
+                f"🕒 <b>Time:</b> {safe_at}\n"
+                f"💰 <b>Store Subtotal:</b> <b>₹{store_subtotal:.2f}</b>\n\n"
+                f"🍳 <b>Cancelled Items ({len(store_items)}):</b>\n{sup_items_str}\n\n"
+                f"🔒 <b>Customer:</b> [Protected • {c_city}]\n"
+                f"━━━━━━━━━━━━━━━━━━━━\n"
+                f"⚠️ <b>Action Required:</b> Do NOT prepare or pack this order!"
+            )
 
         for cid in target_chat_ids:
             try:
@@ -5248,11 +5306,85 @@ def _order_belongs_to_supplier(items: list, caller: dict) -> bool:
             return True
     return False
 
+_MANDI_SAFE_ITEM_KEYS = (
+    "id", "baseProductId", "product_id", "title", "baseTitle", "name",
+    "unit", "image", "category", "price", "qty", "quantity",
+    "parchi_image", "parchi_note", "is_parchi",
+    "supplier_name", "supplier_company_name", "supplier_user_id",
+)
+
+
+def _serialize_order_for_caller(
+    caller: dict,
+    is_mandi_restricted: bool,
+    order_id: str,
+    user_id: Any,
+    date_str: str,
+    status_str: str,
+    total_val: Any,
+    delivery_obj: Any,
+    items_list: list,
+    cancelled_by: Any = None,
+    cancel_reason: Any = None,
+    cancelled_at: Any = None,
+) -> schemas.OrderResponse:
+    if is_mandi_restricted:
+        caller_sub = str(caller.get("sub") or "").strip()
+        filtered_items = []
+        for it in (items_list or []):
+            if not isinstance(it, dict):
+                continue
+            s_comp = str(it.get("supplier_company_name") or "").strip()
+            s_name = str(it.get("supplier_name") or it.get("supplierName") or "").strip()
+            s_uid = str(it.get("supplier_user_id") or "").strip()
+            it_id = str(it.get("id") or "")
+            is_direct_item = _is_direct_mandi_product_record(it_id, s_comp, s_name)
+            if is_direct_item or (not s_comp and not s_name and caller_sub and s_uid == caller_sub):
+                clean_it = {k: it[k] for k in _MANDI_SAFE_ITEM_KEYS if k in it}
+                filtered_items.append(clean_it)
+
+        safe_delivery = {}
+        if isinstance(delivery_obj, dict):
+            for pk in ("parchi_image", "parchi_note"):
+                if delivery_obj.get(pk):
+                    safe_delivery[pk] = delivery_obj[pk]
+
+        safe_cancelled_by = "Admin" if str(cancelled_by or "").strip().lower() == "admin" else (
+            "Dropzyy" if cancelled_by else None
+        )
+        return schemas.OrderResponse(
+            id=order_id,
+            userId=None,
+            date=date_str,
+            status=status_str,
+            total=None,
+            delivery=safe_delivery,
+            items=filtered_items,
+            cancelled_by=safe_cancelled_by,
+            cancel_reason=cancel_reason,
+            cancelled_at=cancelled_at,
+        )
+
+    return schemas.OrderResponse(
+        id=order_id,
+        userId=user_id,
+        date=date_str,
+        status=status_str,
+        total=float(total_val or 0.0),
+        delivery=delivery_obj,
+        items=items_list,
+        cancelled_by=cancelled_by,
+        cancel_reason=cancel_reason,
+        cancelled_at=cancelled_at,
+    )
+
+
 @app.get("/api/orders", response_model=List[schemas.OrderResponse])
 def get_orders(user_id: Optional[str] = Query(None), db: Session = Depends(get_db), token_user: dict = Depends(require_authenticated_user)):
     role = str(token_user.get("role", "")).lower()
     is_admin = role in ["admin", "sub_admin"]
     is_supplier = role == "supplier"
+    is_mandi_restricted = _is_mandi_restricted_account(token_user)
 
     caller_keys = {
         str(token_user.get("sub") or "").strip().lower(),
@@ -5287,17 +5419,19 @@ def get_orders(user_id: Optional[str] = Query(None), db: Session = Depends(get_d
                             continue
                     elif o_uid not in caller_keys:
                         continue
-                results.append(schemas.OrderResponse(
-                    id=str(o.get("id", o.get("_id"))),
-                    userId=o.get("userId") or o.get("user_id"),
-                    date=str(o.get("date", "")),
-                    status=str(o.get("status", "Placed")),
-                    total=float(o.get("total", 0.0)),
-                    delivery=o_deliv,
-                    items=o_items,
+                results.append(_serialize_order_for_caller(
+                    caller=token_user,
+                    is_mandi_restricted=is_mandi_restricted,
+                    order_id=str(o.get("id", o.get("_id"))),
+                    user_id=o.get("userId") or o.get("user_id"),
+                    date_str=str(o.get("date", "")),
+                    status_str=str(o.get("status", "Placed")),
+                    total_val=float(o.get("total", 0.0)),
+                    delivery_obj=o_deliv,
+                    items_list=o_items,
                     cancelled_by=o.get("cancelled_by"),
                     cancel_reason=o.get("cancel_reason"),
-                    cancelled_at=o.get("cancelled_at")
+                    cancelled_at=o.get("cancelled_at"),
                 ))
             return results
 
@@ -5312,17 +5446,19 @@ def get_orders(user_id: Optional[str] = Query(None), db: Session = Depends(get_d
         if is_supplier and not is_admin:
             if not _order_belongs_to_supplier(o_items, token_user):
                 continue
-        results.append(schemas.OrderResponse(
-            id=o.id,
-            userId=o.user_id,
-            date=o.date,
-            status=o.status,
-            total=o.total,
-            delivery=o_deliv,
-            items=o_items,
+        results.append(_serialize_order_for_caller(
+            caller=token_user,
+            is_mandi_restricted=is_mandi_restricted,
+            order_id=o.id,
+            user_id=o.user_id,
+            date_str=o.date,
+            status_str=o.status,
+            total_val=o.total,
+            delivery_obj=o_deliv,
+            items_list=o_items,
             cancelled_by=getattr(o, 'cancelled_by', None),
             cancel_reason=getattr(o, 'cancel_reason', None),
-            cancelled_at=getattr(o, 'cancelled_at', None)
+            cancelled_at=getattr(o, 'cancelled_at', None),
         ))
     return results
 
@@ -6680,6 +6816,8 @@ def download_order_pdf_invoice(
         sup_owns = is_sup and _order_belongs_to_supplier(items_list, token_user)
         if not owns_order and not sup_owns:
             raise HTTPException(status_code=403, detail="Forbidden: You can only download invoices for your own orders.")
+        if _is_mandi_restricted_account(token_user) and not owns_order:
+            raise HTTPException(status_code=403, detail="Customer invoice PDF is hidden for Dropzyy Mandi privacy.")
         if sup_owns and not owns_order:
             # Redact personal customer phone/email on supplier-downloaded invoices
             delivery_info = {**delivery_info, "phone": "[Hidden]", "email": ""}
@@ -8286,6 +8424,7 @@ def get_product_insights(
 
     # 2. Aggregate customer ratings strictly for authorized products
     feedback_list: List[Dict[str, Any]] = []
+    is_mandi_restricted = _is_mandi_restricted_account(caller)
     for r in raw_ratings:
         pid = mongo_db._normalize_rating_product_id(r.get("product_id") or "")
         if pid not in product_stats:
@@ -8311,7 +8450,7 @@ def get_product_insights(
             "product_title": ps["title"],
             "product_image": ps["image"],
             "supplier_name": ps["supplier_name"],
-            "reviewer_name": str(r.get("reviewer_name") or r.get("username") or "Customer"),
+            "reviewer_name": "Customer" if is_mandi_restricted else str(r.get("reviewer_name") or r.get("username") or "Customer"),
             "rating": round(r_val, 1),
             "review": review_txt,
             "verified_purchase": bool(r.get("verified_purchase", False)),
@@ -8384,6 +8523,8 @@ def get_product_insights(
     for ps in product_stats.values():
         row_clean = dict(ps)
         row_clean.pop("ratings_sum", None)
+        if is_mandi_restricted:
+            row_clean["revenue"] = 0.0
         all_rows.append(row_clean)
 
     top_rated = sorted(
@@ -9429,11 +9570,43 @@ def send_order_web_push(order_id: str, customer_info: dict, items: list, total_a
             s_role = (sub.get("role") or "customer").lower()
             s_username = (sub.get("username") or "").lower()
             is_admin = s_role in ("admin", "sub_admin")
-            is_relevant_supplier = s_role == "supplier" and (not s_username or s_username in supplier_usernames)
+            is_mandi_sub = s_role == "supplier" and s_username in ("dropzyymandi", "dropzyy_direct")
+            is_relevant_supplier = s_role == "supplier" and (
+                not s_username
+                or s_username in supplier_usernames
+                or (is_mandi_sub and _is_mandi_store_label("", items))
+            )
             if not (is_admin or is_relevant_supplier):
                 continue
 
-            delivered, is_stale, err_msg = _dispatch_push_to_sub(sub, payload_data, config=config)
+            sub_payload = payload_data
+            if is_mandi_sub and not is_admin:
+                mandi_items = [
+                    it for it in (items or [])
+                    if isinstance(it, dict) and _is_direct_mandi_product_record(
+                        str(it.get("id") or ""),
+                        str(it.get("supplier_company_name") or ""),
+                        str(it.get("supplier_name") or it.get("supplierName") or ""),
+                    )
+                ] or (items or [])
+                m_parts = [
+                    f"{i.get('title') or i.get('name') or 'Item'} (x{int(i.get('quantity') or i.get('qty') or 1)} @ ₹{i.get('price') or 0})"
+                    for i in mandi_items[:3]
+                ]
+                m_summary = ", ".join(m_parts)
+                if len(mandi_items) > 3:
+                    m_summary += f" +{len(mandi_items) - 3} more"
+                sub_payload = {
+                    "title": f"🛍️ NEW MANDI ORDER #{order_id}",
+                    "body": f"{m_summary} • Tap to view",
+                    "icon": "/dropzyy-logo.png",
+                    "badge": "/dropzyy-logo.png",
+                    "orderId": str(order_id),
+                    "url": f"/?open_live_order={order_id}",
+                    "type": "new_order",
+                }
+
+            delivered, is_stale, err_msg = _dispatch_push_to_sub(sub, sub_payload, config=config)
             if is_stale:
                 _cleanup_stale_push_endpoint(sub.get("endpoint", ""), db)
             elif not delivered and err_msg:

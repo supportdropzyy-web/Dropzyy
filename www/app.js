@@ -468,6 +468,13 @@ window.isMandiAccountUser = function(user) {
     return Boolean(comp && (comp === 'dropzyy direct mandi' || comp === 'dropzyy direct' || comp === 'dropzyy'));
 };
 
+window.isMandiRestrictedView = function() {
+    if (typeof state === 'undefined' || !state.currentUser) return false;
+    const role = String(state.currentUser.role || '').trim().toLowerCase();
+    if (role === 'admin' || role === 'sub_admin') return false;
+    return window.isMandiAccountUser(state.currentUser);
+};
+
 window.formatDisplayStoreName = function(rawName, objOrUser = null) {
     if (objOrUser && typeof objOrUser === 'object' && objOrUser.username && window.isMandiAccountUser(objOrUser)) {
         return 'Dropzyy';
@@ -902,8 +909,9 @@ function persistRegisteredUsers() {
 }
 
 window.getSavedUserAddress = function(username) {
-    if (!username && typeof state !== 'undefined' && state && state.currentUser) {
-        username = state.currentUser.username;
+    const _curUser = (typeof window !== 'undefined' && window.state) ? window.state.currentUser : null;
+    if (!username && _curUser) {
+        username = _curUser.username;
     }
     if (!username) return null;
     const uKey = String(username).trim().toLowerCase();
@@ -943,19 +951,19 @@ window.getSavedUserAddress = function(username) {
         }
     }
 
-    // Fallback: check state.currentUser if matching
-    if (typeof state !== 'undefined' && state && state.currentUser && (state.currentUser.username || '').toLowerCase() === uKey) {
-        const addr = state.currentUser.address || {};
-        const st = addr.streetAddress || addr.street_address || state.currentUser.street_address || '';
-        const ct = addr.city || state.currentUser.city || '';
-        const ph = addr.phone || state.currentUser.phone || '';
+    // Fallback: check window.state.currentUser if matching (safe from TDZ during state initialization)
+    if (_curUser && (_curUser.username || '').toLowerCase() === uKey) {
+        const addr = _curUser.address || {};
+        const st = addr.streetAddress || addr.street_address || _curUser.street_address || '';
+        const ct = addr.city || _curUser.city || '';
+        const ph = addr.phone || _curUser.phone || '';
         if (st || ct || ph) {
             return {
-                fullName: addr.fullName || state.currentUser.full_name || '',
+                fullName: addr.fullName || _curUser.full_name || '',
                 phone: ph,
                 streetAddress: st,
                 city: ct,
-                pincode: addr.pincode || state.currentUser.pincode || ''
+                pincode: addr.pincode || _curUser.pincode || ''
             };
         }
     }
@@ -963,8 +971,9 @@ window.getSavedUserAddress = function(username) {
 };
 
 window.setSavedUserAddress = function(username, addressObj) {
-    if (!username && typeof state !== 'undefined' && state && state.currentUser) {
-        username = state.currentUser.username;
+    const _curUser = (typeof window !== 'undefined' && window.state) ? window.state.currentUser : null;
+    if (!username && _curUser) {
+        username = _curUser.username;
     }
     if (!username || !addressObj) return;
     const uKey = String(username).trim().toLowerCase();
@@ -13227,8 +13236,9 @@ function showLiveRingingBanner(info) {
         document.body.appendChild(banner);
     }
 
+    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
     const orderId = info && info.orderId ? `#${info.orderId}` : 'New Order';
-    const total = info && info.total ? `₹${info.total}` : '';
+    const total = (!isMandiView && info && info.total) ? `₹${info.total}` : '';
     const store = info && info.storeName ? info.storeName : 'Dropzyy';
     const count = info && info.count && info.count > 1 ? `(${info.count} Orders)` : '';
 
@@ -14290,6 +14300,7 @@ function renderLiveNotificationsList() {
 
     let allOrders = [...state.ordersHistory];
     const isSupplierRole = state.currentUser && state.currentUser.role === 'supplier';
+    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
 
     // Suppliers ONLY see live orders related to their own products!
     if (isSupplierRole) {
@@ -14311,7 +14322,7 @@ function renderLiveNotificationsList() {
                 const cName = isSupplierRole ? '[Protected for Privacy - Supplier View]' : ((o.delivery && o.delivery.name) || o.customerName || 'Customer');
                 const cPhone = isSupplierRole ? '*** Protected ***' : ((o.delivery && o.delivery.phone) || 'N/A');
                 const cAddr = isSupplierRole ? '[Protected / Hidden for Privacy]' : ((o.delivery && o.delivery.address) || 'N/A');
-                const itemsStr = relevantItems.map(i => `${i.title || i.name} (x${i.qty || i.quantity || 1})`).join(', ');
+                const itemsStr = relevantItems.map(i => `${i.title || i.name} (x${i.qty || i.quantity || 1} • ₹${parseFloat(i.price || 0)})`).join(', ');
                 const orderSubtotal = relevantItems.reduce((sum, i) => sum + (parseFloat(i.price) * parseInt(i.qty || i.quantity || 1)), 0);
 
                 const isOfflineOrder = (o.orderType === 'Offline' || o.channel === 'Offline');
@@ -14324,7 +14335,7 @@ function renderLiveNotificationsList() {
                                 <h4 style="margin: 0; color: #0F172A; font-size: 1rem; display: flex; align-items: center; gap: 8px;">
                                     Order #${o.id}
                                 </h4>
-                                <span style="font-size: 0.82rem; color: #64748B;">Total: <strong style="color: #059669; font-size: 0.95rem;">₹${orderSubtotal.toFixed(2)}</strong> (${o.paymentMethod || (o.delivery ? o.delivery.payment : 'COD') || 'COD'})</span>
+                                ${isMandiView ? '' : `<span style="font-size: 0.82rem; color: #64748B;">Total: <strong style="color: #059669; font-size: 0.95rem;">₹${orderSubtotal.toFixed(2)}</strong> (${o.paymentMethod || (o.delivery ? o.delivery.payment : 'COD') || 'COD'})</span>`}
                             </div>
                             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                 <div class="cancelNotifBadge_${o.id}">
@@ -14350,9 +14361,11 @@ function renderLiveNotificationsList() {
                         </div>
 
                         <div style="font-size: 0.82rem; color: #334155; margin-bottom: 8px; display: flex; flex-direction: column; gap: 4px;">
-                            <div><i class="fa-solid fa-user text-primary"></i> <strong>Customer:</strong> ${cName} (${cPhone})</div>
-                            <div><i class="fa-solid fa-location-dot text-danger"></i> <strong>Address:</strong> ${cAddr}</div>
-                            <div><i class="fa-solid fa-cart-flatbed text-success"></i> <strong>Your Items:</strong> ${itemsStr || 'Kirana items'}</div>
+                            ${isMandiView ? '' : `
+                                <div><i class="fa-solid fa-user text-primary"></i> <strong>Customer:</strong> ${cName} (${cPhone})</div>
+                                <div><i class="fa-solid fa-location-dot text-danger"></i> <strong>Address:</strong> ${cAddr}</div>
+                            `}
+                            <div><i class="fa-solid fa-cart-flatbed text-success"></i> <strong>${isMandiView ? 'Products (Qty &amp; Price)' : 'Your Items'}:</strong> ${itemsStr || 'Kirana items'}</div>
                         </div>
                         ${window._buildOrderParchiCardHtml(o, relevantItems)}
 
@@ -14433,6 +14446,7 @@ async function fetchOrdersFromAPI() {
                         updateNotificationBadgeUI();
 
                         const latestOrder = relevantOrders[0];
+                        const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
                         const latestTotal = isSupplier
                             ? (latestOrder.items || []).filter(i => isItemFromSupplier(i)).reduce((s, i) => s + (parseFloat(i.price || 0) * parseInt(i.qty || i.quantity || 1)), 0)
                             : latestOrder.total;
@@ -14442,7 +14456,7 @@ async function fetchOrdersFromAPI() {
                         // 1. Play loud 20s repeating audio bell + trigger hardware vibration + show floating banner
                         playOrderAlertRing({
                             orderId: latestOrder.id,
-                            total: latestTotal,
+                            total: isMandiView ? null : latestTotal,
                             count: relevantOrders.length,
                             storeName: storeTitle
                         });
@@ -14450,11 +14464,18 @@ async function fetchOrdersFromAPI() {
                         // 2. Dispatch native system push notification (visible on desktop / mobile lock screen)
                         triggerNativeNotification(
                             `🚨 New Order #${latestOrder.id} (${storeTitle})`,
-                            `${relevantOrders.length > 1 ? `${relevantOrders.length} New Orders! ` : ''}Amount: ₹${latestTotal} • Tap to view & accept`,
+                            isMandiView
+                                ? `${relevantOrders.length > 1 ? `${relevantOrders.length} New Orders! ` : ''}Tap to view ordered products`
+                                : `${relevantOrders.length > 1 ? `${relevantOrders.length} New Orders! ` : ''}Amount: ₹${latestTotal} • Tap to view & accept`,
                             latestOrder.id
                         );
 
-                        showToast(`🚨 <strong>${relevantOrders.length} NEW ORDER(S) RECEIVED!</strong><br>Order #${latestOrder.id} (₹${latestTotal}) - ${custName}`, 'success');
+                        showToast(
+                            isMandiView
+                                ? `🚨 <strong>${relevantOrders.length} NEW MANDI ORDER(S) RECEIVED!</strong><br>Order #${latestOrder.id}`
+                                : `🚨 <strong>${relevantOrders.length} NEW ORDER(S) RECEIVED!</strong><br>Order #${latestOrder.id} (₹${latestTotal}) - ${custName}`,
+                            'success'
+                        );
                     }
 
                     if (typeof bookingTrackingContainer !== 'undefined' && bookingTrackingContainer) {
@@ -14853,6 +14874,17 @@ function renderMyOrders() {
         return;
     }
 
+    const isSupplierRole = state.currentUser && state.currentUser.role === 'supplier';
+    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
+    if (isSupplierRole) {
+        userOrders = userOrders.filter(o => (o.items || []).some(item => isItemFromSupplier(item)));
+    }
+
+    if (userOrders.length === 0) {
+        myOrdersContainer.innerHTML = '<p class="empty-state" style="padding: 24px; text-align: center;">You have not booked any items yet.</p>';
+        return;
+    }
+
     myOrdersContainer.innerHTML = userOrders.map(order => {
         const isSystemAdmin = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin');
         const timeLeft = getOrderCancellationTimeLeft(order);
@@ -14899,7 +14931,7 @@ function renderMyOrders() {
                     <div>
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <h4 style="margin-bottom: 0; font-size: 1rem; color: #0F172A;">Order #${order.id}</h4>
-                            <span class="badge" style="background: #ECFDF5; color: #047857; font-size: 0.72rem; font-weight: 700;">${order.delivery ? (order.delivery.payment || 'COD').toUpperCase() : 'COD'}</span>
+                            ${isMandiView ? '' : `<span class="badge" style="background: #ECFDF5; color: #047857; font-size: 0.72rem; font-weight: 700;">${order.delivery ? (order.delivery.payment || 'COD').toUpperCase() : 'COD'}</span>`}
                         </div>
                         <div style="font-size: 0.78rem; color: #64748B; margin-top: 2px;">
                             <i class="fa-regular fa-clock text-primary"></i> ${typeof window.formatOrderDateTime === 'function' ? window.formatOrderDateTime(order.date) : new Date(order.date).toLocaleString()}
@@ -14949,19 +14981,20 @@ function renderMyOrders() {
                     </div>
                 ` : ''}
                 
-                ${order.delivery ? `
+                ${(!isMandiView && order.delivery) ? `
                 <div style="background-color: var(--bg-light); padding: 0.8rem; border-radius: var(--radius-sm); margin-bottom: 1rem; font-size: 0.85rem;">
-                    <strong>Deliver To:</strong> ${order.delivery.name} (${order.delivery.phone})<br>
-                    <strong>Address:</strong> ${order.delivery.address}<br>
-                    <strong>Payment:</strong> ${order.delivery.payment.toUpperCase()}
+                    <strong>Deliver To:</strong> ${isSupplierRole ? '[Protected for Privacy]' : `${order.delivery.name || ''} (${order.delivery.phone || ''})`}<br>
+                    <strong>Address:</strong> ${isSupplierRole ? '[Protected for Privacy]' : (order.delivery.address || 'N/A')}<br>
+                    <strong>Payment:</strong> ${(order.delivery.payment || 'COD').toUpperCase()}
                 </div>
                 ` : ''}
 
                 <div class="order-items-list" style="display: flex; flex-direction: column; gap: 6px; margin: 8px 0;">
                     ${(() => {
-                        const rawItems = Array.isArray(order.items) 
+                        const rawAllItems = Array.isArray(order.items) 
                             ? order.items 
                             : (typeof order.items === 'string' ? JSON.parse(order.items || '[]') : []);
+                        const rawItems = isSupplierRole ? rawAllItems.filter(it => isItemFromSupplier(it)) : rawAllItems;
                         if (!rawItems || rawItems.length === 0) {
                             return '<p style="color: #64748B; font-size: 0.8rem; margin: 4px 0;">Item details unavailable</p>';
                         }
@@ -14976,7 +15009,7 @@ function renderMyOrders() {
                             const lineTotal = (p * q).toFixed(2);
                             const rawPid = String(item.baseProductId || item.product_id || item.id || '').replace(/__v_.*$/, '');
                             const isParchi = Boolean(item.is_parchi || item.parchi_image || rawPid.startsWith('parchi_'));
-                            const canRateItem = order.status !== 'Cancelled' && !isParchi && rawPid && state.products.some(pr => String(pr.id).replace(/__v_.*$/, '') === rawPid);
+                            const canRateItem = !isSupplierRole && order.status !== 'Cancelled' && !isParchi && rawPid && state.products.some(pr => String(pr.id).replace(/__v_.*$/, '') === rawPid);
                             const safeRatePid = rawPid.replace(/'/g, "\\'");
                             return `
                                 <div class="order-item-row" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #FFF; border: 1px solid #E2E8F0; border-radius: 8px;">
@@ -14984,12 +15017,12 @@ function renderMyOrders() {
                                         <img src="${img}" alt="${title}"${thumbAttrs} onerror="this.src='dropzyy-logo.png'" class="order-item-img" style="width: 40px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid #E2E8F0; flex-shrink: 0;${thumbAttrs ? ' cursor: pointer;' : ''}">
                                         <div class="order-item-info">
                                             <h5 style="margin: 0; font-size: 0.86rem; font-weight: 700; color: #0F172A;">${title}</h5>
-                                            <span class="order-item-supplier" style="font-size: 0.72rem; color: #64748B;">Supplier: <strong>${sup}</strong> • ₹${p} × ${q}</span>
+                                            <span class="order-item-supplier" style="font-size: 0.72rem; color: #64748B;">${isMandiView ? `Qty: <strong>${q}</strong> • Price: <strong>₹${p}</strong>` : `Supplier: <strong>${sup}</strong> • ₹${p} × ${q}`}</span>
                                         </div>
                                     </div>
                                     <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                                         ${canRateItem ? `<button type="button" class="order-rate-item-btn" onclick="openQuickView('${safeRatePid}', { focusRating: true })"><i class="fa-solid fa-star"></i> Rate</button>` : ''}
-                                        <strong style="font-size: 0.88rem; color: #0F172A; white-space: nowrap;">₹${lineTotal}</strong>
+                                        <strong style="font-size: 0.88rem; color: #0F172A; white-space: nowrap;">${isMandiView ? `₹${p} × ${q}` : `₹${lineTotal}`}</strong>
                                     </div>
                                 </div>
                             `;
@@ -14997,11 +15030,11 @@ function renderMyOrders() {
                     })()}
                 </div>
                 <div class="order-footer">
-                    <span class="order-total">Total: ₹${parseFloat(order.total).toFixed(2)}</span>
+                    ${isMandiView ? '<span></span>' : `<span class="order-total">Total: ₹${parseFloat(order.total || 0).toFixed(2)}</span>`}
                     <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
                         ${cancelBlockHtml}
-                        <button class="action-btn" onclick="downloadOrderPDF('${order.id}')" title="Download PDF"><i class="fa-solid fa-file-pdf"></i></button>
-                        <button class="action-btn" onclick="reorderItems('${order.id}')">Reorder</button>
+                        ${(isMandiView || isSupplierRole) ? '' : `<button class="action-btn" onclick="downloadOrderPDF('${order.id}')" title="Download PDF"><i class="fa-solid fa-file-pdf"></i></button>`}
+                        ${isSupplierRole ? '' : `<button class="action-btn" onclick="reorderItems('${order.id}')">Reorder</button>`}
                     </div>
                 </div>
             </div>
@@ -15065,6 +15098,7 @@ window.openCancelOrderActionModal = function(orderId) {
     }
 
     const isSystemAdmin = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin');
+    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
     const timeLeft = getOrderCancellationTimeLeft(order);
 
     if (!isSystemAdmin && timeLeft <= 0) {
@@ -15128,14 +15162,16 @@ window.openCancelOrderActionModal = function(orderId) {
 
             <!-- Order preview summary -->
             <div style="background: white; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 14px; font-size: 0.82rem; color: #64748B;">
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: ${isMandiView ? '0' : '4px'};">
                     <span>Items Count:</span>
                     <strong style="color: #0F172A;">${order.items ? order.items.length : 0} items</strong>
                 </div>
+                ${isMandiView ? '' : `
                 <div style="display: flex; justify-content: space-between;">
                     <span>Total Amount:</span>
                     <strong style="color: #0F172A; font-size: 0.95rem;">₹${parseFloat(order.total || 0).toFixed(2)}</strong>
                 </div>
+                `}
             </div>
         </div>
 
@@ -15263,6 +15299,7 @@ window.openCancellationDetailsModal = function(orderId) {
 
     const isSupplierRole = state.currentUser && state.currentUser.role === 'supplier';
     const isSystemAdmin = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin');
+    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
     const cancelledBy = order.cancelled_by || order.cancelledBy || 'Customer';
     const isCustomer = cancelledBy.toLowerCase().includes('customer') || cancelledBy.toLowerCase().includes('user');
     const reason = order.cancel_reason || order.cancelReason || 'Cancelled within 3-minute booking window';
@@ -15322,6 +15359,7 @@ window.openCancellationDetailsModal = function(orderId) {
                 </div>
             </div>
 
+            ${isMandiView ? '' : `
             <!-- Customer & Delivery info -->
             <div style="background: white; border: 1px solid #E2E8F0; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px;">
                 <div style="font-size: 0.75rem; text-transform: uppercase; font-weight: 800; color: #475569; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
@@ -15335,16 +15373,17 @@ window.openCancellationDetailsModal = function(orderId) {
                 <div style="font-size: 0.84rem; color: #334155; line-height: 1.5;">
                     <div><strong>Customer Name:</strong> ${custName}</div>
                     <div><strong>Phone:</strong> ${custPhone}</div>
-                    ${rawEmail ? `<div><strong>Email:</strong> ${rawEmail}</div>` : ''}
-                    ${order.delivery && order.delivery.payment ? `<div><strong>Payment Mode:</strong> ${order.delivery.payment.toUpperCase()}</div>` : ''}
+                    ${(!isSupplierRole && rawEmail) ? `<div><strong>Email:</strong> ${rawEmail}</div>` : ''}
+                    ${(!isSupplierRole && order.delivery && order.delivery.payment) ? `<div><strong>Payment Mode:</strong> ${order.delivery.payment.toUpperCase()}</div>` : ''}
                 </div>
             </div>
+            `}
 
             <!-- Cancelled Items Summary -->
             <div style="background: white; border: 1px solid #E2E8F0; border-radius: 12px; padding: 14px 16px;">
                 <div style="font-size: 0.75rem; text-transform: uppercase; font-weight: 800; color: #475569; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between;">
                     <span><i class="fa-solid fa-bowl-food" style="color: #F59E0B;"></i> Cancelled Items (${displayItems.length})</span>
-                    <strong style="color: #0F172A; font-size: 0.9rem;">Total: ₹${parseFloat(order.total || 0).toFixed(2)}</strong>
+                    ${isMandiView ? '' : `<strong style="color: #0F172A; font-size: 0.9rem;">Total: ₹${parseFloat(order.total || 0).toFixed(2)}</strong>`}
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 8px;">
                     ${displayItems.map(item => `
@@ -15353,10 +15392,10 @@ window.openCancellationDetailsModal = function(orderId) {
                                 <img src="${item.image}" alt="${item.title}" style="width: 34px; height: 34px; object-fit: cover; border-radius: 6px;">
                                 <div>
                                     <strong style="color: #0F172A;">${item.title}</strong>
-                                    <div style="color: #64748B; font-size: 0.75rem;">Qty: ${item.qty || 1} • Supplier: ${item.supplierName || 'Dropzyy Direct'}</div>
+                                    <div style="color: #64748B; font-size: 0.75rem;">Qty: ${item.qty || item.quantity || 1}${isMandiView ? '' : ` • Supplier: ${item.supplierName || 'Dropzyy Direct'}`}</div>
                                 </div>
                             </div>
-                            <span style="font-weight: 700; color: #334155;">₹${(parseFloat(item.price) * (item.qty || 1)).toFixed(2)}</span>
+                            <span style="font-weight: 700; color: #334155;">${isMandiView ? `₹${parseFloat(item.price || 0)}` : `₹${(parseFloat(item.price) * (item.qty || item.quantity || 1)).toFixed(2)}`}</span>
                         </div>
                     `).join('')}
                 </div>
@@ -15609,6 +15648,7 @@ function renderBookingTracking(searchQuery = '') {
     
     let bookingsToDisplay = [...state.ordersHistory];
     const isSupplierRole = state.currentUser && state.currentUser.role === 'supplier';
+    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
     const isSystemAdmin = Boolean(
         state.currentUser && (
             state.currentUser.role === 'admin' || 
@@ -15658,9 +15698,10 @@ function renderBookingTracking(searchQuery = '') {
         const q = searchQuery.trim().toLowerCase();
         bookingsToDisplay = bookingsToDisplay.filter(o => 
             o.id.toLowerCase().includes(q) ||
-            (!isSupplierRole && o.delivery && o.delivery.name && o.delivery.name.toLowerCase().includes(q)) ||
-            (!isSupplierRole && o.delivery && o.delivery.phone && o.delivery.phone.includes(q)) ||
-            (!isSupplierRole && o.delivery && o.delivery.email && o.delivery.email.toLowerCase().includes(q))
+            (o.items || []).some(it => String(it.title || it.name || '').toLowerCase().includes(q)) ||
+            (!isSupplierRole && !isMandiView && o.delivery && o.delivery.name && o.delivery.name.toLowerCase().includes(q)) ||
+            (!isSupplierRole && !isMandiView && o.delivery && o.delivery.phone && o.delivery.phone.includes(q)) ||
+            (!isSupplierRole && !isMandiView && o.delivery && o.delivery.email && o.delivery.email.toLowerCase().includes(q))
         );
     }
 
@@ -15727,7 +15768,7 @@ function renderBookingTracking(searchQuery = '') {
                 <div>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <h4 style="margin-bottom: 0; font-size: 1.05rem; color: #0F172A;">Order #${order.id}</h4>
-                        <span class="badge" style="background: #ECFDF5; color: #047857; font-size: 0.72rem; font-weight: 700;">${payMode}</span>
+                        ${isMandiView ? '' : `<span class="badge" style="background: #ECFDF5; color: #047857; font-size: 0.72rem; font-weight: 700;">${payMode}</span>`}
                     </div>
                     <div style="font-size: 0.78rem; color: #64748B; margin-top: 2px;">
                         <i class="fa-regular fa-clock text-primary"></i> ${typeof window.formatOrderDateTime === 'function' ? window.formatOrderDateTime(order.date) : new Date(order.date).toLocaleString()}
@@ -15785,6 +15826,7 @@ function renderBookingTracking(searchQuery = '') {
                 </div>
             ` : ''}
 
+            ${isMandiView ? '' : `
             <div style="margin-bottom: 0.8rem; color: var(--text-dark); font-size: 0.85rem;">
                 <strong>Customer User ID:</strong> ${custUserId}
             </div>
@@ -15796,6 +15838,7 @@ function renderBookingTracking(searchQuery = '') {
                 <strong>Address:</strong> ${custAddress}<br>
                 <strong>Payment Mode:</strong> ${payMode}
             </div>
+            `}
 
             <div class="order-items-list" style="display: flex; flex-direction: column; gap: 6px; margin: 8px 0;">
                 ${(() => {
@@ -15818,11 +15861,11 @@ function renderBookingTracking(searchQuery = '') {
                                     <img src="${img}" alt="${title}"${thumbAttrs} class="order-item-img" onerror="this.src='dropzyy-logo.png'" style="width: 40px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid #E2E8F0; flex-shrink: 0;${thumbAttrs ? ' cursor: pointer;' : ''}">
                                     <div class="order-item-info">
                                         <h5 style="margin: 0; font-size: 0.86rem; font-weight: 700; color: #0F172A;">${title} (x${q})</h5>
-                                        <span class="order-item-supplier" style="font-size: 0.72rem; color: #64748B;">Supplier: <strong>${sup}</strong> • ₹${p} each</span>
+                                        <span class="order-item-supplier" style="font-size: 0.72rem; color: #64748B;">${isMandiView ? `Qty: <strong>${q}</strong> • Price: <strong>₹${p}</strong>` : `Supplier: <strong>${sup}</strong> • ₹${p} each`}</span>
                                     </div>
                                 </div>
                                 <div style="font-weight: 800; color: #0F172A; font-size: 0.9rem; white-space: nowrap;">
-                                    ₹${lineTotal}
+                                    ₹${isMandiView ? p : lineTotal}
                                 </div>
                             </div>
                         `;
@@ -15830,6 +15873,7 @@ function renderBookingTracking(searchQuery = '') {
                 })()}
             </div>
 
+            ${isMandiView ? '' : `
             <!-- Itemized Bill Breakdown -->
             <div class="order-bill-summary" style="background: #F8FAFC; border: 1px solid #E2E8F0; padding: 10px 14px; border-radius: 8px; margin: 10px 0; font-size: 0.85rem;">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
@@ -15837,10 +15881,11 @@ function renderBookingTracking(searchQuery = '') {
                     <strong style="color: #334155;">₹${subTotal.toFixed(2)}</strong>
                 </div>
             </div>
+            `}
 
             <div class="order-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 10px; flex-wrap: wrap;">
                 <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-                    ${!isSupplierRole ? `<button class="action-btn" onclick="downloadOrderPDF('${order.id}')" title="Generate Invoice PDF" style="padding: 0.4rem 0.8rem; height: auto;"><i class="fa-solid fa-file-pdf"></i> Download PDF Bill</button>` : ''}
+                    ${!(isSupplierRole || isMandiView) ? `<button class="action-btn" onclick="downloadOrderPDF('${order.id}')" title="Generate Invoice PDF" style="padding: 0.4rem 0.8rem; height: auto;"><i class="fa-solid fa-file-pdf"></i> Download PDF Bill</button>` : ''}
                     ${order.status === 'Cancelled' ? `
                         <button type="button" class="action-btn" onclick="openCancellationDetailsModal('${order.id}')" style="background: #FEE2E2; color: #DC2626; border: 1.5px solid #FCA5A5; padding: 4px 12px; border-radius: 20px; font-weight: 700; font-size: 0.76rem; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;" title="Click to view cancellation details">
                             <i class="fa-solid fa-ban"></i> ${cancelBadgeText}
@@ -17651,6 +17696,7 @@ window.adminRemoveInsightFeedback = async function(productId, ratingId, containe
 
 window._buildInsightsProductRowHtml = function(item, mode, rankIdx) {
     const esc = window._escapeRatingText || (s => String(s || ''));
+    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
     const safePid = String(item.product_id || '').replace(/'/g, "\\'");
     const ratNum = Number(item.average_rating || 0);
     const revCnt = Number(item.reviews_count || 0);
@@ -17658,9 +17704,9 @@ window._buildInsightsProductRowHtml = function(item, mode, rankIdx) {
     const revVal = Number(item.revenue || 0);
     const badgeRight = mode === 'rated'
         ? `<span class="sup-metric-pill-rating"><i class="fa-solid fa-star" style="color:#F59E0B;"></i> ${ratNum.toFixed(1)} (${revCnt})</span>`
-        : `<span class="sup-metric-pill-sold">#${rankIdx + 1} • ${soldNum} sold • ₹${Math.round(revVal)}</span>`;
+        : `<span class="sup-metric-pill-sold">#${rankIdx + 1} • ${soldNum} sold${isMandiView ? '' : ` • ₹${Math.round(revVal)}`}</span>`;
     const subMetric = mode === 'rated'
-        ? `${soldNum > 0 ? `${soldNum} sold • ₹${Math.round(revVal)}` : '0 units sold yet'}${item.latest_review ? ` • "${esc(item.latest_review.slice(0, 60))}"` : ''}`
+        ? `${soldNum > 0 ? `${soldNum} sold${isMandiView ? '' : ` • ₹${Math.round(revVal)}`}` : '0 units sold yet'}${item.latest_review ? ` • "${esc(item.latest_review.slice(0, 60))}"` : ''}`
         : `${revCnt > 0 ? `⭐ ${ratNum.toFixed(1)} (${revCnt} reviews)` : '☆ No ratings yet'} • ${item.orders_count || 0} order${(item.orders_count || 0) === 1 ? '' : 's'}`;
     return `
         <div class="insights-row">
@@ -17704,6 +17750,7 @@ window.renderInsightsPanel = function(containerId, data, opts = {}) {
     });
 
     const isAdminUser = Boolean(opts.isAdmin && state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin'));
+    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
     const stores = Array.isArray(sum.stores) ? sum.stores : [];
     const storePickerHtml = isAdminUser ? `
         <select id="${containerId}_storeSelect" onchange="window.onAdminInsightsStoreChange('${containerId}', this.value)" style="padding:6px 10px; border-radius:8px; border:1.5px solid #CBD5E1; font-size:0.78rem; font-weight:700; background:#FFFFFF; color:#0F172A;">
@@ -17758,7 +17805,7 @@ window.renderInsightsPanel = function(containerId, data, opts = {}) {
                         <div class="insights-feedback-card">
                             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
                                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                                    <strong style="font-size:0.82rem; color:#0F172A;">${esc(fb.reviewer_name)}</strong>
+                                    <strong style="font-size:0.82rem; color:#0F172A;">${esc(isMandiView ? 'Customer' : fb.reviewer_name)}</strong>
                                     ${fb.verified_purchase ? '<span class="qv-verified-badge"><i class="fa-solid fa-circle-check"></i> Verified Buyer</span>' : ''}
                                     <span style="font-size:0.74rem; color:#059669; font-weight:700;">on ${esc(fb.product_title)}</span>
                                     <span style="font-size:0.7rem; background:#EFF6FF; color:#1D4ED8; padding:1px 6px; border-radius:6px; font-weight:700;">${esc(fb.supplier_name)}</span>
@@ -17822,7 +17869,7 @@ window.renderInsightsPanel = function(containerId, data, opts = {}) {
             <div class="insights-kpi-box">
                 <div class="kpi-lbl">Large / Best Selling</div>
                 <div class="kpi-val" title="${esc(sum.top_selling_title || 'N/A')}">${esc(sum.top_selling_title || 'N/A')}</div>
-                <div class="kpi-sub">${sum.top_selling_units || 0} sold • ₹${Math.round(sum.top_selling_revenue || 0)}</div>
+                <div class="kpi-sub">${sum.top_selling_units || 0} sold${isMandiView ? '' : ` • ₹${Math.round(sum.top_selling_revenue || 0)}`}</div>
             </div>
         </div>
 
@@ -17952,6 +17999,7 @@ function renderSupplierAnalyticsDashboard() {
     
     // Filter orders to ONLY orders containing items from this supplier
     const isSupplier = state.currentUser.role === 'supplier';
+    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
     let supplierOrders = [...state.ordersHistory];
     if (isSupplier) {
         supplierOrders = supplierOrders.filter(o => (o.items || []).some(item => isItemFromSupplier(item)));
@@ -18018,7 +18066,10 @@ function renderSupplierAnalyticsDashboard() {
     const cancOrdEl = document.getElementById('supplierStatCancelledOrders');
     const chanEl = document.getElementById('supplierStatChannels');
 
-    if (revEl) revEl.textContent = `₹${totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+    if (revEl) {
+        revEl.textContent = isMandiView ? '—' : `₹${totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+        if (revEl.parentElement) revEl.parentElement.style.display = isMandiView ? 'none' : '';
+    }
     if (totOrdEl) totOrdEl.textContent = `${supplierOrders.length} Orders`;
     if (compOrdEl) compOrdEl.textContent = `${completedCount} Completed (${supplierOrders.length ? Math.round((completedCount/supplierOrders.length)*100) : 0}%)`;
     if (cancOrdEl) cancOrdEl.textContent = `${cancelledCount} Cancelled`;
@@ -18027,6 +18078,9 @@ function renderSupplierAnalyticsDashboard() {
     // Render Product Performance Table with live Rating & Latest Feedback
     const tableBody = document.getElementById('supplierProductTableBody');
     if (tableBody) {
+        const tbl = tableBody.closest('table');
+        const revTh = tbl ? tbl.querySelector('thead th:nth-child(5)') : null;
+        if (revTh) revTh.style.display = isMandiView ? 'none' : '';
         const insById = window._productInsightsById || {};
         const esc = window._escapeRatingText || (s => String(s || ''));
         const sortedProducts = Object.values(productMetricsMap).sort((a,b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue);
@@ -18044,11 +18098,11 @@ function renderSupplierAnalyticsDashboard() {
                     <td style="padding: 10px; color: #475569;">${esc(p.category)}</td>
                     <td style="padding: 10px; color: #334155; font-weight: 600;">${p.unitsSold} units</td>
                     <td style="padding: 10px; color: #059669; font-weight: 600;">${p.completedOrders} orders</td>
-                    <td style="padding: 10px; font-weight: 700; color: #047857;">₹${p.revenue.toFixed(2)}</td>
+                    ${isMandiView ? '' : `<td style="padding: 10px; font-weight: 700; color: #047857;">₹${p.revenue.toFixed(2)}</td>`}
                     <td style="padding: 10px;">${ratCell}</td>
                 </tr>
             `;
-        }).join('') || '<tr><td colspan="6" style="padding: 14px; text-align: center; color: #64748B;">No product sales recorded yet for your supplier account.</td></tr>';
+        }).join('') || `<tr><td colspan="${isMandiView ? 5 : 6}" style="padding: 14px; text-align: center; color: #64748B;">No product sales recorded yet for your supplier account.</td></tr>`;
     }
 
     if (typeof Chart === 'undefined') return;

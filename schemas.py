@@ -246,7 +246,7 @@ class OrderResponse(BaseModel):
     userId: Optional[str] = None
     date: str
     status: str
-    total: float
+    total: Optional[float] = None
     delivery: Optional[dict] = None
     items: List[dict] = []
     cancelled_by: Optional[str] = None
