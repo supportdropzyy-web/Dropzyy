@@ -9262,6 +9262,8 @@ def _send_fcm_push(token: str, payload_dict: dict) -> Tuple[bool, bool, str]:
         "url": target_url,
         "orderId": str(payload_dict.get("orderId") or ""),
         "type": str(payload_dict.get("type") or "dropzyy_push"),
+        "total": str(payload_dict.get("total") or ""),
+        "storeName": str(payload_dict.get("storeName") or ""),
     }
     if resolved_image:
         data_map["image"] = resolved_image
@@ -9279,8 +9281,8 @@ def _send_fcm_push(token: str, payload_dict: dict) -> Tuple[bool, bool, str]:
             priority="high",
             ttl=datetime.timedelta(seconds=86400),
             notification=messaging.AndroidNotification(
-                channel_id="dropzyy_alerts",
-                color="#191A2E",
+                channel_id="dropzyy_order_ring" if data_map["type"] == "new_order" else "dropzyy_alerts",
+                color="#E11D48" if data_map["type"] == "new_order" else "#191A2E",
                 sound="default",
             ),
         ),

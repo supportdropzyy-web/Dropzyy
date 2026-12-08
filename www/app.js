@@ -5254,6 +5254,14 @@ function updateUserAuthUI() {
             if (adminToolbarPushBtn) adminToolbarPushBtn.classList.remove('hidden');
             const adminToolbarWalletBtn = document.getElementById('adminToolbarWalletBtn');
             if (adminToolbarWalletBtn) adminToolbarWalletBtn.classList.remove('hidden');
+            const adminOrderSoundBtn = document.getElementById('adminOrderSoundUnlockBtn');
+            if (adminOrderSoundBtn) adminOrderSoundBtn.classList.remove('hidden');
+            if (typeof window.subscribeDropzyyPushNotifications === 'function') {
+                window.subscribeDropzyyPushNotifications(true);
+            }
+            if (typeof window._syncAdminOrderSoundBtnUI === 'function') {
+                window._syncAdminOrderSoundBtnUI();
+            }
             if (trackBookingsBtn) trackBookingsBtn.classList.remove('hidden');
             if (adminToolbarRow) adminToolbarRow.classList.remove('hidden');
             if (headerNotificationBtn) headerNotificationBtn.classList.remove('hidden');
@@ -5280,6 +5288,11 @@ function updateUserAuthUI() {
             if (adminToolbarNoticeBtnHide) adminToolbarNoticeBtnHide.classList.add('hidden');
             const adminToolbarWalletHide = document.getElementById('adminToolbarWalletBtn');
             if (adminToolbarWalletHide) adminToolbarWalletHide.classList.add('hidden');
+            const adminOrderSoundBtnSup = document.getElementById('adminOrderSoundUnlockBtn');
+            if (adminOrderSoundBtnSup) adminOrderSoundBtnSup.classList.remove('hidden');
+            if (typeof window._syncAdminOrderSoundBtnUI === 'function') {
+                window._syncAdminOrderSoundBtnUI();
+            }
             if (trackBookingsBtn) trackBookingsBtn.classList.remove('hidden');
             if (adminToolbarRow) adminToolbarRow.classList.remove('hidden');
             if (headerNotificationBtn) headerNotificationBtn.classList.remove('hidden');
@@ -5301,6 +5314,8 @@ function updateUserAuthUI() {
             if (adminToolbarPosterBtn) adminToolbarPosterBtn.classList.add('hidden');
             if (trackBookingsBtn) trackBookingsBtn.classList.add('hidden');
             if (adminToolbarRow) adminToolbarRow.classList.add('hidden');
+            const adminOrderSoundBtnCust = document.getElementById('adminOrderSoundUnlockBtn');
+            if (adminOrderSoundBtnCust) adminOrderSoundBtnCust.classList.add('hidden');
             if (headerNotificationBtn) headerNotificationBtn.classList.add('hidden');
             if (mobileHeaderNotificationBtn) mobileHeaderNotificationBtn.classList.add('hidden');
             if (toolbarNotificationBtn) toolbarNotificationBtn.classList.add('hidden');
@@ -5414,6 +5429,8 @@ function updateUserAuthUI() {
         if (mobileAddItemNavBtn) mobileAddItemNavBtn.classList.add('hidden');
         const adminToolbarWalletHideOut = document.getElementById('adminToolbarWalletBtn');
         if (adminToolbarWalletHideOut) adminToolbarWalletHideOut.classList.add('hidden');
+        const adminOrderSoundBtnOut = document.getElementById('adminOrderSoundUnlockBtn');
+        if (adminOrderSoundBtnOut) adminOrderSoundBtnOut.classList.add('hidden');
     }
 
         const mobileUserAuthWrapper = document.getElementById('mobileUserAuthWrapper');
@@ -13332,9 +13349,59 @@ function hideLiveRingingBanner() {
     }
 }
 
+window._recentRungOrderIds = window._recentRungOrderIds || {};
+
+window._wasOrderRecentlyRung = function(orderId) {
+    if (!orderId) return false;
+    const key = String(orderId).trim();
+    if (!key || key.startsWith('DEMO-') || key.startsWith('TEST-')) return false;
+    const prevTs = Number((window._recentRungOrderIds && window._recentRungOrderIds[key]) || 0);
+    return (Date.now() - prevTs) < 15000;
+};
+
+window._markOrderAlertRung = function(orderId) {
+    if (!orderId) return;
+    const key = String(orderId).trim();
+    if (!key || key.startsWith('DEMO-') || key.startsWith('TEST-')) return;
+    window._recentRungOrderIds = window._recentRungOrderIds || {};
+    window._recentRungOrderIds[key] = Date.now();
+};
+
+window._playOrderAlertAudioFile = function() {
+    try {
+        if (typeof Audio === 'undefined') return;
+        if (!window._dropzyyOrderAudio) {
+            window._dropzyyOrderAudio = new Audio('/audio/dropzyy_order_ring.wav');
+            window._dropzyyOrderAudio.loop = true;
+            window._dropzyyOrderAudio.volume = 1.0;
+        }
+        window._dropzyyOrderAudio.currentTime = 0;
+        const p = window._dropzyyOrderAudio.play();
+        if (p && typeof p.catch === 'function') {
+            p.catch(() => {});
+        }
+    } catch (_) {}
+};
+
+window._stopOrderAlertAudioFile = function() {
+    try {
+        if (window._dropzyyOrderAudio) {
+            window._dropzyyOrderAudio.pause();
+            window._dropzyyOrderAudio.currentTime = 0;
+        }
+    } catch (_) {}
+};
+
 // Master dual-alert trigger (Continuous Audio Bell + Hardware Vibration + Floating Banner)
 window.playOrderAlertRing = function(info = {}) {
     if (!isOrderSoundEnabled) return;
+
+    if (info && info.orderId && !info.force && window._wasOrderRecentlyRung(info.orderId)) {
+        return;
+    }
+    if (info && info.orderId) {
+        window._markOrderAlertRung(info.orderId);
+    }
 
     // Stop any existing ringing sequence
     stopOrderAlertRing();
@@ -13342,8 +13409,9 @@ window.playOrderAlertRing = function(info = {}) {
     // Show floating on-screen banner
     showLiveRingingBanner(info);
 
-    // Audio context unlock
+    // Audio context unlock & play WAV ringtone + dual-tone WebAudio chime
     getDropzyyAudioContext();
+    window._playOrderAlertAudioFile();
 
     let elapsed = 0;
 
@@ -13377,6 +13445,7 @@ window.stopOrderAlertRing = function() {
     }
     activeOscillators.forEach(osc => { try { osc.stop(); } catch(e){} });
     activeOscillators = [];
+    window._stopOrderAlertAudioFile();
 
     // Halt device vibration immediately
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -13386,6 +13455,90 @@ window.stopOrderAlertRing = function() {
     // Hide floating alert banner
     hideLiveRingingBanner();
 };
+
+window._syncAdminOrderSoundBtnUI = function() {
+    const btn = document.getElementById('adminOrderSoundUnlockBtn');
+    const txt = document.getElementById('adminOrderSoundUnlockTxt');
+    if (!btn || !txt) return;
+
+    const isNative = Boolean(typeof window !== 'undefined' && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    const notifGranted = isNative || (typeof Notification !== 'undefined' && Notification.permission === 'granted');
+    const audioReady = isNative || Boolean(window._dropzyyAudioUnlocked || (typeof audioCtx !== 'undefined' && audioCtx && audioCtx.state === 'running'));
+
+    if (isOrderSoundEnabled && notifGranted && audioReady) {
+        btn.style.borderColor = '#10B981';
+        btn.style.background = '#ECFDF5';
+        btn.style.color = '#047857';
+        txt.textContent = 'Order Sound + Push: ON';
+    } else if (typeof Notification !== 'undefined' && Notification.permission === 'denied' && !isNative) {
+        btn.style.borderColor = '#F59E0B';
+        btn.style.background = '#FFFBEB';
+        btn.style.color = '#92400E';
+        txt.textContent = 'Unblock Browser Push/Sound';
+    } else {
+        btn.style.borderColor = '#EF4444';
+        btn.style.background = '#FEF2F2';
+        btn.style.color = '#B91C1C';
+        txt.textContent = 'Activate Order Sound';
+    }
+};
+
+window.activateAdminOrderSoundAndPush = async function() {
+    isOrderSoundEnabled = true;
+    try {
+        const ctx = getDropzyyAudioContext();
+        if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+            Promise.race([
+                ctx.resume(),
+                new Promise(resolve => setTimeout(resolve, 250))
+            ]).catch(() => {});
+        }
+        window._dropzyyAudioUnlocked = true;
+    } catch (_) {}
+
+    if (typeof window._playOrderAlertAudioFile === 'function') {
+        try {
+            if (!window._dropzyyOrderAudio) {
+                window._dropzyyOrderAudio = new Audio('/audio/dropzyy_order_ring.wav');
+                window._dropzyyOrderAudio.loop = true;
+                window._dropzyyOrderAudio.volume = 1.0;
+            }
+            window._dropzyyOrderAudio.play().then(() => {
+                setTimeout(() => window._stopOrderAlertAudioFile(), 900);
+            }).catch(() => {});
+        } catch (_) {}
+    }
+
+    playRestaurantBellChime();
+
+    if (typeof window.subscribeDropzyyPushNotifications === 'function') {
+        try {
+            await window.subscribeDropzyyPushNotifications(false);
+        } catch (_) {}
+    } else if (typeof window.requestAlertPermissions === 'function') {
+        await window.requestAlertPermissions();
+    }
+
+    window._syncAdminOrderSoundBtnUI();
+    if (typeof showToast === 'function') {
+        showToast('🔔 Instant Order Bell Sound & Push Activated!', 'success');
+    }
+};
+
+if (typeof document !== 'undefined' && !window._dropzyyGestureUnlockBound) {
+    window._dropzyyGestureUnlockBound = true;
+    const _unlockOnGesture = () => {
+        try {
+            const ctx = typeof getDropzyyAudioContext === 'function' ? getDropzyyAudioContext() : null;
+            if (ctx && ctx.state === 'running') {
+                window._dropzyyAudioUnlocked = true;
+            }
+            window._syncAdminOrderSoundBtnUI();
+        } catch (_) {}
+    };
+    document.addEventListener('pointerdown', _unlockOnGesture, { once: true, passive: true });
+    document.addEventListener('keydown', _unlockOnGesture, { once: true, passive: true });
+}
 
 // Test helper: Tests both Bell and Hardware Vibration simultaneously
 window.testDualAlertSystem = function() {
@@ -13449,15 +13602,41 @@ window.registerDropzyyServiceWorker = async function() {
         const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
         console.log('Dropzyy ServiceWorker registered successfully:', reg.scope);
 
-        // Listen for messages from sw.js when user clicks push notification
+        // Listen for messages from sw.js when push notification arrives or is clicked
         if (!window._dropzyySwMsgBound) {
             window._dropzyySwMsgBound = true;
             navigator.serviceWorker.addEventListener('message', event => {
-                if (event.data && event.data.type === 'DROPZYY_PUSH_OPEN_ORDER') {
+                if (!event.data) return;
+                if (event.data.type === 'DROPZYY_PUSH_OPEN_ORDER') {
                     if (typeof window._routeNotificationDeepLink === 'function') {
                         window._routeNotificationDeepLink(event.data);
                     } else if (typeof openLiveNotificationModal === 'function') {
                         openLiveNotificationModal();
+                    }
+                } else if (event.data.type === 'DROPZYY_PUSH_NEW_ORDER') {
+                    const roleStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.role || '').toLowerCase()) || '';
+                    if (!['admin', 'sub_admin', 'supplier'].includes(roleStr)) return;
+
+                    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
+                    const storeTitle = roleStr === 'supplier'
+                        ? (isMandiView ? 'Dropzyy Direct Mandi' : (state.currentUser.supplier_company_name || 'Your Store'))
+                        : (event.data.storeName || 'Dropzyy');
+
+                    if (typeof fetchOrdersFromAPI === 'function') {
+                        try { fetchOrdersFromAPI(); } catch (_) {}
+                    }
+                    if (typeof window.playOrderAlertRing === 'function') {
+                        window.playOrderAlertRing({
+                            orderId: event.data.orderId || '',
+                            total: isMandiView ? null : (event.data.total || null),
+                            storeName: storeTitle,
+                            count: 1
+                        });
+                    }
+                    if (typeof showToast === 'function') {
+                        const oid = event.data.orderId ? `#${event.data.orderId}` : 'New Order';
+                        const amtText = (!isMandiView && event.data.total) ? ` (₹${event.data.total})` : '';
+                        showToast(`🚨 <strong>NEW ORDER RECEIVED!</strong><br>${oid}${amtText}`, 'success');
                     }
                 }
             });
@@ -13520,6 +13699,26 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
                             vibration: true,
                             lights: true
                         });
+                        let hasBundledOrderRingWav = false;
+                        try {
+                            if (Plugins.App && typeof Plugins.App.getInfo === 'function') {
+                                const appInfo = await Plugins.App.getInfo();
+                                hasBundledOrderRingWav = Number(appInfo && appInfo.build ? appInfo.build : 0) >= 10;
+                            }
+                        } catch (_) {}
+                        const orderChannelCfg = {
+                            id: 'dropzyy_order_ring',
+                            name: 'Dropzyy New Order Ring',
+                            description: 'Loud instant ringtone when a new order arrives',
+                            importance: 5,
+                            visibility: 1,
+                            vibration: true,
+                            lights: true
+                        };
+                        if (hasBundledOrderRingWav) {
+                            orderChannelCfg.sound = 'dropzyy_order_ring';
+                        }
+                        await PushNotifications.createChannel(orderChannelCfg);
                     }
                 } catch (chanErr) {
                     console.warn('[FCM] createChannel notice:', chanErr);
@@ -13561,6 +13760,22 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
                         }
                         const orderId = data.orderId ? String(data.orderId) : '';
                         if (data.type === 'new_order' || (orderId && !orderId.startsWith('ADMIN-ALERT') && !orderId.startsWith('TEST-'))) {
+                            const roleStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.role || '').toLowerCase()) || '';
+                            const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
+                            const storeTitle = roleStr === 'supplier'
+                                ? (isMandiView ? 'Dropzyy Direct Mandi' : (state.currentUser.supplier_company_name || 'Your Store'))
+                                : (data.storeName || 'Dropzyy');
+                            if (typeof fetchOrdersFromAPI === 'function') {
+                                try { fetchOrdersFromAPI(); } catch (_) {}
+                            }
+                            if (['admin', 'sub_admin', 'supplier'].includes(roleStr) && typeof window.playOrderAlertRing === 'function') {
+                                window.playOrderAlertRing({
+                                    orderId: orderId,
+                                    total: isMandiView ? null : (data.total || null),
+                                    storeName: storeTitle,
+                                    count: 1
+                                });
+                            }
                             if (typeof openLiveNotificationModal === 'function') {
                                 setTimeout(() => openLiveNotificationModal(), 250);
                             }
@@ -14508,22 +14723,26 @@ async function fetchOrdersFromAPI() {
                         const custName = (latestOrder.delivery && latestOrder.delivery.name) || latestOrder.customerName || 'Customer';
                         const storeTitle = isSupplier ? (state.currentUser.supplier_company_name || 'Your Store') : 'Dropzyy';
 
-                        // 1. Play loud 20s repeating audio bell + trigger hardware vibration + show floating banner
-                        playOrderAlertRing({
-                            orderId: latestOrder.id,
-                            total: isMandiView ? null : latestTotal,
-                            count: relevantOrders.length,
-                            storeName: storeTitle
-                        });
+                        const alreadyRung = typeof window._wasOrderRecentlyRung === 'function' && window._wasOrderRecentlyRung(latestOrder.id);
 
-                        // 2. Dispatch native system push notification (visible on desktop / mobile lock screen)
-                        triggerNativeNotification(
-                            `🚨 New Order #${latestOrder.id} (${storeTitle})`,
-                            isMandiView
-                                ? `${relevantOrders.length > 1 ? `${relevantOrders.length} New Orders! ` : ''}Tap to view ordered products`
-                                : `${relevantOrders.length > 1 ? `${relevantOrders.length} New Orders! ` : ''}Amount: ₹${latestTotal} • Tap to view & accept`,
-                            latestOrder.id
-                        );
+                        if (!alreadyRung) {
+                            // 1. Play loud 20s repeating audio bell + trigger hardware vibration + show floating banner
+                            playOrderAlertRing({
+                                orderId: latestOrder.id,
+                                total: isMandiView ? null : latestTotal,
+                                count: relevantOrders.length,
+                                storeName: storeTitle
+                            });
+
+                            // 2. Dispatch native system push notification (visible on desktop / mobile lock screen)
+                            triggerNativeNotification(
+                                `🚨 New Order #${latestOrder.id} (${storeTitle})`,
+                                isMandiView
+                                    ? `${relevantOrders.length > 1 ? `${relevantOrders.length} New Orders! ` : ''}Tap to view ordered products`
+                                    : `${relevantOrders.length > 1 ? `${relevantOrders.length} New Orders! ` : ''}Amount: ₹${latestTotal} • Tap to view & accept`,
+                                latestOrder.id
+                            );
+                        }
 
                         showToast(
                             isMandiView
@@ -22760,18 +22979,13 @@ window._syncFrontWalletVisibilityAndBadges = function() {
 
     const topDeskBtn = document.getElementById('headerWalletBtn');
     const topMobBtn = document.getElementById('mobileTopWalletBtn');
-    const deskBar = document.getElementById('desktopFrontWalletBar');
-    const mobStrip = document.getElementById('mobileFrontWalletStrip');
 
     if (topDeskBtn) topDeskBtn.classList.toggle('hidden', hideAll);
     if (topMobBtn) topMobBtn.classList.toggle('hidden', hideAll);
-    if (deskBar) deskBar.classList.toggle('hidden', hideAll);
-    if (mobStrip) mobStrip.classList.toggle('hidden', hideAll);
 
     if (hideAll) return;
 
     const rs = (state && state.currentUser && summ) ? Number(summ.spendable_rupees || 0) : 0;
-    const coins = (state && state.currentUser && summ) ? Number(summ.spendable_coins || 0) : 0;
     const rsText = window._formatRupeeCompact(rs);
 
     // Top Header: Show Balance Only
@@ -22779,47 +22993,6 @@ window._syncFrontWalletVisibilityAndBadges = function() {
     const mLbl = document.getElementById('mobileTopWalletCoinLabel');
     if (hLbl) hLbl.textContent = rsText;
     if (mLbl) mLbl.textContent = rsText;
-
-    // Below Search Bar Strip (Zepto style)
-    const dTitle = document.getElementById('desktopFrontWalletTitle');
-    const dSub = document.getElementById('desktopFrontWalletSub');
-    const dBtn = document.getElementById('desktopFrontWalletBtnTxt');
-    const mTitle = document.getElementById('mobileFrontWalletTitle');
-    const mSub = document.getElementById('mobileFrontWalletSub');
-    const mBtn = document.getElementById('mobileFrontWalletBtnTxt');
-
-    const fPct = Number(cfg.food_cashback_percent ?? 5);
-    const kPct = Number(cfg.kirana_cashback_percent ?? 2);
-
-    if (state && state.currentUser) {
-        let subLine = `Earn ${fPct}% Food & ${kPct}% Kirana Coins on every COD order`;
-        const buckets = (summ && Array.isArray(summ.active_buckets)) ? summ.active_buckets : [];
-        const condB = buckets.find(b => Number(b.min_order_amount || 0) > 0 && Number(b.coins_remaining || 0) > 0);
-        const cpr = Math.max(1, Number((summ && summ.coins_per_rupee) || cfg.coins_per_rupee || 10));
-        if (condB) {
-            const condRs = window._formatRupeeCompact(Number(condB.coins_remaining || 0) / cpr);
-            subLine = `🔒 ${condRs} Bonus unlocks at ₹${Math.round(Number(condB.min_order_amount))}+ • Earn up to ${fPct}% COD`;
-        } else if (summ && Number(summ.pending_coins || 0) > 0) {
-            subLine = `🕒 ${summ.pending_coins} Pending Coins unlock after COD delivery`;
-        }
-
-        if (dTitle) dTitle.textContent = `Dropzyy Wallet: ${rsText} (${coins} Coins)`;
-        if (dSub) dSub.textContent = subLine;
-        if (dBtn) dBtn.textContent = 'Open Wallet & Send →';
-        if (mTitle) mTitle.textContent = `Dropzyy Wallet • ${rsText} (${coins} Coins)`;
-        if (mSub) mSub.textContent = subLine;
-        if (mBtn) mBtn.textContent = 'Wallet →';
-    } else {
-        const sBonusCoins = Number(cfg.signup_bonus_coins ?? 100);
-        const sBonusRs = window._formatRupeeCompact(cfg.signup_bonus_rupees ?? (sBonusCoins / Math.max(1, Number(cfg.coins_per_rupee || 10))));
-        const gSub = `Earn ${fPct}% Food & ${kPct}% Kirana Coins on COD orders • Tap to Login`;
-        if (dTitle) dTitle.textContent = `Dropzyy Wallet: Get ${sBonusRs} Bonus Coins + Cashback`;
-        if (dSub) dSub.textContent = gSub;
-        if (dBtn) dBtn.textContent = 'Claim / Login →';
-        if (mTitle) mTitle.textContent = `Dropzyy Wallet • Get ${sBonusRs} Coins`;
-        if (mSub) mSub.textContent = `Up to ${fPct}% COD Cashback • Tap to Login`;
-        if (mBtn) mBtn.textContent = 'Login →';
-    }
 };
 
 window._syncWalletBadges = window._syncFrontWalletVisibilityAndBadges;

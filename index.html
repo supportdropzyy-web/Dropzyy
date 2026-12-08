@@ -316,20 +316,6 @@
         </div>
     </header>
 
-    <!-- Desktop Zepto-Style Front Wallet Strip Directly Below Header Search Bar -->
-    <div id="desktopFrontWalletBar" class="hidden-mobile" style="background: #F8FAFC; border-bottom: 1px solid #E2E8F0; padding: 8px 0;">
-        <div class="container">
-            <div id="desktopFrontWalletCard" onclick="window.handleFrontWalletClick()" style="background: linear-gradient(135deg, #0F172A 0%, #064E3B 65%, #059669 100%); color: #FFFFFF; border-radius: 12px; padding: 9px 15px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; border: 1px solid #10B981; box-shadow: 0 3px 10px rgba(6,78,59,0.14);">
-                <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap;">
-                    <span style="background: #F59E0B; color: #111827; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 0.78rem; flex-shrink: 0;">₹</span>
-                    <span id="desktopFrontWalletTitle" style="font-size: 0.9rem; font-weight: 800; color: #FDE68A;">Dropzyy Wallet: ₹0</span>
-                    <span id="desktopFrontWalletSub" style="font-size: 0.8rem; color: #D1FAE5; font-weight: 600;">Get ₹10 Welcome Coins + up to 5% Cashback on COD Orders</span>
-                </div>
-                <span id="desktopFrontWalletBtnTxt" style="background: #F59E0B; color: #111827; font-size: 0.78rem; font-weight: 800; padding: 6px 12px; border-radius: 8px; white-space: nowrap; flex-shrink: 0;">Claim / Login →</span>
-            </div>
-        </div>
-    </div>
-
     <!-- Mobile Top Header & Search Bar (With Dropzyy Logo, Location & Login/Register Button) -->
     <div class="mobile-search-wrapper mobile-only">
         <div class="container">
@@ -412,19 +398,6 @@
                 </div>
             </div>
 
-            <!-- Mobile Zepto-Style Front Wallet Strip Directly Below Search Bar -->
-            <div id="mobileFrontWalletStrip" onclick="window.handleFrontWalletClick()" style="margin-top: 9px; background: linear-gradient(135deg, #0F172A 0%, #064E3B 65%, #059669 100%); color: #FFFFFF; border-radius: 11px; padding: 9px 11px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; border: 1px solid #10B981; box-shadow: 0 3px 10px rgba(6,78,59,0.16);">
-                <div style="min-width: 0; flex: 1;">
-                    <div style="font-size: 0.8rem; font-weight: 800; color: #FDE68A; display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        <i class="fa-solid fa-coins" style="color: #F59E0B;"></i>
-                        <span id="mobileFrontWalletTitle">Dropzyy Wallet • ₹0</span>
-                    </div>
-                    <div id="mobileFrontWalletSub" style="font-size: 0.7rem; color: #D1FAE5; font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Get ₹10 Welcome Coins + Cashback on COD Orders
-                    </div>
-                </div>
-                <span id="mobileFrontWalletBtnTxt" style="background: #F59E0B; color: #111827; font-size: 0.72rem; font-weight: 800; padding: 5px 10px; border-radius: 8px; white-space: nowrap; flex-shrink: 0;">Claim →</span>
-            </div>
         </div>
     </div>
 
@@ -492,6 +465,10 @@
                 <button class="action-btn hidden" id="adminToolbarWalletBtn" onclick="openAdminWalletModal()" title="Manage Dropzyy Coins & Cashback Rules" style="border-color: #F59E0B; background: #FFFBEB; color: #92400E; font-weight: 700;">
                     <i class="fa-solid fa-coins" style="color: #D97706;"></i>
                     <span>Wallet &amp; Coins</span>
+                </button>
+                <button class="action-btn hidden" id="adminOrderSoundUnlockBtn" onclick="window.activateAdminOrderSoundAndPush()" title="Enable Instant Firebase Order Push &amp; Loud Bell Ring in Browser/App" style="border-color: #EF4444; background: #FEF2F2; color: #B91C1C; font-weight: 800;">
+                    <i class="fa-solid fa-bell"></i>
+                    <span id="adminOrderSoundUnlockTxt">Activate Order Sound</span>
                 </button>
             </div>
         </div>
@@ -4370,7 +4347,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.13"></script>
+    <script src="app.js?v=8.14"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

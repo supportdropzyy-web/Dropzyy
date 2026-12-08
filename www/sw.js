@@ -46,8 +46,34 @@ self.addEventListener('push', function(event) {
         ]
     };
 
+    if (payload && payload.type === 'new_order' && typeof options === 'object' && options) {
+        options.vibrate = [450, 150, 450, 150, 450];
+        options.requireInteraction = true;
+        options.renotify = true;
+        if (orderId) options.tag = 'dropzyy-order-' + orderId;
+    }
+
+    const notifyPromise = self.registration.showNotification(title, options);
+    const wakeClientsPromise = (payload && payload.type === 'new_order')
+        ? clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+            windowClients.forEach((client) => {
+                try {
+                    client.postMessage({
+                        type: 'DROPZYY_PUSH_NEW_ORDER',
+                        orderId: orderId,
+                        total: payload.total ?? null,
+                        storeName: payload.storeName || '',
+                        url: rawUrl,
+                        title: title,
+                        body: payload.body || ''
+                    });
+                } catch (_) {}
+            });
+        }).catch(() => {})
+        : Promise.resolve();
+
     event.waitUntil(
-        self.registration.showNotification(title, options)
+        Promise.all([notifyPromise, wakeClientsPromise])
     );
 });
 
