@@ -41,10 +41,11 @@ public class MainActivity extends BridgeActivity {
         }
 
         SharedPreferences prefs = getSharedPreferences("dropzyy_native_prefs", MODE_PRIVATE);
-        if (!prefs.getBoolean("migrated_v2_channels", false)) {
+        if (!prefs.getBoolean("migrated_v3_channels", false)) {
             try { nm.deleteNotificationChannel("dropzyy_alerts"); } catch (Exception ignored) {}
             try { nm.deleteNotificationChannel("dropzyy_order_ring"); } catch (Exception ignored) {}
-            prefs.edit().putBoolean("migrated_v2_channels", true).apply();
+            try { nm.deleteNotificationChannel("dropzyy_order_ring_v2"); } catch (Exception ignored) {}
+            prefs.edit().putBoolean("migrated_v3_channels", true).apply();
         }
 
         AudioAttributes defaultAttr = new AudioAttributes.Builder()
@@ -66,17 +67,17 @@ public class MainActivity extends BridgeActivity {
         Uri orderRingUri = Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/" + R.raw.dropzyy_order_ring);
         AudioAttributes ringAttr = new AudioAttributes.Builder()
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .build();
         NotificationChannel orderChannel = new NotificationChannel(
-            "dropzyy_order_ring_v2",
-            "Dropzyy New Order Ring",
+            "dropzyy_order_ring_v3",
+            "Dropzyy New Order Bell",
             NotificationManager.IMPORTANCE_HIGH
         );
-        orderChannel.setDescription("Loud instant bell ringtone when a new order arrives");
+        orderChannel.setDescription("Loud instant 8.6s bell chime when a new order arrives");
         orderChannel.setSound(orderRingUri, ringAttr);
         orderChannel.enableVibration(true);
-        orderChannel.setVibrationPattern(new long[] { 0, 450, 150, 450, 150, 450 });
+        orderChannel.setVibrationPattern(new long[] { 0, 450, 150, 450, 150, 450, 150, 450 });
         orderChannel.enableLights(true);
         orderChannel.setLightColor(Color.parseColor("#E11D48"));
         orderChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);

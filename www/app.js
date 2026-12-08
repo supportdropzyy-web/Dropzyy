@@ -13694,26 +13694,37 @@ window.registerDropzyyServiceWorker = async function() {
     }
 };
 
-window._getNativeCapacitorBuild = async function() {
+window._getNativeOrderRingTag = async function() {
     try {
-        const AppPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+        const Plugins = window.Capacitor && window.Capacitor.Plugins;
+        const PushNotifications = Plugins && Plugins.PushNotifications;
+        if (PushNotifications && typeof PushNotifications.listChannels === 'function') {
+            const res = await PushNotifications.listChannels();
+            const chans = (res && Array.isArray(res.channels)) ? res.channels : [];
+            if (chans.some(c => c && c.id === 'dropzyy_order_ring_v3')) return 'fcm_native_v3_ring';
+            if (chans.some(c => c && c.id === 'dropzyy_order_ring_v2')) return 'fcm_native_v2_ring';
+        }
+        const AppPlugin = Plugins && Plugins.App;
         if (AppPlugin && typeof AppPlugin.getInfo === 'function') {
             const appInfo = await AppPlugin.getInfo();
-            return Number(appInfo && appInfo.build ? appInfo.build : 0) || 0;
+            if (Number(appInfo && appInfo.build ? appInfo.build : 0) >= 10) return 'fcm_native_v3_ring';
         }
     } catch (_) {}
-    return 0;
+    return 'fcm_native_device';
+};
+
+window._getNativeCapacitorBuild = async function() {
+    const tag = await window._getNativeOrderRingTag();
+    return tag === 'fcm_native_device' ? 0 : 10;
 };
 
 window._syncNativePushEndpointToServer = async function(endpointUrl) {
     if (!endpointUrl) return false;
-    const appBuild = await window._getNativeCapacitorBuild();
+    const nativeRingTag = endpointUrl.startsWith('fcm://') ? await window._getNativeOrderRingTag() : 'native_android_app_device_token';
     const payload = {
         endpoint: endpointUrl,
         keys: {
-            p256dh: endpointUrl.startsWith('fcm://')
-                ? (appBuild >= 10 ? 'fcm_native_v2_ring' : 'fcm_native_device')
-                : 'native_android_app_device_token',
+            p256dh: nativeRingTag,
             auth: endpointUrl.startsWith('fcm://') ? 'fcm_native_auth' : 'native_android_auth'
         },
         role: (typeof state !== 'undefined' && state.currentUser && state.currentUser.role) || 'customer',
@@ -13763,7 +13774,7 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
                             vibration: true,
                             lights: true
                         });
-                        const appBuild = await window._getNativeCapacitorBuild();
+                        const ringTag = await window._getNativeOrderRingTag();
                         await PushNotifications.createChannel({
                             id: 'dropzyy_order_ring',
                             name: 'Dropzyy New Order Ring',
@@ -13773,11 +13784,12 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
                             vibration: true,
                             lights: true
                         });
-                        if (appBuild >= 10) {
+                        if (ringTag === 'fcm_native_v3_ring' || ringTag === 'fcm_native_v2_ring') {
+                            const targetChId = ringTag === 'fcm_native_v3_ring' ? 'dropzyy_order_ring_v3' : 'dropzyy_order_ring_v2';
                             await PushNotifications.createChannel({
-                                id: 'dropzyy_order_ring_v2',
-                                name: 'Dropzyy Order Bell Ringtone',
-                                description: 'Loud custom bell ringtone when a new order arrives',
+                                id: targetChId,
+                                name: 'Dropzyy New Order Bell',
+                                description: 'Loud instant 8.6s bell chime when a new order arrives',
                                 importance: 5,
                                 sound: 'dropzyy_order_ring',
                                 visibility: 1,
