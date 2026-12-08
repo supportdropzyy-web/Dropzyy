@@ -5833,7 +5833,7 @@ def cancel_order(
         db.commit()
         db.refresh(order)
 
-    # Send instant Telegram cancellation alert to Admin & affected Restaurant(s)
+    # Dispatch instant Telegram & Firebase/Web Push cancellation alerts to Admin & affected Restaurant(s)
     if prev_status != "cancelled":
         try:
             wallet_engine.handle_order_cancellation_wallet(str_order_id, o_deliv, order_owner_uid, db)
@@ -5841,6 +5841,15 @@ def cancel_order(
             print(f"[WALLET CANCEL HANDLE ERR]: {w_canc_err}")
         try:
             delivery_info, items_list, total_amount = _extract_order_alert_data(order, m_order)
+            send_order_cancel_web_push(
+                order_id=str_order_id,
+                customer_info=delivery_info,
+                items=items_list,
+                total_amount=total_amount,
+                cancelled_by=cancelled_by,
+                cancel_reason=reason,
+                db=db,
+            )
             send_order_cancel_telegram_alert(
                 order_id=str_order_id,
                 customer_info=delivery_info,
@@ -5852,7 +5861,7 @@ def cancel_order(
                 db=db
             )
         except Exception as tg_err:
-            print(f"[TELEGRAM CANCEL DISPATCH ERR]: {tg_err}")
+            print(f"[TELEGRAM/PUSH CANCEL DISPATCH ERR]: {tg_err}")
 
     return {
         "message": "Order cancelled successfully", 
@@ -6011,6 +6020,15 @@ def update_order_status(order_id: str, payload: dict, db: Session = Depends(get_
             c_by = payload.get("cancelled_by") or default_by
             c_reason = payload.get("cancel_reason") or f"Cancelled by {c_by}"
             c_at = payload.get("cancelled_at") or datetime.datetime.now().strftime("%d %b %Y, %I:%M %p")
+            send_order_cancel_web_push(
+                order_id=str(order_id),
+                customer_info=delivery_info,
+                items=items_list,
+                total_amount=total_amount,
+                cancelled_by=c_by,
+                cancel_reason=c_reason,
+                db=db,
+            )
             send_order_cancel_telegram_alert(
                 order_id=str(order_id),
                 customer_info=delivery_info,
@@ -6401,15 +6419,19 @@ def create_order(
     if not raw_items:
         raise HTTPException(status_code=400, detail="Cart is empty. Add at least one item to place an order.")
 
-    # Cache supplier region & store_type lookup to verify cross-region consistency & cashback category
+    # Cache supplier region, store_type & login username lookup for food/kirana items
     supplier_region_map: Dict[str, str] = {}
     supplier_store_type_map: Dict[str, str] = {}
+    supplier_username_map: Dict[str, str] = {}
     for su in db.query(models.User).filter(models.User.role == "supplier").all():
         s_reg = getattr(su, "region", None)
         s_st = _normalize_store_type(getattr(su, "store_type", None), str(getattr(su, "supplier_company_name", "") or ""))
-        for k in (str(su.id), str(su.username or "").strip().lower(), str(su.supplier_company_name or "").strip().lower()):
+        s_uname = str(getattr(su, "username", "") or "").strip()
+        for k in (str(su.id), s_uname.lower(), str(su.supplier_company_name or "").strip().lower()):
             if k:
                 supplier_store_type_map[k] = s_st
+                if s_uname:
+                    supplier_username_map[k] = s_uname
                 if s_reg and str(s_reg).strip().lower() != "all":
                     supplier_region_map[k] = _normalize_region_key(s_reg)
 
@@ -6461,6 +6483,11 @@ def create_order(
             resolved_parchi_note = resolved_parchi_note or p_note
             resolved_parchi_image = resolved_parchi_image or p_img
             total_qty += 1
+            parchi_sup_uname = (
+                supplier_username_map.get(str(raw_it.get("supplier_user_id") or "").strip())
+                or supplier_username_map.get(target_store.lower())
+                or ""
+            )
             sanitized_items.append({
                 "id": "kirana_parchi",
                 "title": f"Handwritten Kirana Parchi ({target_store})",
@@ -6471,6 +6498,7 @@ def create_order(
                 "image": p_img or "/dropzyy-logo.png",
                 "supplier_name": target_store,
                 "supplier_company_name": target_store,
+                "supplier_username": parchi_sup_uname,
                 "supplier_user_id": raw_it.get("supplier_user_id"),
                 "parchi_note": p_note,
                 "parchi_image": p_img,
@@ -6553,6 +6581,13 @@ def create_order(
                 item_st = supplier_store_type_map[sk]
                 break
 
+        item_sup_uname = str(db_prod.get("supplier_username") or "").strip()
+        if not item_sup_uname:
+            for sk in prod_s_keys:
+                if sk and sk in supplier_username_map:
+                    item_sup_uname = supplier_username_map[sk]
+                    break
+
         base_prod_id = str(db_prod.get("id") or item_id)
         base_title = str(db_prod.get("title") or "Item")
         eff_variant = matched_variant or req_variant
@@ -6567,6 +6602,7 @@ def create_order(
             "image": str(db_prod.get("image") or raw_it.get("image") or ""),
             "supplier_name": str(db_prod.get("supplier_name") or "Dropzyy Direct"),
             "supplier_company_name": str(db_prod.get("supplier_company_name") or db_prod.get("supplier_name") or "Dropzyy Direct"),
+            "supplier_username": item_sup_uname,
             "supplier_user_id": db_prod.get("supplier_user_id"),
             "store_type": item_st,
             "is_deal_item": is_deal,
@@ -9270,14 +9306,18 @@ def _send_fcm_push(token: str, payload_dict: dict, android_ring_channel: str = "
     if payload_dict.get("total") is not None:
         data_map["total"] = str(payload_dict.get("total"))
 
-    _is_new_order = data_map["type"] == "new_order"
+    _is_urgent_order_push = data_map["type"] in ("new_order", "order_cancelled")
     _has_custom_ring_ch = android_ring_channel in ("dropzyy_order_ring_v2", "dropzyy_order_ring_v3")
     _android_channel = (
         (android_ring_channel if _has_custom_ring_ch else "dropzyy_order_ring")
-        if _is_new_order
+        if _is_urgent_order_push
         else "dropzyy_alerts"
     )
-    _android_sound = "dropzyy_order_ring" if (_is_new_order and _has_custom_ring_ch) else "default"
+    _android_sound = "dropzyy_order_ring" if (_is_urgent_order_push and _has_custom_ring_ch) else "default"
+    _android_color = (
+        "#DC2626" if data_map["type"] == "order_cancelled"
+        else ("#E11D48" if data_map["type"] == "new_order" else "#191A2E")
+    )
 
     message = messaging.Message(
         notification=messaging.Notification(
@@ -9291,7 +9331,7 @@ def _send_fcm_push(token: str, payload_dict: dict, android_ring_channel: str = "
             ttl=datetime.timedelta(seconds=86400),
             notification=messaging.AndroidNotification(
                 channel_id=_android_channel,
-                color="#E11D48" if _is_new_order else "#191A2E",
+                color=_android_color,
                 sound=_android_sound,
             ),
         ),
@@ -9653,78 +9693,139 @@ def broadcast_push_notification(
     }
 
 
-def send_order_web_push(order_id: str, customer_info: dict, items: list, total_amount: float, db: Session):
+def _resolve_push_supplier_profiles(db: Session) -> Dict[str, dict]:
+    """Build {username_lower: profile} map from SQLite and MongoDB so food/kirana items match login usernames."""
+    profiles: Dict[str, dict] = {}
+    if db is not None:
+        try:
+            for u in db.query(models.User).filter(models.User.role == "supplier").all():
+                uname = str(getattr(u, "username", "") or "").strip().lower()
+                if not uname:
+                    continue
+                profiles[uname] = {
+                    "sub": str(u.id),
+                    "username": uname,
+                    "supplier_company_name": str(getattr(u, "supplier_company_name", "") or getattr(u, "full_name", "") or "").strip(),
+                    "role": "supplier",
+                }
+        except Exception as exc:
+            print(f"[PUSH SUPPLIER SQLITE LOOKUP NOTICE] {exc}")
+    if mongo_db.is_mongo_active():
+        try:
+            m_db = mongo_db.get_mongo_db()
+            if m_db is not None:
+                for mu in m_db.users.find({"role": "supplier"}):
+                    uname = str(mu.get("username") or "").strip().lower()
+                    if not uname:
+                        continue
+                    existing = profiles.get(uname)
+                    comp = str(mu.get("supplier_company_name") or mu.get("restaurant_name") or mu.get("full_name") or "").strip()
+                    if existing is None:
+                        profiles[uname] = {
+                            "sub": str(mu.get("id") or ""),
+                            "username": uname,
+                            "supplier_company_name": comp,
+                            "role": "supplier",
+                        }
+                    elif comp and not existing.get("supplier_company_name"):
+                        existing["supplier_company_name"] = comp
+        except Exception as m_exc:
+            print(f"[PUSH SUPPLIER MONGO LOOKUP NOTICE] {m_exc}")
+    return profiles
+
+
+def _match_supplier_items_for_push(s_username: str, items: list, sup_profiles: Dict[str, dict]) -> Tuple[bool, list, bool]:
+    """Determine if a supplier push subscription belongs to any items in the order, preserving Mandi isolation."""
+    is_mandi_sub = s_username in ("dropzyymandi", "dropzyy_direct")
+    if not s_username:
+        return False, [], False
+
+    sup_profile = sup_profiles.get(s_username) or {"sub": "", "username": s_username, "supplier_company_name": "", "role": "supplier"}
+    allowed_names = {
+        s_username,
+        str(sup_profile.get("supplier_company_name") or "").strip().lower(),
+    } - {""}
+    sup_sub_id = str(sup_profile.get("sub") or "").strip()
+
+    matched_items: List[dict] = []
+    for it in (items or []):
+        if not isinstance(it, dict):
+            continue
+        s_comp = str(it.get("supplier_company_name") or "").strip()
+        s_name = str(it.get("supplier_name") or it.get("supplierName") or it.get("restaurant_name") or "").strip()
+        s_uname = str(it.get("supplier_username") or it.get("supplier") or "").strip().lower()
+        s_uid = str(it.get("supplier_user_id") or "").strip()
+        it_id = str(it.get("id") or "")
+        is_direct_item = _is_direct_mandi_product_record(it_id, s_comp, s_name)
+
+        if is_mandi_sub:
+            if is_direct_item or (sup_sub_id and s_uid == sup_sub_id) or s_uname == s_username:
+                matched_items.append(it)
+            continue
+
+        if is_direct_item:
+            continue
+
+        item_names = {s_comp.lower(), s_name.lower(), s_uname} - {""}
+        if (item_names & allowed_names) or (sup_sub_id and s_uid and s_uid == sup_sub_id):
+            matched_items.append(it)
+
+    if matched_items:
+        return True, matched_items, is_mandi_sub
+    if is_mandi_sub and _is_mandi_store_label("", items):
+        return True, list(items or []), True
+    if not is_mandi_sub and _order_belongs_to_supplier(items, sup_profile):
+        return True, list(items or []), False
+    return False, [], is_mandi_sub
+
+
+def _summarize_push_items(items: list, with_price_qty: bool = False) -> str:
+    if with_price_qty:
+        parts = [
+            f"{i.get('title') or i.get('name') or 'Item'} (x{int(i.get('quantity') or i.get('qty') or 1)} @ ₹{i.get('price') or 0})"
+            for i in (items or [])[:3]
+        ]
+    else:
+        parts = [str(i.get("title") or i.get("name") or "Item") for i in (items or [])[:3]]
+    summary = ", ".join(parts) if parts else "Order Items"
+    if len(items or []) > 3:
+        summary += f" +{len(items) - 3} more"
+    return summary
+
+
+def _dispatch_order_event_push(
+    order_id: str,
+    items: list,
+    admin_payload: dict,
+    build_supplier_payload,
+    build_mandi_payload,
+    db: Session,
+):
     try:
         config = get_vapid_config()
-
         subs = get_all_active_push_subscriptions(db)
         if not subs:
             return
 
-        # Determine affected suppliers
-        supplier_usernames = set()
-        for itm in (items or []):
-            sup = itm.get("supplier_username") or itm.get("supplier") or itm.get("supplier_name")
-            if sup:
-                supplier_usernames.add(str(sup).lower())
-
-        item_names = [i.get("title") or i.get("name") or "Item" for i in (items or [])[:3]]
-        items_summary = ", ".join(item_names)
-        if len(items or []) > 3:
-            items_summary += f" +{len(items)-3} more"
-
-        c_name = customer_info.get("name") or "Customer"
-
-        payload_data = {
-            "title": f"🚨 NEW ORDER #{order_id} (₹{total_amount:.0f})",
-            "body": f"{c_name}: {items_summary} • Tap to view & accept",
-            "icon": "/dropzyy-logo.png",
-            "badge": "/dropzyy-logo.png",
-            "orderId": str(order_id),
-            "total": total_amount,
-            "url": f"/?open_live_order={order_id}",
-            "type": "new_order",
-        }
-
+        sup_profiles = _resolve_push_supplier_profiles(db)
         for sub in subs:
             s_role = (sub.get("role") or "customer").lower()
-            s_username = (sub.get("username") or "").lower()
+            s_username = (sub.get("username") or "").strip().lower()
             is_admin = s_role in ("admin", "sub_admin")
-            is_mandi_sub = s_role == "supplier" and s_username in ("dropzyymandi", "dropzyy_direct")
-            is_relevant_supplier = s_role == "supplier" and (
-                not s_username
-                or s_username in supplier_usernames
-                or (is_mandi_sub and _is_mandi_store_label("", items))
-            )
-            if not (is_admin or is_relevant_supplier):
-                continue
 
-            sub_payload = payload_data
-            if is_mandi_sub and not is_admin:
-                mandi_items = [
-                    it for it in (items or [])
-                    if isinstance(it, dict) and _is_direct_mandi_product_record(
-                        str(it.get("id") or ""),
-                        str(it.get("supplier_company_name") or ""),
-                        str(it.get("supplier_name") or it.get("supplierName") or ""),
-                    )
-                ] or (items or [])
-                m_parts = [
-                    f"{i.get('title') or i.get('name') or 'Item'} (x{int(i.get('quantity') or i.get('qty') or 1)} @ ₹{i.get('price') or 0})"
-                    for i in mandi_items[:3]
-                ]
-                m_summary = ", ".join(m_parts)
-                if len(mandi_items) > 3:
-                    m_summary += f" +{len(mandi_items) - 3} more"
-                sub_payload = {
-                    "title": f"🛍️ NEW MANDI ORDER #{order_id}",
-                    "body": f"{m_summary} • Tap to view",
-                    "icon": "/dropzyy-logo.png",
-                    "badge": "/dropzyy-logo.png",
-                    "orderId": str(order_id),
-                    "url": f"/?open_live_order={order_id}",
-                    "type": "new_order",
-                }
+            if is_admin:
+                sub_payload = admin_payload
+            elif s_role == "supplier":
+                matched, sup_items, is_mandi_sub = _match_supplier_items_for_push(s_username, items, sup_profiles)
+                if not matched:
+                    continue
+                if is_mandi_sub:
+                    sub_payload = build_mandi_payload(sup_items)
+                else:
+                    sup_profile = sup_profiles.get(s_username) or {}
+                    sub_payload = build_supplier_payload(sup_items, sup_profile)
+            else:
+                continue
 
             delivered, is_stale, err_msg = _dispatch_push_to_sub(sub, sub_payload, config=config)
             if is_stale:
@@ -9734,6 +9835,110 @@ def send_order_web_push(order_id: str, customer_info: dict, items: list, total_a
                 print(f"[PUSH SEND NOTICE] {ep_preview}... -> {err_msg}")
     except Exception as overall_e:
         print("[WEB PUSH ENGINE NOTICE]", overall_e)
+
+
+def send_order_web_push(order_id: str, customer_info: dict, items: list, total_amount: float, db: Session):
+    items_summary = _summarize_push_items(items, with_price_qty=False)
+    c_name = (customer_info or {}).get("name") or "Customer"
+
+    admin_payload = {
+        "title": f"🚨 NEW ORDER #{order_id} (₹{float(total_amount or 0):.0f})",
+        "body": f"{c_name}: {items_summary} • Tap to view & accept",
+        "icon": "/dropzyy-logo.png",
+        "badge": "/dropzyy-logo.png",
+        "orderId": str(order_id),
+        "total": total_amount,
+        "url": f"/?open_live_order={order_id}",
+        "type": "new_order",
+    }
+
+    def _build_supplier_payload(sup_items: list, sup_profile: dict) -> dict:
+        sup_sub = sum(float(i.get("price") or 0) * int(i.get("quantity") or i.get("qty") or 1) for i in (sup_items or []))
+        sup_sum = _summarize_push_items(sup_items, with_price_qty=True)
+        store_lbl = str(sup_profile.get("supplier_company_name") or (sup_items[0].get("supplier_company_name") if sup_items else "") or "Your Store").strip()
+        return {
+            "title": f"🚨 NEW ORDER #{order_id} (₹{sup_sub:.0f})",
+            "body": f"{sup_sum} • Tap to view & prepare",
+            "icon": "/dropzyy-logo.png",
+            "badge": "/dropzyy-logo.png",
+            "orderId": str(order_id),
+            "total": round(sup_sub, 2),
+            "storeName": store_lbl,
+            "url": f"/?open_live_order={order_id}",
+            "type": "new_order",
+        }
+
+    def _build_mandi_payload(m_items: list) -> dict:
+        m_sum = _summarize_push_items(m_items, with_price_qty=True)
+        return {
+            "title": f"🛍️ NEW MANDI ORDER #{order_id}",
+            "body": f"{m_sum} • Tap to view",
+            "icon": "/dropzyy-logo.png",
+            "badge": "/dropzyy-logo.png",
+            "orderId": str(order_id),
+            "url": f"/?open_live_order={order_id}",
+            "type": "new_order",
+        }
+
+    _dispatch_order_event_push(order_id, items, admin_payload, _build_supplier_payload, _build_mandi_payload, db)
+
+
+def send_order_cancel_web_push(
+    order_id: str,
+    customer_info: dict,
+    items: list,
+    total_amount: float,
+    cancelled_by: str = "Customer",
+    cancel_reason: str = "",
+    db: Session = None,
+):
+    items_summary = _summarize_push_items(items, with_price_qty=False)
+    c_name = (customer_info or {}).get("name") or (customer_info or {}).get("fullName") or "Customer"
+    by_label = str(cancelled_by or "Customer").strip()
+    reason_suffix = f" ({cancel_reason[:60]})" if cancel_reason else ""
+
+    admin_payload = {
+        "title": f"❌ ORDER CANCELLED #{order_id} (₹{float(total_amount or 0):.0f})",
+        "body": f"Cancelled by {by_label}{reason_suffix} • {c_name}: {items_summary}",
+        "icon": "/dropzyy-logo.png",
+        "badge": "/dropzyy-logo.png",
+        "orderId": str(order_id),
+        "total": total_amount,
+        "cancelledBy": by_label,
+        "url": f"/?open_live_order={order_id}",
+        "type": "order_cancelled",
+    }
+
+    def _build_supplier_cancel_payload(sup_items: list, sup_profile: dict) -> dict:
+        sup_sub = sum(float(i.get("price") or 0) * int(i.get("quantity") or i.get("qty") or 1) for i in (sup_items or []))
+        sup_sum = _summarize_push_items(sup_items, with_price_qty=True)
+        store_lbl = str(sup_profile.get("supplier_company_name") or (sup_items[0].get("supplier_company_name") if sup_items else "") or "Your Store").strip()
+        return {
+            "title": f"❌ ORDER CANCELLED #{order_id} — STOP PREPARING!",
+            "body": f"By {by_label} • {sup_sum} • Do not prepare/pack",
+            "icon": "/dropzyy-logo.png",
+            "badge": "/dropzyy-logo.png",
+            "orderId": str(order_id),
+            "total": round(sup_sub, 2),
+            "storeName": store_lbl,
+            "cancelledBy": by_label,
+            "url": f"/?open_live_order={order_id}",
+            "type": "order_cancelled",
+        }
+
+    def _build_mandi_cancel_payload(m_items: list) -> dict:
+        m_sum = _summarize_push_items(m_items, with_price_qty=True)
+        return {
+            "title": f"❌ MANDI ORDER CANCELLED #{order_id}",
+            "body": f"{m_sum} • Stop packing immediately",
+            "icon": "/dropzyy-logo.png",
+            "badge": "/dropzyy-logo.png",
+            "orderId": str(order_id),
+            "url": f"/?open_live_order={order_id}",
+            "type": "order_cancelled",
+        }
+
+    _dispatch_order_event_push(order_id, items, admin_payload, _build_supplier_cancel_payload, _build_mandi_cancel_payload, db)
 
 
 # ==============================================================================

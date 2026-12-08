@@ -1,5 +1,5 @@
 // Dropzyy Service Worker for Background Web Push Notifications (Screen-Off Wakeup)
-const CACHE_NAME = 'dropzyy-push-v3';
+const CACHE_NAME = 'dropzyy-push-v4';
 
 self.addEventListener('install', function(event) {
     self.skipWaiting();
@@ -47,24 +47,27 @@ self.addEventListener('push', function(event) {
         ]
     };
 
-    if (payload && payload.type === 'new_order' && typeof options === 'object' && options) {
+    const isCancelOrder = Boolean(payload && payload.type === 'order_cancelled');
+    const isUrgentOrderEvent = Boolean(payload && (payload.type === 'new_order' || isCancelOrder));
+    if (isUrgentOrderEvent && typeof options === 'object' && options) {
         options.silent = false;
         options.vibrate = [450, 150, 450, 150, 450];
         options.requireInteraction = true;
         options.renotify = true;
-        if (orderId) options.tag = 'dropzyy-order-' + orderId;
+        if (orderId) options.tag = (isCancelOrder ? 'dropzyy-cancel-' : 'dropzyy-order-') + orderId;
     }
 
     const notifyPromise = self.registration.showNotification(title, options);
-    const wakeClientsPromise = (payload && payload.type === 'new_order')
+    const wakeClientsPromise = isUrgentOrderEvent
         ? clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
             windowClients.forEach((client) => {
                 try {
                     client.postMessage({
-                        type: 'DROPZYY_PUSH_NEW_ORDER',
+                        type: isCancelOrder ? 'DROPZYY_PUSH_CANCEL_ORDER' : 'DROPZYY_PUSH_NEW_ORDER',
                         orderId: orderId,
                         total: payload.total ?? null,
                         storeName: payload.storeName || '',
+                        cancelledBy: payload.cancelledBy || '',
                         url: rawUrl,
                         title: title,
                         body: payload.body || ''

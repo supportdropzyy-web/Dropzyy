@@ -13309,23 +13309,30 @@ function showLiveRingingBanner(info) {
     }
 
     const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
-    const orderId = info && info.orderId ? `#${info.orderId}` : 'New Order';
+    const isCancel = Boolean(info && info.isCancel);
+    const orderId = info && info.orderId ? `#${info.orderId}` : (isCancel ? 'Order Cancelled' : 'New Order');
     const total = (!isMandiView && info && info.total) ? `₹${info.total}` : '';
     const store = info && info.storeName ? info.storeName : 'Dropzyy';
     const count = info && info.count && info.count > 1 ? `(${info.count} Orders)` : '';
 
     const audioBlockedNote = (!window._dropzyyAudioUnlocked && typeof dropzyyAudioCtx !== 'undefined' && dropzyyAudioCtx && dropzyyAudioCtx.state === 'suspended')
         ? ' • Tap anywhere to unmute loud bell'
-        : ' • Bell & Vibration Active';
+        : (isCancel ? ' • Stop Preparing / Packing!' : ' • Bell & Vibration Active');
+
+    const headline = isCancel
+        ? `❌ ORDER CANCELLED! ${orderId}`
+        : `🚨 NEW ORDER RECEIVED! ${count}`;
+    const btnPrimaryTxt = isCancel ? 'View Cancelled Order' : 'View & Accept';
+    const btnStopTxt = isCancel ? 'Dismiss' : 'Stop Bell';
 
     banner.innerHTML = `
-        <div class="ringing-banner-inner" onclick="try { getDropzyyAudioContext(); if (window._dropzyyAudioBlockedPending && window._dropzyyOrderAudio) { window._dropzyyAudioBlockedPending = false; window._dropzyyOrderAudio.play().catch(()=>{}); } } catch(_){}">
+        <div class="ringing-banner-inner"${isCancel ? ' style="background: linear-gradient(135deg, #7F1D1D, #B91C1C); border-color: #FCA5A5;"' : ''} onclick="try { getDropzyyAudioContext(); if (window._dropzyyAudioBlockedPending && window._dropzyyOrderAudio) { window._dropzyyAudioBlockedPending = false; window._dropzyyOrderAudio.play().catch(()=>{}); } } catch(_){}">
             <div class="ringing-bell-pulse">
-                <i class="fa-solid fa-bell"></i>
+                <i class="fa-solid ${isCancel ? 'fa-ban' : 'fa-bell'}"></i>
             </div>
             <div class="ringing-banner-content">
                 <div class="ringing-banner-title">
-                    🚨 NEW ORDER RECEIVED! ${count}
+                    ${headline}
                 </div>
                 <div class="ringing-banner-subtitle">
                     ${store} • <strong>${orderId}</strong> ${total ? `• Total: <strong>${total}</strong>` : ''}${audioBlockedNote}
@@ -13333,10 +13340,10 @@ function showLiveRingingBanner(info) {
             </div>
             <div class="ringing-banner-actions">
                 <button type="button" class="btn-ring-accept" onclick="try { getDropzyyAudioContext(); } catch(_){} window.openLiveNotificationModal()">
-                    <i class="fa-solid fa-circle-check"></i> View & Accept
+                    <i class="fa-solid fa-circle-check"></i> ${btnPrimaryTxt}
                 </button>
                 <button type="button" class="btn-ring-stop" onclick="window.stopOrderAlertRing()" title="Stop Alarm Ringing">
-                    <i class="fa-solid fa-bell-slash"></i> Stop Bell
+                    <i class="fa-solid fa-bell-slash"></i> ${btnStopTxt}
                 </button>
             </div>
         </div>
@@ -13478,6 +13485,10 @@ window.stopOrderAlertRing = function() {
     if (alarmRingInterval) {
         clearInterval(alarmRingInterval);
         alarmRingInterval = null;
+    }
+    if (window._cancelBellStopTimer) {
+        clearTimeout(window._cancelBellStopTimer);
+        window._cancelBellStopTimer = null;
     }
     activeOscillators.forEach(osc => { try { osc.stop(); } catch(e){} });
     activeOscillators = [];
@@ -13631,6 +13642,55 @@ function urlBase64ToUint8Array(base64String) {
     return outputArray;
 }
 
+window._handleIncomingOrderPushEvent = function(rawData, fromSw = false) {
+    const data = rawData || {};
+    const roleStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.role || '').toLowerCase()) || '';
+    const unameStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.username || '').toLowerCase()) || '';
+    const isEligible = ['admin', 'sub_admin', 'supplier'].includes(roleStr) || ['admin', 'yash', 'yashpatil'].includes(unameStr);
+    if (!isEligible) return;
+
+    const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
+    const storeTitle = roleStr === 'supplier'
+        ? (isMandiView ? 'Dropzyy Direct Mandi' : (state.currentUser.supplier_company_name || 'Your Store'))
+        : (data.storeName || 'Dropzyy');
+    const isCancel = data.type === 'order_cancelled' || data.type === 'DROPZYY_PUSH_CANCEL_ORDER';
+    const orderId = data.orderId ? String(data.orderId) : '';
+    const safeTotal = isMandiView ? null : (data.total || null);
+
+    if (typeof fetchOrdersFromAPI === 'function') {
+        try { fetchOrdersFromAPI(); } catch (_) {}
+    }
+
+    if (isCancel) {
+        if (typeof window.stopOrderAlertRing === 'function') window.stopOrderAlertRing();
+        if (isOrderSoundEnabled) {
+            showLiveRingingBanner({ orderId, total: safeTotal, storeName: storeTitle, isCancel: true });
+            getDropzyyAudioContext();
+            window._playOrderAlertAudioFile();
+            playRestaurantBellChime();
+            triggerDeviceVibration([500, 150, 500, 150, 800]);
+            if (window._cancelBellStopTimer) clearTimeout(window._cancelBellStopTimer);
+            window._cancelBellStopTimer = setTimeout(() => {
+                window._stopOrderAlertAudioFile();
+            }, 6000);
+        }
+        if (typeof showToast === 'function') {
+            const oid = orderId ? `#${orderId}` : 'Order';
+            showToast(`❌ <strong>ORDER CANCELLED!</strong><br>${oid} — Stop preparing/packing`, 'warning');
+        }
+        return;
+    }
+
+    if (typeof window.playOrderAlertRing === 'function') {
+        window.playOrderAlertRing({ orderId, total: safeTotal, storeName: storeTitle, count: 1 });
+    }
+    if (fromSw && typeof showToast === 'function') {
+        const oid = orderId ? `#${orderId}` : 'New Order';
+        const amtText = (!isMandiView && data.total) ? ` (₹${data.total})` : '';
+        showToast(`🚨 <strong>NEW ORDER RECEIVED!</strong><br>${oid}${amtText}`, 'success');
+    }
+};
+
 window._bindDropzyySwMessageListener = function() {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || window._dropzyySwMsgBound) {
         return;
@@ -13644,33 +13704,8 @@ window._bindDropzyySwMessageListener = function() {
             } else if (typeof openLiveNotificationModal === 'function') {
                 openLiveNotificationModal();
             }
-        } else if (event.data.type === 'DROPZYY_PUSH_NEW_ORDER') {
-            const roleStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.role || '').toLowerCase()) || '';
-            const unameStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.username || '').toLowerCase()) || '';
-            const isEligible = ['admin', 'sub_admin', 'supplier'].includes(roleStr) || ['admin', 'yash', 'yashpatil'].includes(unameStr);
-            if (!isEligible) return;
-
-            const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
-            const storeTitle = roleStr === 'supplier'
-                ? (isMandiView ? 'Dropzyy Direct Mandi' : (state.currentUser.supplier_company_name || 'Your Store'))
-                : (event.data.storeName || 'Dropzyy');
-
-            if (typeof fetchOrdersFromAPI === 'function') {
-                try { fetchOrdersFromAPI(); } catch (_) {}
-            }
-            if (typeof window.playOrderAlertRing === 'function') {
-                window.playOrderAlertRing({
-                    orderId: event.data.orderId || '',
-                    total: isMandiView ? null : (event.data.total || null),
-                    storeName: storeTitle,
-                    count: 1
-                });
-            }
-            if (typeof showToast === 'function') {
-                const oid = event.data.orderId ? `#${event.data.orderId}` : 'New Order';
-                const amtText = (!isMandiView && event.data.total) ? ` (₹${event.data.total})` : '';
-                showToast(`🚨 <strong>NEW ORDER RECEIVED!</strong><br>${oid}${amtText}`, 'success');
-            }
+        } else if (event.data.type === 'DROPZYY_PUSH_NEW_ORDER' || event.data.type === 'DROPZYY_PUSH_CANCEL_ORDER') {
+            window._handleIncomingOrderPushEvent(event.data, true);
         }
     });
 };
@@ -13837,24 +13872,9 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
                             showToast(`🔔 <strong>${title}</strong>${body ? ' — ' + body : ''}`, 'info');
                         }
                         const orderId = data.orderId ? String(data.orderId) : '';
-                        if (data.type === 'new_order' || (orderId && !orderId.startsWith('ADMIN-ALERT') && !orderId.startsWith('TEST-'))) {
-                            const roleStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.role || '').toLowerCase()) || '';
-                            const unameStr = (typeof state !== 'undefined' && state.currentUser && String(state.currentUser.username || '').toLowerCase()) || '';
-                            const isEligible = ['admin', 'sub_admin', 'supplier'].includes(roleStr) || ['admin', 'yash', 'yashpatil'].includes(unameStr);
-                            const isMandiView = typeof window.isMandiRestrictedView === 'function' && window.isMandiRestrictedView();
-                            const storeTitle = roleStr === 'supplier'
-                                ? (isMandiView ? 'Dropzyy Direct Mandi' : (state.currentUser.supplier_company_name || 'Your Store'))
-                                : (data.storeName || 'Dropzyy');
-                            if (typeof fetchOrdersFromAPI === 'function') {
-                                try { fetchOrdersFromAPI(); } catch (_) {}
-                            }
-                            if (isEligible && typeof window.playOrderAlertRing === 'function') {
-                                window.playOrderAlertRing({
-                                    orderId: orderId,
-                                    total: isMandiView ? null : (data.total || null),
-                                    storeName: storeTitle,
-                                    count: 1
-                                });
+                        if (data.type === 'new_order' || data.type === 'order_cancelled' || (orderId && !orderId.startsWith('ADMIN-ALERT') && !orderId.startsWith('TEST-'))) {
+                            if (typeof window._handleIncomingOrderPushEvent === 'function') {
+                                window._handleIncomingOrderPushEvent(data, false);
                             }
                             if (typeof openLiveNotificationModal === 'function') {
                                 setTimeout(() => openLiveNotificationModal(), 250);
