@@ -9084,7 +9084,7 @@ def _dispatch_push_to_sub(sub_dict: dict, payload_dict: dict, config: Optional[d
         return _send_fcm_push(fcm_token, payload_dict)
 
     if endpoint.startswith(_LEGACY_NATIVE_PREFIX):
-        return False, False, "Device uses legacy local notification ID; update Dropzyy app to enable Firebase push."
+        return False, True, "Removed outdated pre-Firebase device record(s). Ask the user to install the latest Dropzyy APK and open the app to receive notifications."
 
     from pywebpush import webpush, WebPushException
     cfg = config or get_vapid_config()
@@ -9130,6 +9130,21 @@ def register_push_subscription(
     # Prevent anonymous/customer callers from subscribing a push device with admin or supplier role!
     eff_role = str(token_user.get("role") or "customer").strip().lower() if token_user else "customer"
     eff_username = str(token_user.get("username") or "").strip() or None if token_user else None
+
+    if _is_fcm_endpoint(payload.endpoint) and eff_username:
+        try:
+            db.query(models.PushSubscription).filter(
+                models.PushSubscription.username == eff_username,
+                models.PushSubscription.endpoint.like(f"{_LEGACY_NATIVE_PREFIX}%")
+            ).delete(synchronize_session=False)
+            db.commit()
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+        if mongo_db.is_mongo_active():
+            mongo_db.mongo_delete_legacy_native_subs_for_user(eff_username)
 
     existing = db.query(models.PushSubscription).filter(models.PushSubscription.endpoint == payload.endpoint).first()
     user_agent = request.headers.get("User-Agent", "")

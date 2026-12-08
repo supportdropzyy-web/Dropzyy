@@ -1415,6 +1415,22 @@ def mongo_delete_push_subscription(endpoint: str) -> bool:
         return False
 
 
+def mongo_delete_legacy_native_subs_for_user(username: str) -> int:
+    """Remove obsolete pre-FCM `https://native.dropzyy.app/` records for a user once FCM registers."""
+    db = get_mongo_db()
+    if db is None or not username:
+        return 0
+    try:
+        res = db.push_subscriptions.delete_many({
+            "username": str(username).lower().strip(),
+            "endpoint": {"$regex": r"^https://native\.dropzyy\.app/"}
+        })
+        return int(res.deleted_count or 0)
+    except Exception as e:
+        print(f"[MONGODB CLEANUP LEGACY PUSH ERR]: {e}")
+        return 0
+
+
 # ==============================================================================
 # 11. PRODUCT RATINGS & CUSTOMER REVIEWS (MONGODB ATLAS)
 # ==============================================================================

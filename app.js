@@ -5441,6 +5441,15 @@ window.saveUserSession = function(user) {
             store_open: user.store_open !== false,
             token: tok || ''
         };
+        if (window._lastSyncedPushUser !== username) {
+            window._lastSyncedPushUser = username;
+            const cachedFcm = localStorage.getItem('dropzyy_fcm_token');
+            if (cachedFcm && typeof window._syncNativePushEndpointToServer === 'function') {
+                setTimeout(() => window._syncNativePushEndpointToServer(`fcm://${cachedFcm}`), 250);
+            } else if (typeof window.subscribeDropzyyPushNotifications === 'function') {
+                setTimeout(() => window.subscribeDropzyyPushNotifications(true), 450);
+            }
+        }
     } catch (e) {}
 };
 
@@ -13531,29 +13540,11 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
                 return true;
             }
 
-            // Fallback if PushNotifications native bridge is unavailable
-            if (LocalNotifications) {
-                const perm = await LocalNotifications.requestPermissions();
-                if (perm.display !== 'granted') {
-                    if (!isSilent && typeof showToast === 'function') {
-                        showToast('Please enable notifications in Android Settings to receive alerts', 'warning');
-                    }
-                    return false;
-                }
-            }
-
-            let nativeDeviceId = localStorage.getItem('dropzyy_native_device_id');
-            if (!nativeDeviceId) {
-                nativeDeviceId = 'android_app_' + Math.random().toString(36).substring(2, 12) + '_' + Date.now();
-                localStorage.setItem('dropzyy_native_device_id', nativeDeviceId);
-            }
-
-            await window._syncNativePushEndpointToServer(`https://native.dropzyy.app/devices/${nativeDeviceId}`);
-
+            // Legacy fallback when APK lacks @capacitor/push-notifications: do not save dead native.dropzyy.app URLs
             if (!isSilent && typeof showToast === 'function') {
-                showToast('✅ Android App Notifications Activated!', 'success');
+                showToast('⚠️ Please install the latest Dropzyy APK update to enable Firebase push alerts.', 'warning');
             }
-            return true;
+            return false;
         } catch (nativeErr) {
             console.warn('[NATIVE APP] Push subscribe notice:', nativeErr);
             return false;
