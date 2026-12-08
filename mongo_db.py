@@ -5,6 +5,8 @@ Supports MongoDB Atlas (Cloud) and Local MongoDB instances.
 import os
 import re
 import datetime
+import time
+import threading
 from typing import Optional, List, Dict, Any
 from pymongo import MongoClient
 from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError
@@ -22,45 +24,71 @@ if MONGODB_URI and "tlsAllowInvalidCertificates" not in MONGODB_URI:
 MONGODB_DB_NAME = os.getenv("MONGODB_DB_NAME", "dropzyy").strip()
 
 _mongo_client: Optional[MongoClient] = None
+_mongo_client_lock = threading.Lock()
+_last_mongo_ping_ok: float = 0.0
+_MONGO_PING_TTL_SEC: float = 30.0
 
 def get_mongo_client() -> Optional[MongoClient]:
-    global _mongo_client
-    if _mongo_client is not None:
+    """Return shared persistent MongoClient without pinging Atlas on every API call."""
+    global _mongo_client, _last_mongo_ping_ok
+    now = time.monotonic()
+    client_ref = _mongo_client
+    if client_ref is not None and (now - _last_mongo_ping_ok) < _MONGO_PING_TTL_SEC:
+        return client_ref
+
+    with _mongo_client_lock:
+        now = time.monotonic()
+        if _mongo_client is not None:
+            if (now - _last_mongo_ping_ok) < _MONGO_PING_TTL_SEC:
+                return _mongo_client
+            try:
+                _mongo_client.admin.command('ping')
+                _last_mongo_ping_ok = time.monotonic()
+                return _mongo_client
+            except Exception:
+                _mongo_client = None
+                _last_mongo_ping_ok = 0.0
+
         try:
-            _mongo_client.admin.command('ping')
-            return _mongo_client
+            import certifi
+            ca_file = certifi.where()
         except Exception:
-            _mongo_client = None
+            ca_file = None
 
-    try:
-        import certifi
-        ca_file = certifi.where()
-    except Exception:
-        ca_file = None
+        pool_opts = {
+            "serverSelectionTimeoutMS": 10000,
+            "connectTimeoutMS": 10000,
+            "socketTimeoutMS": 15000,
+            "maxPoolSize": 50,
+            "minPoolSize": 2,
+        }
+        attempts = [
+            {"uri": MONGODB_URI, "kwargs": {**pool_opts, "tlsAllowInvalidCertificates": True}},
+            {"uri": MONGODB_URI, "kwargs": {**pool_opts, "tls": True, "tlsAllowInvalidCertificates": True}},
+            {"uri": MONGODB_URI, "kwargs": {**pool_opts}},
+        ]
+        if DIRECT_MONGODB_URI:
+            attempts.insert(2, {"uri": DIRECT_MONGODB_URI, "kwargs": {**pool_opts, "tlsAllowInvalidCertificates": True}})
+        if ca_file and MONGODB_URI:
+            attempts.insert(0, {"uri": MONGODB_URI, "kwargs": {**pool_opts, "tlsCAFile": ca_file}})
 
-    attempts = [
-        {"uri": MONGODB_URI, "kwargs": {"tlsAllowInvalidCertificates": True, "serverSelectionTimeoutMS": 10000}},
-        {"uri": MONGODB_URI, "kwargs": {"tls": True, "tlsAllowInvalidCertificates": True, "serverSelectionTimeoutMS": 10000}},
-        {"uri": MONGODB_URI, "kwargs": {"serverSelectionTimeoutMS": 10000}}
-    ]
-    if DIRECT_MONGODB_URI:
-        attempts.insert(2, {"uri": DIRECT_MONGODB_URI, "kwargs": {"tlsAllowInvalidCertificates": True, "serverSelectionTimeoutMS": 10000}})
-    if ca_file and MONGODB_URI:
-        attempts.insert(0, {"uri": MONGODB_URI, "kwargs": {"tlsCAFile": ca_file, "serverSelectionTimeoutMS": 10000}})
+        for att in attempts:
+            if not att["uri"]:
+                continue
+            try:
+                c = MongoClient(att["uri"], **att["kwargs"])
+                c.admin.command('ping')
+                _mongo_client = c
+                _last_mongo_ping_ok = time.monotonic()
+                print(f"[MONGODB SUCCESS] Connected to MongoDB Atlas Cloud Database: {MONGODB_DB_NAME}")
+                return _mongo_client
+            except Exception as err:
+                print(f"[MONGODB CONNECTION NOTICE]: {err}")
 
-    for att in attempts:
-        try:
-            c = MongoClient(att["uri"], **att["kwargs"])
-            c.admin.command('ping')
-            _mongo_client = c
-            print(f"[MONGODB SUCCESS] Connected to MongoDB Atlas Cloud Database: {MONGODB_DB_NAME}")
-            return _mongo_client
-        except Exception as err:
-            print(f"[MONGODB CONNECTION NOTICE]: {err}")
-
-    print("[MONGODB WARNING] Could not connect to MongoDB Atlas. Falling back to SQLite/Memory.")
-    _mongo_client = None
-    return None
+        print("[MONGODB WARNING] Could not connect to MongoDB Atlas. Falling back to SQLite/Memory.")
+        _mongo_client = None
+        _last_mongo_ping_ok = 0.0
+        return None
 
 def get_mongo_db():
     client = get_mongo_client()
@@ -404,6 +432,33 @@ def mongo_get_all_restaurants() -> List[Dict[str, Any]]:
     if db is None: return []
     try:
         users = list(db.users.find({"role": "supplier"}, {"password": 0, "password_hash": 0}))
+        # Preload latest uploaded store image IDs in one projected batch query (avoids N+1 queries & heavy blobs)
+        missing_unames = []
+        seen_batch = set()
+        for u in users:
+            uname_b = str(u.get("username") or "").strip()
+            comp_b = str(u.get("supplier_company_name") or "").strip()
+            key_b = (comp_b or uname_b).lower()
+            b_img_b = str(u.get("banner_image") or u.get("cover_image") or "").strip()
+            if key_b and not b_img_b and "banjo" not in key_b and "dropzyy1" not in key_b and uname_b and uname_b not in seen_batch:
+                seen_batch.add(uname_b)
+                missing_unames.append(uname_b)
+
+        latest_img_by_user: Dict[str, str] = {}
+        if missing_unames:
+            try:
+                img_cursor = db.images.find(
+                    {"uploaded_by": {"$in": missing_unames}},
+                    {"_id": 1, "id": 1, "uploaded_by": 1},
+                ).sort("_id", -1)
+                for img_doc in img_cursor:
+                    up = str(img_doc.get("uploaded_by") or "").strip()
+                    img_id = img_doc.get("id")
+                    if up and up not in latest_img_by_user and img_id:
+                        latest_img_by_user[up] = f"/api/images/{img_id}"
+            except Exception:
+                pass
+
         restaurants = []
         seen = set()
         for idx, u in enumerate(users):
@@ -426,13 +481,8 @@ def mongo_get_all_restaurants() -> List[Dict[str, Any]]:
                     b_img = "/api/images/img_2fb9075497_1792486975.png"
                 elif "dropzyy1" in key:
                     b_img = "/api/images/img_d0a319147b_1792861712.jpg"
-                else:
-                    try:
-                        latest_img = db.images.find_one({"uploaded_by": uname}, sort=[("_id", -1)])
-                        if latest_img and latest_img.get("id"):
-                            b_img = f"/api/images/{latest_img.get('id')}"
-                    except Exception:
-                        pass
+                elif uname in latest_img_by_user:
+                    b_img = latest_img_by_user[uname]
 
             if not m_img and "banjo" in key:
                 m_img = "uploads/banjos_menu_card_page_1.jpg"

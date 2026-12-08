@@ -13,7 +13,10 @@ import io
 import base64
 import time
 import hashlib
+import json
+import threading
 from collections import defaultdict
+from fastapi.encoders import jsonable_encoder
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
@@ -45,6 +48,65 @@ import ai_engine
 import wallet_engine
 from database import engine, Base, get_db
 
+_PUBLIC_READ_CACHE_LOCK = threading.RLock()
+_PUBLIC_READ_CACHE: Dict[str, Tuple[float, bytes]] = {}
+_PUBLIC_READ_KEY_LOCKS: Dict[str, threading.Lock] = {}
+_PUBLIC_READ_GENS: Dict[str, int] = defaultdict(int)
+
+
+def _cache_prefix_of(key: str) -> str:
+    return key.split(":", 1)[0] + ":" if ":" in key else key
+
+
+def _invalidate_public_cache(*prefixes: str) -> None:
+    """Clear cached storefront payloads for matching prefixes and bump generation counters."""
+    with _PUBLIC_READ_CACHE_LOCK:
+        for pref in prefixes:
+            norm = pref if pref.endswith(":") else f"{pref}:"
+            _PUBLIC_READ_GENS[norm] += 1
+            for k in [k for k in _PUBLIC_READ_CACHE if k.startswith(norm)]:
+                _PUBLIC_READ_CACHE.pop(k, None)
+
+
+def _public_cache_json_response(
+    cache_key: str,
+    ttl_sec: float,
+    builder,
+    extra_headers: Optional[Dict[str, str]] = None,
+) -> Response:
+    """Serve cached JSON bytes with per-key single-flight lock and write generation guard."""
+    pref = _cache_prefix_of(cache_key)
+    now = time.monotonic()
+    with _PUBLIC_READ_CACHE_LOCK:
+        entry = _PUBLIC_READ_CACHE.get(cache_key)
+        if entry is not None and (now - entry[0]) < ttl_sec:
+            return Response(content=entry[1], media_type="application/json", headers=extra_headers or dict(_NO_CACHE_HEADERS))
+        key_lock = _PUBLIC_READ_KEY_LOCKS.setdefault(cache_key, threading.Lock())
+
+    with key_lock:
+        now = time.monotonic()
+        with _PUBLIC_READ_CACHE_LOCK:
+            entry = _PUBLIC_READ_CACHE.get(cache_key)
+            if entry is not None and (now - entry[0]) < ttl_sec:
+                return Response(content=entry[1], media_type="application/json", headers=extra_headers or dict(_NO_CACHE_HEADERS))
+            gen_before = _PUBLIC_READ_GENS[pref]
+
+        payload = builder()
+        blob = json.dumps(jsonable_encoder(payload), ensure_ascii=False).encode("utf-8")
+
+        with _PUBLIC_READ_CACHE_LOCK:
+            if _PUBLIC_READ_GENS[pref] == gen_before:
+                _PUBLIC_READ_CACHE[cache_key] = (time.monotonic(), blob)
+
+        return Response(content=blob, media_type="application/json", headers=extra_headers or dict(_NO_CACHE_HEADERS))
+
+
+def _is_versioned_static_asset(request: Request) -> bool:
+    """Allow caching for fingerprinted ?v= static bundles so returning users avoid re-downloading 1.4 MB."""
+    path = request.url.path.lower()
+    return path in ("/app.js", "/style.css", "/menu_card_data.js") and bool(request.query_params.get("v"))
+
+
 # ==============================================================================
 # 🛡️ SECURITY HEADERS MIDDLEWARE
 # ==============================================================================
@@ -57,9 +119,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=(self)"
         
-        # Zero-cache headers for all dynamic API routes & core SPA assets across all mobile & desktop browsers
+        # Zero-cache headers for dynamic API routes & HTML/unversioned assets; versioned ?v= bundles can cache safely
         path = request.url.path.lower()
-        if (
+        if not _is_versioned_static_asset(request) and (
             path.startswith("/api/")
             or path in ["/", "/app.js", "/style.css", "/menu_card_data.js", "/index.html"]
             or path.endswith(".js")
@@ -464,6 +526,7 @@ _NO_CACHE_HEADERS = {
     "Pragma": "no-cache",
     "Expires": "0",
 }
+_STATIC_VER_HEADERS = {"Cache-Control": "public, max-age=86400, stale-while-revalidate=60"}
 _PUBLIC_IMG_HEADERS = {"Cache-Control": "public, max-age=86400"}
 
 def _root_asset_path(filename: str) -> str:
@@ -478,17 +541,19 @@ def read_index():
     return {"message": "Dropzyy Instant Delivery API Server Running"}
 
 @app.get("/style.css")
-def get_css():
+def get_css(request: Request):
     css_path = _root_asset_path("style.css")
     if os.path.exists(css_path):
-        return FileResponse(css_path, media_type="text/css", headers=_NO_CACHE_HEADERS)
+        hdrs = _STATIC_VER_HEADERS if request.query_params.get("v") else _NO_CACHE_HEADERS
+        return FileResponse(css_path, media_type="text/css", headers=hdrs)
     raise HTTPException(status_code=404, detail="style.css not found")
 
 @app.get("/app.js")
-def get_js():
+def get_js(request: Request):
     js_path = _root_asset_path("app.js")
     if os.path.exists(js_path):
-        return FileResponse(js_path, media_type="application/javascript", headers=_NO_CACHE_HEADERS)
+        hdrs = _STATIC_VER_HEADERS if request.query_params.get("v") else _NO_CACHE_HEADERS
+        return FileResponse(js_path, media_type="application/javascript", headers=hdrs)
     raise HTTPException(status_code=404, detail="app.js not found")
 
 @app.get("/sw.js")
@@ -502,10 +567,11 @@ def get_service_worker():
     raise HTTPException(status_code=404, detail="sw.js not found")
 
 @app.get("/menu_card_data.js")
-def get_menu_card_data():
+def get_menu_card_data(request: Request):
     mc_path = _root_asset_path("menu_card_data.js")
     if os.path.exists(mc_path):
-        return FileResponse(mc_path, media_type="application/javascript")
+        hdrs = _STATIC_VER_HEADERS if request.query_params.get("v") else _NO_CACHE_HEADERS
+        return FileResponse(mc_path, media_type="application/javascript", headers=hdrs)
     raise HTTPException(status_code=404, detail="menu_card_data.js not found")
 
 @app.get("/dropzyy-logo.png")
@@ -705,7 +771,9 @@ async def upload_image_file(
     Upload store image or menu image directly to MongoDB Atlas Cloud Database.
     Supports both multipart/form-data and JSON base64 uploads cleanly (max 1 MB).
     """
-    return await _save_verified_image_upload(request, file, _caller.get("username", "supplier"))
+    up_res = await _save_verified_image_upload(request, file, _caller.get("username", "supplier"))
+    _invalidate_public_cache("restaurants:")
+    return up_res
 
 @app.post("/api/orders/parchi-upload")
 async def upload_parchi_image(
@@ -3440,6 +3508,9 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
             db.add(new_s)
             db.commit()
 
+    if assigned_role == "supplier":
+        _invalidate_public_cache("restaurants:")
+
     token = auth.create_access_token(new_user.id, new_user.username, new_user.role)
     setattr(new_user, 'access_token', token)
     setattr(new_user, 'token_type', 'bearer')
@@ -3869,6 +3940,7 @@ def update_supplier_timings(
         user.region = "Jalgaon" if clean_reg.lower() == "savda" else clean_reg
     db.commit()
     db.refresh(user)
+    _invalidate_public_cache("restaurants:")
     return {
         "status": "success",
         "message": "Supplier operating hours and city updated successfully",
@@ -3933,6 +4005,7 @@ def update_supplier_store_images(
         except Exception:
             pass
 
+    _invalidate_public_cache("restaurants:")
     return {
         "status": "success",
         "message": "Store and menu card images updated successfully!",
@@ -3992,6 +4065,7 @@ def toggle_supplier_status(
         except Exception as err:
             print(f"[MONGODB STATUS TOGGLE ERROR]: {err}")
             
+    _invalidate_public_cache("restaurants:", "products:")
     return {
         "status": "success",
         "success": True,
@@ -4003,47 +4077,55 @@ def toggle_supplier_status(
 @app.get("/api/restaurants")
 def get_restaurants(response: Response, db: Session = Depends(get_db)):
     """Public endpoint to fetch all active partner restaurants, operating hours, and live banner images directly from MongoDB Atlas."""
-    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-    response.headers["Pragma"] = "no-cache"
-    response.headers["Expires"] = "0"
+    def _build():
+        if mongo_db.is_mongo_active():
+            try:
+                m_restaurants = mongo_db.mongo_get_all_restaurants()
+                if m_restaurants:
+                    return m_restaurants
+            except Exception as e:
+                print(f"[RESTAURANTS GET ERR]: {e}")
 
-    if mongo_db.is_mongo_active():
         try:
-            m_restaurants = mongo_db.mongo_get_all_restaurants()
-            if m_restaurants:
-                return m_restaurants
-        except Exception as e:
-            print(f"[RESTAURANTS GET ERR]: {e}")
+            users = db.query(models.User).filter(
+                (models.User.role == "supplier") | (models.User.supplier_company_name != None)
+            ).all()
+            res = []
+            for u in users:
+                comp = u.supplier_company_name or u.full_name or u.username
+                if any(d in comp.lower() or d in u.username.lower() for d in ['sup_dev', 'fresh_sup', 'mongo_sup', 'test devices', 'fresh farm', 'mongo store', 'ramesh', 'supplier', 'amul', 'maharashtra farmers', 'dropzyymandi', 'dropzyy direct', 'dropzyy mandi']):
+                    continue
+                raw_u_reg = str(getattr(u, "region", None) or "").strip()
+                clean_u_reg = "Jalgaon" if raw_u_reg.lower() == "savda" else raw_u_reg
+                res.append({
+                    "id": u.id,
+                    "username": u.username,
+                    "full_name": u.full_name or comp,
+                    "supplier_company_name": comp,
+                    "role": "supplier",
+                    "store_type": _normalize_store_type(getattr(u, "store_type", None), comp),
+                    "city": u.city or "Savda",
+                    "region": clean_u_reg,
+                    "open_time": u.open_time or "08:00 AM",
+                    "close_time": u.close_time or "10:00 PM",
+                    "store_open": False if u.store_open in [False, 0, "false", "0", "False"] else bool(u.store_open if u.store_open is not None else True),
+                    "banner_image": u.banner_image or "",
+                    "menu_card_image": u.menu_card_image or ("uploads/banjos_menu_card_page_1.jpg" if "banjo" in comp.lower() else "")
+                })
+            return res
+        except Exception:
+            return []
 
-    try:
-        users = db.query(models.User).filter(
-            (models.User.role == "supplier") | (models.User.supplier_company_name != None)
-        ).all()
-        res = []
-        for u in users:
-            comp = u.supplier_company_name or u.full_name or u.username
-            if any(d in comp.lower() or d in u.username.lower() for d in ['sup_dev', 'fresh_sup', 'mongo_sup', 'test devices', 'fresh farm', 'mongo store', 'ramesh', 'supplier', 'amul', 'maharashtra farmers', 'dropzyymandi', 'dropzyy direct', 'dropzyy mandi']):
-                continue
-            raw_u_reg = str(getattr(u, "region", None) or "").strip()
-            clean_u_reg = "Jalgaon" if raw_u_reg.lower() == "savda" else raw_u_reg
-            res.append({
-                "id": u.id,
-                "username": u.username,
-                "full_name": u.full_name or comp,
-                "supplier_company_name": comp,
-                "role": "supplier",
-                "store_type": _normalize_store_type(getattr(u, "store_type", None), comp),
-                "city": u.city or "Savda",
-                "region": clean_u_reg,
-                "open_time": u.open_time or "08:00 AM",
-                "close_time": u.close_time or "10:00 PM",
-                "store_open": False if u.store_open in [False, 0, "false", "0", "False"] else bool(u.store_open if u.store_open is not None else True),
-                "banner_image": u.banner_image or "",
-                "menu_card_image": u.menu_card_image or ("uploads/banjos_menu_card_page_1.jpg" if "banjo" in comp.lower() else "")
-            })
-        return res
-    except Exception as e:
-        return []
+    return _public_cache_json_response(
+        "restaurants:all",
+        15.0,
+        _build,
+        extra_headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
 
 @app.delete("/api/restaurants/{identifier}")
 def delete_restaurant(
@@ -4139,6 +4221,7 @@ def delete_restaurant(
         users_deleted_count += 1
 
     db.commit()
+    _invalidate_public_cache("restaurants:", "products:", "avail:")
 
     return {
         "status": "success",
@@ -4417,6 +4500,7 @@ def delete_user(user_id: int, db: Session = Depends(get_db), _admin: dict = Depe
     if user:
         db.delete(user)
         db.commit()
+    _invalidate_public_cache("restaurants:")
     return {"message": f"User {user_id} deleted successfully"}
 
 @app.put("/api/admin/users/{user_id_or_username}")
@@ -4507,6 +4591,7 @@ def update_user_by_admin(
         except Exception as m_err:
             print(f"[MONGODB USER UPDATE ERROR]: {m_err}")
 
+    _invalidate_public_cache("restaurants:")
     return {
         "message": f"User '{user_id_or_username}' updated successfully",
         "username": clean_lower,
@@ -4633,71 +4718,83 @@ def get_products(
     cat_str = category if (isinstance(category, str) and category != "all") else None
     srch_str = search.strip().lower() if (isinstance(search, str) and search.strip()) else None
 
-    # 1. Primary: Fetch from MongoDB Atlas Cloud Database
-    if mongo_db.is_mongo_active():
-        try:
-            m_db = mongo_db.get_mongo_db()
-            mongo_query = {}
-            if cat_str:
-                mongo_query["category"] = cat_str
-            if srch_str:
-                mongo_query["$or"] = [
-                    {"title": {"$regex": re.escape(srch_str), "$options": "i"}},
-                    {"description": {"$regex": re.escape(srch_str), "$options": "i"}}
-                ]
-            m_prods = list(m_db.products.find(mongo_query))
-            res = []
-            for p in m_prods:
-                p_id = str(p.get("id", p.get("_id")))
-                res.append(schemas.ProductResponse(
-                    id=p_id,
-                    title=str(p.get("title", "")),
-                    category=str(p.get("category", "")),
-                    price=float(p.get("price", 0.0)),
-                    original_price=float(p.get("original_price") or p.get("price", 0.0)),
-                    unit=str(p.get("unit", "")),
-                    rating=float(p.get("rating") if p.get("rating") is not None else 0.0),
-                    reviews_count=int(p.get("reviews_count") if p.get("reviews_count") is not None else 0),
-                    image=str(p.get("image", "")),
-                    badge=str(p.get("badge", "Fresh")),
-                    discount=str(p.get("discount", "10% OFF")),
-                    description=str(p.get("description", "")),
-                    nutrition=str(p.get("nutrition", "")),
-                    supplier_name="Dropzyy" if _is_platform_direct_name(p.get("supplier_name")) else str(p.get("supplier_name", "Dropzyy")),
-                    supplier_company_name="Dropzyy" if _is_platform_direct_name(p.get("supplier_company_name")) else (str(p.get("supplier_company_name")) if p.get("supplier_company_name") else None),
-                    supplier_id=int(p["supplier_id"]) if (p.get("supplier_id") is not None and str(p.get("supplier_id")).isdigit()) else None,
-                    supplier_user_id=str(p.get("supplier_user_id")) if p.get("supplier_user_id") else None,
-                    is_online=bool(p.get("is_online", True)),
-                    in_stock=bool(p.get("in_stock", True)) if p.get("in_stock") is not None else True,
-                    stock_quantity=int(p.get("stock_quantity", 50)) if (p.get("stock_quantity") is not None and str(p.get("stock_quantity")).lstrip("-").isdigit()) else 50,
-                    show_stock_to_customer=bool(p.get("show_stock_to_customer", True)) if p.get("show_stock_to_customer") is not None else True,
-                    variants=p.get("variants"),
-                    food_type=p.get("food_type"),
-                    service_region=str(p.get("service_region") or "All"),
-                    service_cities=str(p.get("service_cities") or ""),
-                    is_deal_item=_parse_bool_flag(p.get("is_deal_item"), False),
-                    deal_min_order=float(p.get("deal_min_order") if p.get("deal_min_order") is not None else 200.0),
-                    max_qty_per_order=int(p.get("max_qty_per_order") if p.get("max_qty_per_order") is not None else 1),
-                    deal_frequency=str(p.get("deal_frequency") or "daily"),
-                    grocery_shelf=str(p.get("grocery_shelf") or ""),
-                    shelf_priority=int(p.get("shelf_priority") if p.get("shelf_priority") is not None else 100),
-                    mfg_date=str(p.get("mfg_date") or ""),
-                    expiry_date=str(p.get("expiry_date") or "")
-                ))
-            return res
-        except Exception as m_err:
-            print(f"[MONGODB GET PRODUCTS NOTICE]: {m_err}")
+    def _build_products():
+        # 1. Primary: Fetch from MongoDB Atlas Cloud Database
+        if mongo_db.is_mongo_active():
+            try:
+                m_db = mongo_db.get_mongo_db()
+                mongo_query = {}
+                if cat_str:
+                    mongo_query["category"] = cat_str
+                if srch_str:
+                    mongo_query["$or"] = [
+                        {"title": {"$regex": re.escape(srch_str), "$options": "i"}},
+                        {"description": {"$regex": re.escape(srch_str), "$options": "i"}}
+                    ]
+                m_prods = list(m_db.products.find(mongo_query))
+                res = []
+                for p in m_prods:
+                    p_id = str(p.get("id", p.get("_id")))
+                    res.append(schemas.ProductResponse(
+                        id=p_id,
+                        title=str(p.get("title", "")),
+                        category=str(p.get("category", "")),
+                        price=float(p.get("price", 0.0)),
+                        original_price=float(p.get("original_price") or p.get("price", 0.0)),
+                        unit=str(p.get("unit", "")),
+                        rating=float(p.get("rating") if p.get("rating") is not None else 0.0),
+                        reviews_count=int(p.get("reviews_count") if p.get("reviews_count") is not None else 0),
+                        image=str(p.get("image", "")),
+                        badge=str(p.get("badge", "Fresh")),
+                        discount=str(p.get("discount", "10% OFF")),
+                        description=str(p.get("description", "")),
+                        nutrition=str(p.get("nutrition", "")),
+                        supplier_name="Dropzyy" if _is_platform_direct_name(p.get("supplier_name")) else str(p.get("supplier_name", "Dropzyy")),
+                        supplier_company_name="Dropzyy" if _is_platform_direct_name(p.get("supplier_company_name")) else (str(p.get("supplier_company_name")) if p.get("supplier_company_name") else None),
+                        supplier_id=int(p["supplier_id"]) if (p.get("supplier_id") is not None and str(p.get("supplier_id")).isdigit()) else None,
+                        supplier_user_id=str(p.get("supplier_user_id")) if p.get("supplier_user_id") else None,
+                        is_online=bool(p.get("is_online", True)),
+                        in_stock=bool(p.get("in_stock", True)) if p.get("in_stock") is not None else True,
+                        stock_quantity=int(p.get("stock_quantity", 50)) if (p.get("stock_quantity") is not None and str(p.get("stock_quantity")).lstrip("-").isdigit()) else 50,
+                        show_stock_to_customer=bool(p.get("show_stock_to_customer", True)) if p.get("show_stock_to_customer") is not None else True,
+                        variants=p.get("variants"),
+                        food_type=p.get("food_type"),
+                        service_region=str(p.get("service_region") or "All"),
+                        service_cities=str(p.get("service_cities") or ""),
+                        is_deal_item=_parse_bool_flag(p.get("is_deal_item"), False),
+                        deal_min_order=float(p.get("deal_min_order") if p.get("deal_min_order") is not None else 200.0),
+                        max_qty_per_order=int(p.get("max_qty_per_order") if p.get("max_qty_per_order") is not None else 1),
+                        deal_frequency=str(p.get("deal_frequency") or "daily"),
+                        grocery_shelf=str(p.get("grocery_shelf") or ""),
+                        shelf_priority=int(p.get("shelf_priority") if p.get("shelf_priority") is not None else 100),
+                        mfg_date=str(p.get("mfg_date") or ""),
+                        expiry_date=str(p.get("expiry_date") or "")
+                    ))
+                return res
+            except Exception as m_err:
+                print(f"[MONGODB GET PRODUCTS NOTICE]: {m_err}")
 
-    # 2. Fallback to SQLite if MongoDB is offline
-    query = db.query(models.Product)
-    if cat_str:
-        query = query.filter(models.Product.category == cat_str)
+        # 2. Fallback to SQLite if MongoDB is offline
+        query = db.query(models.Product)
+        if cat_str:
+            query = query.filter(models.Product.category == cat_str)
+        if srch_str:
+            query = query.filter(
+                (models.Product.title.ilike(f"%{srch_str}%")) | 
+                (models.Product.description.ilike(f"%{srch_str}%"))
+            )
+        return [schemas.ProductResponse.model_validate(item) for item in query.all()]
+
+    # Only cache catalog & category reads (skip arbitrary user search strings to keep RAM bounded)
     if srch_str:
-        query = query.filter(
-            (models.Product.title.ilike(f"%{srch_str}%")) | 
-            (models.Product.description.ilike(f"%{srch_str}%"))
-        )
-    return query.all()
+        return _build_products()
+
+    return _public_cache_json_response(
+        f"products:{cat_str or 'all'}",
+        15.0,
+        _build_products,
+        extra_headers=dict(_NO_CACHE_HEADERS),
+    )
 
 def _is_direct_mandi_product_record(product_id: str, comp_name: str, sup_name: str) -> bool:
     clean_comp = str(comp_name or "").strip()
@@ -4850,6 +4947,7 @@ def create_product(product_data: schemas.ProductCreate, db: Session = Depends(ge
     setattr(new_product, 'food_type', product_data.food_type)
     for k, v in extra.items():
         setattr(new_product, k, v)
+    _invalidate_public_cache("products:")
     return new_product
 
 @app.put("/api/products/{product_id}", response_model=schemas.ProductResponse)
@@ -4952,6 +5050,7 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         setattr(product, 'food_type', product_data.food_type)
         for k, v in extra.items():
             setattr(product, k, v)
+        _invalidate_public_cache("products:")
         return product
 
     existing_rating = float(
@@ -4964,6 +5063,7 @@ def update_product(product_id: str, product_data: schemas.ProductCreate, db: Ses
         if (isinstance(m_existing, dict) and m_existing.get("reviews_count") is not None)
         else 0
     )
+    _invalidate_public_cache("products:")
     return schemas.ProductResponse(
         id=product_id,
         title=product_data.title,
@@ -5036,6 +5136,7 @@ def update_product_stock_quick(
     except Exception:
         db.rollback()
 
+    _invalidate_public_cache("products:")
     return {
         "status": "success",
         "product_id": product_id,
@@ -5063,6 +5164,7 @@ def delete_product(product_id: str, db: Session = Depends(get_db), _supplier: di
         models.ProductRating.product_id == mongo_db._normalize_rating_product_id(product_id)
     ).delete(synchronize_session=False)
     db.commit()
+    _invalidate_public_cache("products:")
     return {"message": f"Product {product_id} deleted successfully"}
 
 
@@ -5222,6 +5324,7 @@ def submit_product_rating(
             "verified_purchase": bool(existing.verified_purchase),
         })
 
+    _invalidate_public_cache("products:")
     return _build_product_rating_summary(clean_pid, db, caller=caller)
 
 @app.delete("/api/products/{product_id}/ratings", response_model=schemas.ProductRatingsSummaryResponse)
@@ -5263,6 +5366,7 @@ def delete_product_rating(
     db.commit()
     _sqlite_recompute_product_rating(clean_pid, db)
 
+    _invalidate_public_cache("products:")
     return _build_product_rating_summary(clean_pid, db, caller=caller)
 
 # SUPPLIER API ENDPOINTS
@@ -5281,6 +5385,7 @@ def create_supplier(supplier_data: schemas.SupplierCreate, db: Session = Depends
     db.add(new_supplier)
     db.commit()
     db.refresh(new_supplier)
+    _invalidate_public_cache("restaurants:")
     return new_supplier
 
 # ORDER API ENDPOINTS (FOR CROSS-DEVICE SYNC)
@@ -7384,71 +7489,80 @@ def geocode_location_query(q: str, _admin: dict = Depends(require_admin)):
 @app.get("/api/locations", response_model=List[schemas.LocationResponse])
 def get_locations(db: Session = Depends(get_db), token_user: Optional[dict] = Depends(get_current_user_token)):
     is_admin = _is_caller_admin(token_user)
-    if mongo_db.is_mongo_active():
-        m_locs = mongo_db.mongo_get_all_locations()
-        if m_locs is not None and len(m_locs) > 0:
-            res = []
-            for idx, l in enumerate(m_locs):
-                is_act = _parse_loc_is_active(l.get("is_active", True))
-                if not is_admin and not is_act:
-                    continue
-                loc_id = l.get("id") or str(l.get("_id") or (idx + 1))
-                city_name = str(l.get("city") or l.get("area") or "Savda")
-                raw_reg = str(l.get("region") or "").strip()
-                region_name = "Jalgaon" if (not raw_reg or raw_reg.lower() == "savda") else raw_reg
-                d_charge = _parse_opt_float(l.get("delivery_charge"))
-                d_km = _parse_opt_float(l.get("distance_km"))
-                d_min = _parse_opt_float(l.get("min_order_value"))
-                lat = _parse_opt_float(l.get("latitude"))
-                lng = _parse_opt_float(l.get("longitude"))
-                if (lat is None or lng is None) and city_name.strip().lower() in DEFAULT_SAVDA_COORDS_LOOKUP:
-                    lat, lng = DEFAULT_SAVDA_COORDS_LOOKUP[city_name.strip().lower()]
-                res.append(schemas.LocationResponse(
-                    id=int(loc_id) if str(loc_id).isdigit() else loc_id,
-                    city=city_name,
-                    pincode=str(l.get("pincode", "")),
-                    region=region_name,
-                    latitude=lat,
-                    longitude=lng,
-                    delivery_time=str(l.get("delivery_time", "Standard Delivery")),
-                    delivery_charge=d_charge,
-                    distance_km=d_km,
-                    min_order_value=d_min,
-                    is_active=is_act,
-                    kirana_enabled=_parse_bool_flag(l.get("kirana_enabled"), True),
-                    parchi_enabled=_parse_bool_flag(l.get("parchi_enabled"), True)
-                ))
-            return res
 
-    locs = db.query(models.Location).all()
-    res = []
-    for l in locs:
-        is_act = _parse_loc_is_active(getattr(l, "is_active", True))
-        if not is_admin and not is_act:
-            continue
-        city_name = l.city or l.area or "Savda"
-        lat = getattr(l, "latitude", None)
-        lng = getattr(l, "longitude", None)
-        if (lat is None or lng is None) and city_name.strip().lower() in DEFAULT_SAVDA_COORDS_LOOKUP:
-            lat, lng = DEFAULT_SAVDA_COORDS_LOOKUP[city_name.strip().lower()]
-        raw_reg = str(getattr(l, "region", None) or "").strip()
-        region_name = "Jalgaon" if (not raw_reg or raw_reg.lower() == "savda") else raw_reg
-        res.append(schemas.LocationResponse(
-            id=l.id,
-            city=city_name,
-            pincode=l.pincode,
-            region=region_name,
-            latitude=lat,
-            longitude=lng,
-            delivery_time=l.delivery_time or "Standard Delivery",
-            delivery_charge=l.delivery_charge,
-            distance_km=l.distance_km,
-            min_order_value=getattr(l, "min_order_value", None),
-            is_active=is_act,
-            kirana_enabled=_parse_bool_flag(getattr(l, "kirana_enabled", True), True),
-            parchi_enabled=_parse_bool_flag(getattr(l, "parchi_enabled", True), True)
-        ))
-    return res
+    def _build_locations():
+        if mongo_db.is_mongo_active():
+            m_locs = mongo_db.mongo_get_all_locations()
+            if m_locs is not None and len(m_locs) > 0:
+                res = []
+                for idx, l in enumerate(m_locs):
+                    is_act = _parse_loc_is_active(l.get("is_active", True))
+                    if not is_admin and not is_act:
+                        continue
+                    loc_id = l.get("id") or str(l.get("_id") or (idx + 1))
+                    city_name = str(l.get("city") or l.get("area") or "Savda")
+                    raw_reg = str(l.get("region") or "").strip()
+                    region_name = "Jalgaon" if (not raw_reg or raw_reg.lower() == "savda") else raw_reg
+                    d_charge = _parse_opt_float(l.get("delivery_charge"))
+                    d_km = _parse_opt_float(l.get("distance_km"))
+                    d_min = _parse_opt_float(l.get("min_order_value"))
+                    lat = _parse_opt_float(l.get("latitude"))
+                    lng = _parse_opt_float(l.get("longitude"))
+                    if (lat is None or lng is None) and city_name.strip().lower() in DEFAULT_SAVDA_COORDS_LOOKUP:
+                        lat, lng = DEFAULT_SAVDA_COORDS_LOOKUP[city_name.strip().lower()]
+                    res.append(schemas.LocationResponse(
+                        id=int(loc_id) if str(loc_id).isdigit() else loc_id,
+                        city=city_name,
+                        pincode=str(l.get("pincode", "")),
+                        region=region_name,
+                        latitude=lat,
+                        longitude=lng,
+                        delivery_time=str(l.get("delivery_time", "Standard Delivery")),
+                        delivery_charge=d_charge,
+                        distance_km=d_km,
+                        min_order_value=d_min,
+                        is_active=is_act,
+                        kirana_enabled=_parse_bool_flag(l.get("kirana_enabled"), True),
+                        parchi_enabled=_parse_bool_flag(l.get("parchi_enabled"), True)
+                    ))
+                return res
+
+        locs = db.query(models.Location).all()
+        res = []
+        for l in locs:
+            is_act = _parse_loc_is_active(getattr(l, "is_active", True))
+            if not is_admin and not is_act:
+                continue
+            city_name = l.city or l.area or "Savda"
+            lat = getattr(l, "latitude", None)
+            lng = getattr(l, "longitude", None)
+            if (lat is None or lng is None) and city_name.strip().lower() in DEFAULT_SAVDA_COORDS_LOOKUP:
+                lat, lng = DEFAULT_SAVDA_COORDS_LOOKUP[city_name.strip().lower()]
+            raw_reg = str(getattr(l, "region", None) or "").strip()
+            region_name = "Jalgaon" if (not raw_reg or raw_reg.lower() == "savda") else raw_reg
+            res.append(schemas.LocationResponse(
+                id=l.id,
+                city=city_name,
+                pincode=l.pincode,
+                region=region_name,
+                latitude=lat,
+                longitude=lng,
+                delivery_time=l.delivery_time or "Standard Delivery",
+                delivery_charge=l.delivery_charge,
+                distance_km=l.distance_km,
+                min_order_value=getattr(l, "min_order_value", None),
+                is_active=is_act,
+                kirana_enabled=_parse_bool_flag(getattr(l, "kirana_enabled", True), True),
+                parchi_enabled=_parse_bool_flag(getattr(l, "parchi_enabled", True), True)
+            ))
+        return res
+
+    return _public_cache_json_response(
+        f"locations:{'admin' if is_admin else 'public'}",
+        15.0,
+        _build_locations,
+        extra_headers=dict(_NO_CACHE_HEADERS),
+    )
 
 @app.post("/api/locations", response_model=schemas.LocationResponse)
 def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
@@ -7528,6 +7642,7 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
             print(f"[MONGODB SYNC ERROR] Could not save location: {err}")
             raise HTTPException(status_code=500, detail=f"Failed to save location: {str(err)}")
 
+    _invalidate_public_cache("locations:")
     return schemas.LocationResponse(
         id=int(final_id) if str(final_id).isdigit() else final_id,
         city=new_loc.city or "Savda",
@@ -7641,6 +7756,7 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
     res_kirana = _parse_bool_flag(data.kirana_enabled, True) if data.kirana_enabled is not None else _parse_bool_flag(getattr(target_loc, "kirana_enabled", True) if target_loc else True, True)
     res_parchi = _parse_bool_flag(data.parchi_enabled, True) if data.parchi_enabled is not None else _parse_bool_flag(getattr(target_loc, "parchi_enabled", True) if target_loc else True, True)
 
+    _invalidate_public_cache("locations:")
     return schemas.LocationResponse(
         id=target_loc.id if target_loc else clean_id,
         city=data.city or (target_loc.city if target_loc else "Savda"),
@@ -7693,6 +7809,7 @@ def update_region_service_toggles(
         except Exception as err:
             print(f"[MONGO REGION TOGGLE ERR]: {err}")
 
+    _invalidate_public_cache("locations:")
     return {
         "status": "success",
         "region": data.region,
@@ -7748,6 +7865,7 @@ def toggle_location_status(location_id: str, payload: dict, db: Session = Depend
         except Exception as e:
             print(f"[MONGO LOCATION TOGGLE ERR]: {e}")
 
+    _invalidate_public_cache("locations:")
     return {
         "status": "success",
         "success": True,
@@ -7769,6 +7887,7 @@ def delete_location(location_id: str, db: Session = Depends(get_db), _admin: dic
                 db.commit()
     except Exception:
         pass
+    _invalidate_public_cache("locations:")
     return {"message": "Location deleted"}
 
 # ==============================================================================
@@ -8105,65 +8224,71 @@ def update_refund_status(refund_id: str, payload: dict, db: Session = Depends(ge
 @app.get("/api/supplier/availability")
 def get_all_supplier_availability(db: Session = Depends(get_db)):
     """Get all date-based availability entries across all suppliers."""
-    entries = db.query(models.SupplierAvailability).all()
-    res = [
-        {
-            "id": e.id,
-            "supplier_user_id": e.supplier_user_id,
-            "date": e.date,
-            "is_open": e.is_open
-        }
-        for e in entries
-    ]
-    if mongo_db.is_mongo_active():
-        mongo_entries = mongo_db.mongo_get_all_availabilities()
-        seen = {(str(e["supplier_user_id"]), str(e["date"])) for e in res}
-        for me in mongo_entries:
-            m_sup_id = str(me.get("supplier_user_id", ""))
-            m_date = str(me.get("date", ""))
-            key = (m_sup_id, m_date)
-            if key not in seen and m_sup_id:
-                try:
-                    s_id = int(m_sup_id)
-                except Exception:
-                    s_id = m_sup_id
-                res.append({
-                    "id": me.get("id", 0),
-                    "supplier_user_id": s_id,
-                    "date": m_date,
-                    "is_open": me.get("is_open", True)
-                })
-    return res
+    def _build_all_avail():
+        entries = db.query(models.SupplierAvailability).all()
+        res = [
+            {
+                "id": e.id,
+                "supplier_user_id": e.supplier_user_id,
+                "date": e.date,
+                "is_open": e.is_open
+            }
+            for e in entries
+        ]
+        if mongo_db.is_mongo_active():
+            mongo_entries = mongo_db.mongo_get_all_availabilities()
+            seen = {(str(e["supplier_user_id"]), str(e["date"])) for e in res}
+            for me in mongo_entries:
+                m_sup_id = str(me.get("supplier_user_id", ""))
+                m_date = str(me.get("date", ""))
+                key = (m_sup_id, m_date)
+                if key not in seen and m_sup_id:
+                    try:
+                        s_id = int(m_sup_id)
+                    except Exception:
+                        s_id = m_sup_id
+                    res.append({
+                        "id": me.get("id", 0),
+                        "supplier_user_id": s_id,
+                        "date": m_date,
+                        "is_open": me.get("is_open", True)
+                    })
+        return res
+
+    return _public_cache_json_response("avail:all", 10.0, _build_all_avail, extra_headers=dict(_NO_CACHE_HEADERS))
 
 @app.get("/api/supplier/availability/{supplier_user_id}")
 def get_supplier_availability(supplier_user_id: int, db: Session = Depends(get_db)):
     """Get all date-based availability entries for a specific supplier."""
-    entries = db.query(models.SupplierAvailability)\
-        .filter(models.SupplierAvailability.supplier_user_id == supplier_user_id)\
-        .order_by(models.SupplierAvailability.date)\
-        .all()
-    res = [
-        {
-            "id": e.id,
-            "supplier_user_id": e.supplier_user_id,
-            "date": e.date,
-            "is_open": e.is_open
-        }
-        for e in entries
-    ]
-    if mongo_db.is_mongo_active():
-        mongo_entries = mongo_db.mongo_get_supplier_availability(supplier_user_id)
-        seen = {str(e["date"]) for e in res}
-        for me in mongo_entries:
-            m_date = str(me.get("date", ""))
-            if m_date and m_date not in seen:
-                res.append({
-                    "id": me.get("id", 0),
-                    "supplier_user_id": supplier_user_id,
-                    "date": m_date,
-                    "is_open": me.get("is_open", True)
-                })
-    return res
+    def _build_sup_avail():
+        entries = db.query(models.SupplierAvailability)\
+            .filter(models.SupplierAvailability.supplier_user_id == supplier_user_id)\
+            .order_by(models.SupplierAvailability.date)\
+            .all()
+        res = [
+            {
+                "id": e.id,
+                "supplier_user_id": e.supplier_user_id,
+                "date": e.date,
+                "is_open": e.is_open
+            }
+            for e in entries
+        ]
+        if mongo_db.is_mongo_active():
+            mongo_entries = mongo_db.mongo_get_supplier_availability(supplier_user_id)
+            seen = {str(e["date"]) for e in res}
+            for me in mongo_entries:
+                m_date = str(me.get("date", ""))
+                if m_date and m_date not in seen:
+                    res.append({
+                        "id": me.get("id", 0),
+                        "supplier_user_id": supplier_user_id,
+                        "date": m_date,
+                        "is_open": me.get("is_open", True)
+                    })
+        return res
+
+    return _public_cache_json_response(f"avail:{supplier_user_id}", 10.0, _build_sup_avail, extra_headers=dict(_NO_CACHE_HEADERS))
 
 @app.post("/api/supplier/availability")
 def set_supplier_availability(
@@ -8203,6 +8328,7 @@ def set_supplier_availability(
     if mongo_db.is_mongo_active():
         mongo_db.mongo_set_supplier_availability(data.supplier_user_id, data.date, data.is_open)
 
+    _invalidate_public_cache("avail:")
     return {
         "id": res_id,
         "supplier_user_id": data.supplier_user_id,
@@ -8232,6 +8358,7 @@ def delete_supplier_availability(
     if mongo_db.is_mongo_active():
         mongo_db.mongo_delete_supplier_availability(supplier_user_id, date)
 
+    _invalidate_public_cache("avail:")
     return {"message": f"Availability entry for {date} removed"}
 
 # ==============================================================================
@@ -10118,18 +10245,20 @@ def _send_wallet_push_to_usernames(usernames: List[str], title: str, body: str, 
 
 @app.get("/api/wallet/config-public")
 def get_public_wallet_promo_config(response: Response, db: Session = Depends(get_db)):
-    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    cfg = wallet_engine.get_wallet_config(db)
-    cpr = max(1, int(cfg.get("coins_per_rupee") or 10))
-    return {
-        "is_enabled": bool(cfg.get("is_enabled", True)),
-        "coins_per_rupee": cpr,
-        "food_cashback_percent": float(cfg.get("food_cashback_percent") or 5.0),
-        "kirana_cashback_percent": float(cfg.get("kirana_cashback_percent") or 2.0),
-        "signup_bonus_coins": int(cfg.get("signup_bonus_coins") or 100),
-        "signup_bonus_rupees": round(int(cfg.get("signup_bonus_coins") or 100) / cpr, 2),
-        "min_order_value_redeem": float(cfg.get("min_order_value_redeem") or 199.0),
-    }
+    def _build_wcfg():
+        cfg = wallet_engine.get_wallet_config(db)
+        cpr = max(1, int(cfg.get("coins_per_rupee") or 10))
+        return {
+            "is_enabled": bool(cfg.get("is_enabled", True)),
+            "coins_per_rupee": cpr,
+            "food_cashback_percent": float(cfg.get("food_cashback_percent") or 5.0),
+            "kirana_cashback_percent": float(cfg.get("kirana_cashback_percent") or 2.0),
+            "signup_bonus_coins": int(cfg.get("signup_bonus_coins") or 100),
+            "signup_bonus_rupees": round(int(cfg.get("signup_bonus_coins") or 100) / cpr, 2),
+            "min_order_value_redeem": float(cfg.get("min_order_value_redeem") or 199.0),
+        }
+
+    return _public_cache_json_response("wallet_cfg:public", 15.0, _build_wcfg, extra_headers=dict(_NO_CACHE_HEADERS))
 
 
 @app.get("/api/wallet/me")
@@ -10242,7 +10371,9 @@ def admin_update_wallet_config(
     db: Session = Depends(get_db),
     _admin: dict = Depends(require_admin)
 ):
-    return wallet_engine.save_wallet_config(payload.model_dump(), db)
+    res = wallet_engine.save_wallet_config(payload.model_dump(), db)
+    _invalidate_public_cache("wallet_cfg:")
+    return res
 
 
 @app.get("/api/admin/wallet/users")

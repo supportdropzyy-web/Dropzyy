@@ -3,7 +3,7 @@ Dropzyy 1 - Database Configuration
 SQLite engine setup using SQLAlchemy
 """
 import os
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 
@@ -44,6 +44,19 @@ _engine_kwargs = {"check_same_thread": False} if SQLALCHEMY_DATABASE_URL.startsw
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args=_engine_kwargs
 )
+
+if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragmas(dbapi_connection, _connection_record):
+        """Enable WAL mode and busy timeout so concurrent reads do not block on checkout writes."""
+        try:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA journal_mode=WAL;")
+            cursor.execute("PRAGMA synchronous=NORMAL;")
+            cursor.execute("PRAGMA busy_timeout=5000;")
+            cursor.close()
+        except Exception:
+            pass
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
