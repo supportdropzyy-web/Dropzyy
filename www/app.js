@@ -5015,6 +5015,12 @@ function updateCartUI() {
         if (tagWrap) tagWrap.classList.add('hidden');
     }
 
+    // Evaluate Dropzyy Coins Wallet discount locally (mirrors server rules, then verified on checkout/quote)
+    const walletInfo = (typeof window._computeCartWalletState === 'function')
+        ? window._computeCartWalletState(subtotal, discountAmount)
+        : { appliedCoins: 0, appliedRupees: 0, estEarnCoins: 0 };
+    const walletDiscount = Number(walletInfo.appliedRupees || 0);
+
     // Dynamic Delivery Fee based on Admin Settings & Active Village
     const activeDest = typeof window.getActiveOrderDestination === 'function' ? window.getActiveOrderDestination() : null;
     const activeDestName = activeDest ? (activeDest.area || activeDest.city || 'Savda') : 'Savda';
@@ -5024,7 +5030,7 @@ function updateCartUI() {
     const hasParchiInCart = state.cart.some(item => item && (item.id === 'kirana_parchi' || String(item.id || '').startsWith('kirana_parchi__')));
 
     const shipping = window.calculateOrderDeliveryFee(subtotal > 0 ? subtotal : (hasParchiInCart ? 1 : 0), totalItems, activeDest);
-    const grandTotal = Math.max(0, subtotal - discountAmount + (totalItems > 0 ? shipping : 0));
+    const grandTotal = Math.max(0, subtotal - discountAmount - walletDiscount + (totalItems > 0 ? shipping : 0));
 
     // Sync Cart Drawer Delivery Village Bar & Min Order Notice
     const cVName = document.getElementById('cartSelectedVillageName');
@@ -5170,6 +5176,20 @@ function updateCartUI() {
 
     cartSubtotal.textContent = hasParchiInCart && subtotal === 0 ? 'Bill on Packing' : `₹${subtotal}`;
     cartDiscount.textContent = `-₹${discountAmount}`;
+    const wRowEl = document.getElementById('walletDiscountRow');
+    const wDiscEl = document.getElementById('cartWalletDiscount');
+    if (wRowEl && wDiscEl) {
+        if (walletDiscount > 0) {
+            wRowEl.classList.remove('hidden');
+            wDiscEl.textContent = `-₹${walletDiscount}`;
+        } else {
+            wRowEl.classList.add('hidden');
+            wDiscEl.textContent = '-₹0';
+        }
+    }
+    if (typeof window._renderCartAndCheckoutWalletWidget === 'function') {
+        window._renderCartAndCheckoutWalletWidget(walletInfo, subtotal, discountAmount);
+    }
     cartShipping.textContent = shipping === 0 ? 'FREE' : `₹${shipping}`;
     cartGrandTotal.textContent = `₹${grandTotal}`;
     checkoutTotalAmount.textContent = `₹${grandTotal}`;
@@ -5232,6 +5252,8 @@ function updateUserAuthUI() {
             if (adminToolbarNoticeBtn) adminToolbarNoticeBtn.classList.remove('hidden');
             const adminToolbarPushBtn = document.getElementById('adminToolbarPushBtn');
             if (adminToolbarPushBtn) adminToolbarPushBtn.classList.remove('hidden');
+            const adminToolbarWalletBtn = document.getElementById('adminToolbarWalletBtn');
+            if (adminToolbarWalletBtn) adminToolbarWalletBtn.classList.remove('hidden');
             if (trackBookingsBtn) trackBookingsBtn.classList.remove('hidden');
             if (adminToolbarRow) adminToolbarRow.classList.remove('hidden');
             if (headerNotificationBtn) headerNotificationBtn.classList.remove('hidden');
@@ -5256,6 +5278,8 @@ function updateUserAuthUI() {
             if (adminToolbarPosterBtn) adminToolbarPosterBtn.classList.add('hidden');
             const adminToolbarNoticeBtnHide = document.getElementById('adminToolbarNoticeBtn');
             if (adminToolbarNoticeBtnHide) adminToolbarNoticeBtnHide.classList.add('hidden');
+            const adminToolbarWalletHide = document.getElementById('adminToolbarWalletBtn');
+            if (adminToolbarWalletHide) adminToolbarWalletHide.classList.add('hidden');
             if (trackBookingsBtn) trackBookingsBtn.classList.remove('hidden');
             if (adminToolbarRow) adminToolbarRow.classList.remove('hidden');
             if (headerNotificationBtn) headerNotificationBtn.classList.remove('hidden');
@@ -5334,6 +5358,14 @@ function updateUserAuthUI() {
             if (mobileCartBtn) mobileCartBtn.classList.remove('hidden');
         }
 
+        const headerWalletBtn = document.getElementById('headerWalletBtn');
+        if (headerWalletBtn) {
+            headerWalletBtn.classList.toggle('hidden', isSupplierRole);
+        }
+        if (!isSupplierRole && typeof window.fetchMyWalletSummary === 'function') {
+            window.fetchMyWalletSummary(false);
+        }
+
         const mobileUserNavLabel = document.getElementById('mobileUserNavLabel');
         if (mobileUserNavLabel) {
             const firstName = (state.currentUser.supplier_company_name || state.currentUser.full_name || 'Profile').trim().split(/\s+/)[0] || 'Profile';
@@ -5348,6 +5380,14 @@ function updateUserAuthUI() {
                 <span class="auth-btn-text">Login / Register</span>
             </button>
         `;
+        const headerWalletBtn = document.getElementById('headerWalletBtn');
+        if (headerWalletBtn) {
+            headerWalletBtn.classList.toggle('hidden', isSupplierRole);
+        }
+        if (!isSupplierRole && typeof window.fetchMyWalletSummary === 'function') {
+            window.fetchMyWalletSummary(false);
+        }
+
         const mobileUserNavLabel = document.getElementById('mobileUserNavLabel');
         if (mobileUserNavLabel) {
             mobileUserNavLabel.textContent = 'Account';
@@ -5379,7 +5419,11 @@ function updateUserAuthUI() {
         if (mobileAddItemNavBtn) mobileAddItemNavBtn.classList.add('hidden');
     }
 
-            const mobileUserAuthWrapper = document.getElementById('mobileUserAuthWrapper');
+            const adminToolbarWalletHideOut = document.getElementById('adminToolbarWalletBtn');
+        if (adminToolbarWalletHideOut) adminToolbarWalletHideOut.classList.add('hidden');
+        const headerWalletBtnOut = document.getElementById('headerWalletBtn');
+        if (headerWalletBtnOut) headerWalletBtnOut.classList.add('hidden');
+        const mobileUserAuthWrapper = document.getElementById('mobileUserAuthWrapper');
         if (mobileUserAuthWrapper && userAuthWrapper) {
             mobileUserAuthWrapper.innerHTML = userAuthWrapper.innerHTML;
         }
@@ -5893,6 +5937,9 @@ window.openProfileAddressModal = function() {
     if (pRole) {
         pRole.textContent = state.currentUser.role.toUpperCase();
         pRole.className = `role-pill role-${state.currentUser.role}`;
+    }
+    if (typeof window._syncProfileWalletCard === 'function') {
+        window._syncProfileWalletCard();
     }
 
     const saved = (typeof getSavedUserAddress === 'function' ? getSavedUserAddress(state.currentUser.username) : null) || state.currentUser.address || {};
@@ -7414,6 +7461,9 @@ window.logoutUser = function() {
     }
 
     state.currentUser = null;
+    window._walletSummaryCache = null;
+    window._walletLastFetchedFor = '';
+    window._checkoutUseWalletCoins = false;
     localStorage.clear();
     sessionStorage.clear();
     purgeDatabaseKeysFromLocalStorage();
@@ -12470,8 +12520,13 @@ window.selectAdminCreateStoreType = function(val) {
             }
 
             const discountAmount = window.calculateCouponDiscount(subtotal);
+            const wState = (typeof window._computeCartWalletState === 'function')
+                ? window._computeCartWalletState(subtotal, discountAmount)
+                : { appliedCoins: 0, appliedRupees: 0 };
+            const walletDiscount = Number(wState.appliedRupees || 0);
+            const walletCoinsUsed = Number(wState.appliedCoins || 0);
             const shipping = window.calculateOrderDeliveryFee(subtotal > 0 ? subtotal : (hasParchiCheckout ? 1 : 0), totalItems, checkoutDest);
-            const grandTotal = Math.max(0, subtotal - discountAmount + ((subtotal > 0 || hasParchiCheckout) ? shipping : 0));
+            const grandTotal = Math.max(0, subtotal - discountAmount - walletDiscount + ((subtotal > 0 || hasParchiCheckout) ? shipping : 0));
             const appliedCouponCode = state.appliedCoupon ? state.appliedCoupon.code : null;
 
             // Attach live GPS pin + region for delivery rider & multi-region tracking
@@ -12508,6 +12563,9 @@ window.selectAdminCreateStoreType = function(val) {
                     email: state.currentUser ? (state.currentUser.email || '') : (window._verified_email || ''),
                     subtotal: subtotal,
                     discount: discountAmount,
+                    use_wallet_coins: Boolean(window._checkoutUseWalletCoins && walletCoinsUsed > 0),
+                    wallet_coins_used: walletCoinsUsed,
+                    wallet_discount: walletDiscount,
                     couponCode: appliedCouponCode,
                     coupon_code: appliedCouponCode,
                     shipping: shipping,
@@ -12627,6 +12685,10 @@ window.selectAdminCreateStoreType = function(val) {
             state.cart = [];
             state.promoDiscount = 0;
             state.appliedCoupon = null;
+            window._checkoutUseWalletCoins = false;
+            if (typeof window.fetchMyWalletSummary === 'function') {
+                window.fetchMyWalletSummary(true);
+            }
             const promoInputEl = document.getElementById('promoInput');
             if (promoInputEl) promoInputEl.value = '';
             const couponTagWrap = document.getElementById('appliedCouponTagWrap');
@@ -21218,7 +21280,13 @@ window._routeNotificationDeepLink = function(targetOrData) {
         const productParam = (params.get('product') || '').trim();
         const couponParam = (params.get('coupon') || '').trim().toUpperCase();
         const openLiveOrderParam = (params.get('open_live_order') || '').trim();
+        const openWalletParam = (params.get('open_wallet') || '').trim();
         const isOrderIdReal = rawOrderId && !rawOrderId.startsWith('ADMIN-ALERT') && !rawOrderId.startsWith('TEST-');
+
+        if (openWalletParam === '1' && typeof window.openWalletModal === 'function') {
+            setTimeout(() => window.openWalletModal(), 350);
+            return true;
+        }
 
         if ((modeParam === 'kirana' || modeParam === 'food') && typeof window.setStoreMode === 'function') {
             window.setStoreMode(modeParam);
@@ -22616,3 +22684,662 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+// ==============================================================================
+// DROPZYY COINS WALLET & ADMIN WALLET CONTROL CENTER
+// ==============================================================================
+window._walletSummaryCache = window._walletSummaryCache || null;
+window._walletLastFetchedFor = window._walletLastFetchedFor || '';
+window._checkoutUseWalletCoins = Boolean(window._checkoutUseWalletCoins);
+window._adminWalletUsersList = window._adminWalletUsersList || [];
+window._adminWalletSearchTimer = null;
+
+window._getWalletAuthHeaders = function() {
+    const h = { 'Content-Type': 'application/json' };
+    const tok = (state && state.currentUser && (state.currentUser.access_token || state.currentUser.token))
+        || sessionStorage.getItem('dropzyy_auth_token')
+        || localStorage.getItem('dropzyy_auth_token');
+    if (tok) h['Authorization'] = `Bearer ${tok}`;
+    return h;
+};
+
+window.fetchMyWalletSummary = async function(force = false) {
+    if (!state || !state.currentUser || state.currentUser.role === 'supplier') return null;
+    const uname = String(state.currentUser.username || '').toLowerCase();
+    if (!force && window._walletSummaryCache && window._walletLastFetchedFor === uname) {
+        window._syncWalletBadges();
+        return window._walletSummaryCache;
+    }
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/wallet/me`, {
+            headers: window._getWalletAuthHeaders()
+        }, 8000);
+        if (res && res.ok) {
+            const data = await res.json();
+            window._walletSummaryCache = data;
+            window._walletLastFetchedFor = uname;
+            window._syncWalletBadges();
+            if (typeof updateCartUI === 'function') updateCartUI();
+            if (typeof window._syncProfileWalletCard === 'function') window._syncProfileWalletCard();
+            return data;
+        }
+    } catch (err) {
+        console.warn('[WALLET] Fetch summary notice:', err);
+    }
+    return window._walletSummaryCache;
+};
+
+window._syncWalletBadges = function() {
+    const summ = window._walletSummaryCache;
+    const lbl = document.getElementById('headerWalletCoinLabel');
+    if (lbl && summ) {
+        lbl.textContent = `${summ.spendable_coins || 0} Coins`;
+    }
+};
+
+window._syncProfileWalletCard = function() {
+    const card = document.getElementById('profileWalletSummaryCard');
+    if (!card) return;
+    if (!state || !state.currentUser || state.currentUser.role === 'supplier') {
+        card.classList.add('hidden');
+        return;
+    }
+    card.classList.remove('hidden');
+    const summ = window._walletSummaryCache || { spendable_coins: 0, spendable_rupees: 0, pending_coins: 0 };
+    const balEl = document.getElementById('profileWalletBalText');
+    const pendEl = document.getElementById('profileWalletPendingText');
+    if (balEl) balEl.textContent = `${summ.spendable_coins || 0} Coins (₹${Number(summ.spendable_rupees || 0).toFixed(2)})`;
+    if (pendEl) {
+        pendEl.textContent = (summ.pending_coins || 0) > 0
+            ? `🕒 ${summ.pending_coins} Pending Coins unlock on COD delivery`
+            : 'Cashback unlocks automatically on COD delivery';
+    }
+};
+
+window._computeCartWalletState = function(subtotal, couponDiscountAmount) {
+    const empty = {
+        isEnabled: false, coinsPerRupee: 10, spendableCoins: 0,
+        unlockedCoins: 0, unlockedRupees: 0, appliedCoins: 0, appliedRupees: 0,
+        lockedRewards: [], estEarnCoins: 0, blockedReason: ''
+    };
+    if (!state || !state.currentUser || state.currentUser.role === 'supplier' || !state.cart.length) {
+        return empty;
+    }
+    const summ = window._walletSummaryCache;
+    if (!summ || !summ.config || !summ.config.is_enabled) return empty;
+    const cfg = summ.config;
+    const cpr = Math.max(1, Number(cfg.coins_per_rupee || 10));
+    const hasCoupon = Boolean(state.appliedCoupon && couponDiscountAmount > 0);
+
+    const exDeals = cfg.exclude_deal_items !== false;
+    const regularSubtotal = state.cart.reduce((s, it) => {
+        if (!it || (exDeals && it.is_deal_item)) return s;
+        return s + (Number(it.price || 0) * Number(it.qty || 1));
+    }, 0);
+    const eligibleSub = exDeals && regularSubtotal > 0 ? regularSubtotal : subtotal;
+
+    const spendable = Number(summ.spendable_coins || 0);
+    if (hasCoupon && !cfg.allow_stacking_with_coupon) {
+        return {
+            ...empty,
+            isEnabled: true,
+            coinsPerRupee: cpr,
+            spendableCoins: spendable,
+            blockedReason: 'Remove promo coupon first to use Coins (cannot stack).'
+        };
+    }
+
+    const globalMin = Number(cfg.min_order_value_redeem || 199);
+    const pctCap = Math.floor(eligibleSub * (Number(cfg.max_redeem_percent || 15) / 100.0) * cpr);
+    const rsCap = Math.round(Number(cfg.max_redeem_rupees_per_order || 30) * cpr);
+    const regCap = Math.max(0, Math.min(pctCap, rsCap));
+    let budgetLeft = Math.max(0, Math.floor(eligibleSub * cpr));
+
+    const buckets = Array.isArray(summ.active_buckets) ? summ.active_buckets : [];
+    const lockedRewards = [];
+    let condTakeTotal = 0;
+    let regTakeTotal = 0;
+    let looseTakeTotal = 0;
+    let regCapLeft = regCap;
+
+    buckets.forEach(b => {
+        const rem = Number(b.coins_remaining || 0);
+        if (rem <= 0) return;
+        const bMin = Number(b.min_order_amount || 0);
+        if (bMin > 0) {
+            if (eligibleSub >= bMin) {
+                const take = Math.min(rem, budgetLeft);
+                condTakeTotal += take;
+                budgetLeft -= take;
+            } else {
+                lockedRewards.push({
+                    coins: rem,
+                    rupees: Number((rem / cpr).toFixed(2)),
+                    min_order_amount: bMin,
+                    shortfall: Number(Math.max(0, bMin - eligibleSub).toFixed(2)),
+                    progress: Math.min(100, Math.round((eligibleSub / bMin) * 100))
+                });
+            }
+        } else if (b.bucket_type === 'loose_change') {
+            if (eligibleSub > 0) {
+                const take = Math.min(rem, budgetLeft);
+                looseTakeTotal += take;
+                budgetLeft -= take;
+            }
+        } else {
+            if (eligibleSub >= globalMin && regCapLeft > 0) {
+                const take = Math.min(rem, budgetLeft, regCapLeft);
+                regTakeTotal += take;
+                budgetLeft -= take;
+                regCapLeft -= take;
+            } else if (eligibleSub > 0 && eligibleSub < globalMin) {
+                lockedRewards.push({
+                    coins: rem,
+                    rupees: Number((rem / cpr).toFixed(2)),
+                    min_order_amount: globalMin,
+                    shortfall: Number(Math.max(0, globalMin - eligibleSub).toFixed(2)),
+                    progress: Math.min(100, Math.round((eligibleSub / globalMin) * 100))
+                });
+            }
+        }
+    });
+
+    lockedRewards.sort((a, b) => a.shortfall - b.shortfall);
+    const unlockedCoins = condTakeTotal + regTakeTotal + looseTakeTotal;
+    const unlockedRupees = Number((unlockedCoins / cpr).toFixed(2));
+    const useFlag = Boolean(window._checkoutUseWalletCoins && unlockedCoins > 0);
+    const appliedCoins = useFlag ? unlockedCoins : 0;
+    const appliedRupees = useFlag ? unlockedRupees : 0;
+
+    // Category-aware client earn preview (backend computes authoritatively)
+    const foodPct = Number(cfg.food_cashback_percent || 5) / 100.0;
+    const kirPct = Number(cfg.kirana_cashback_percent || 2) / 100.0;
+    let foodSub = 0, kirSub = 0;
+    const foodKws = ['biryani','pizza','burger','chinese','rolls','dessert','thali','paratha','breakfast','south indian','fast food','starter','beverage','snacks','curry','cake','bakery','food'];
+    state.cart.forEach(it => {
+        if (!it || (exDeals && it.is_deal_item)) return;
+        const sup = String(it.supplier_company_name || it.supplier_name || '').toLowerCase();
+        const isMandiIt = sup === 'dropzyy' || sup.includes('direct mandi') || sup === 'dropzyymandi';
+        if (cfg.exclude_mandi_earn !== false && isMandiIt) return;
+        const amt = Number(it.price || 0) * Number(it.qty || 1);
+        const cat = String(it.category || '').toLowerCase();
+        if (it.store_type === 'restaurant' || (!isMandiIt && foodKws.some(k => cat.includes(k)))) foodSub += amt;
+        else kirSub += amt;
+    });
+    const elTotal = foodSub + kirSub;
+    const cashRatio = elTotal > 0 ? Math.max(0, (elTotal - couponDiscountAmount - appliedRupees) / elTotal) : 0;
+    const fEarnRs = Math.min(Number(cfg.food_max_rupees_per_order || 25), foodSub * cashRatio * foodPct);
+    const kEarnRs = Math.min(Number(cfg.kirana_max_rupees_per_order || 15), kirSub * cashRatio * kirPct);
+    const estEarnCoins = Math.max(0, Math.round((fEarnRs + kEarnRs) * cpr));
+
+    return {
+        isEnabled: true,
+        coinsPerRupee: cpr,
+        spendableCoins: spendable,
+        unlockedCoins,
+        unlockedRupees,
+        appliedCoins,
+        appliedRupees,
+        lockedRewards,
+        estEarnCoins,
+        blockedReason: (spendable > 0 && unlockedCoins === 0 && lockedRewards.length)
+            ? `Add ₹${Math.ceil(lockedRewards[0].shortfall)} more to unlock ₹${Math.round(lockedRewards[0].rupees)} (${lockedRewards[0].coins} Coins)!`
+            : ''
+    };
+};
+
+window._renderCartAndCheckoutWalletWidget = function(wInfo) {
+    const cartWidget = document.getElementById('cartWalletWidget');
+    const chkBox = document.getElementById('checkoutWalletBox');
+    const shouldShow = Boolean(
+        state && state.currentUser && state.currentUser.role !== 'supplier' &&
+        state.cart.length > 0 && wInfo && wInfo.isEnabled &&
+        (wInfo.spendableCoins > 0 || wInfo.estEarnCoins > 0)
+    );
+    if (cartWidget) cartWidget.classList.toggle('hidden', !shouldShow);
+    if (chkBox) chkBox.classList.toggle('hidden', !shouldShow || (wInfo.spendableCoins <= 0 && !wInfo.blockedReason));
+    if (!shouldShow) return;
+
+    const cb = document.getElementById('cartUseWalletCheckbox');
+    const availEl = document.getElementById('cartWalletAvailText');
+    const hintEl = document.getElementById('cartWalletStatusHint');
+    const lockWrap = document.getElementById('cartWalletLockWrap');
+    const lockText = document.getElementById('cartWalletLockText');
+    const lockBar = document.getElementById('cartWalletLockBar');
+    const earnEl = document.getElementById('cartWalletEarnHint');
+
+    if (availEl) availEl.textContent = `${wInfo.spendableCoins} Coins`;
+    if (cb) {
+        cb.disabled = wInfo.unlockedCoins <= 0;
+        cb.checked = Boolean(window._checkoutUseWalletCoins && wInfo.unlockedCoins > 0);
+    }
+    if (hintEl) {
+        if (wInfo.blockedReason) {
+            hintEl.textContent = wInfo.blockedReason;
+        } else if (wInfo.unlockedCoins > 0) {
+            hintEl.textContent = cb && cb.checked
+                ? `✓ Saving ₹${wInfo.appliedRupees} (${wInfo.appliedCoins} Coins) on COD bill!`
+                : `Eligible to save ₹${wInfo.unlockedRupees} (${wInfo.unlockedCoins} Coins) on this order`;
+        } else {
+            hintEl.textContent = 'Earn Coins on delivered COD orders!';
+        }
+    }
+    if (lockWrap && lockText && lockBar) {
+        if (wInfo.lockedRewards && wInfo.lockedRewards.length > 0) {
+            const top = wInfo.lockedRewards[0];
+            lockWrap.classList.remove('hidden');
+            lockText.textContent = `🔒 ₹${top.rupees} (${top.coins} Coins) Locked — Add ₹${Math.ceil(top.shortfall)} more (Min Order ₹${Math.round(top.min_order_amount)})`;
+            lockBar.style.width = `${top.progress || 0}%`;
+        } else {
+            lockWrap.classList.add('hidden');
+        }
+    }
+    if (earnEl) {
+        earnEl.textContent = wInfo.estEarnCoins > 0
+            ? `✨ Pending Cashback: +${wInfo.estEarnCoins} Coins (unlocks on COD delivery)`
+            : '';
+    }
+
+    // Mirror inside Checkout Modal
+    const chkCb = document.getElementById('checkoutUseWalletCheckbox');
+    const chkLbl = document.getElementById('checkoutWalletToggleLabel');
+    const chkSav = document.getElementById('checkoutWalletSavingsBadge');
+    const chkDet = document.getElementById('checkoutWalletDetailHint');
+    if (chkCb) {
+        chkCb.disabled = wInfo.unlockedCoins <= 0;
+        chkCb.checked = Boolean(window._checkoutUseWalletCoins && wInfo.unlockedCoins > 0);
+    }
+    if (chkLbl) chkLbl.textContent = wInfo.unlockedCoins > 0 ? `Use ${wInfo.unlockedCoins} Dropzyy Coins` : 'Dropzyy Coins Locked';
+    if (chkSav) chkSav.textContent = (chkCb && chkCb.checked && wInfo.appliedRupees > 0) ? `-₹${wInfo.appliedRupees}` : (wInfo.unlockedRupees > 0 ? `Save ₹${wInfo.unlockedRupees}` : '');
+    if (chkDet) chkDet.textContent = wInfo.lockedRewards && wInfo.lockedRewards.length > 0 ? `🔒 ₹${wInfo.lockedRewards[0].rupees} bonus unlocks on ₹${Math.round(wInfo.lockedRewards[0].min_order_amount)}+ cart` : (hintEl ? hintEl.textContent : '');
+};
+
+window.toggleCheckoutWalletUsage = function(checked) {
+    window._checkoutUseWalletCoins = Boolean(checked);
+    if (typeof updateCartUI === 'function') updateCartUI();
+};
+
+window.openWalletModal = async function() {
+    if (!state || !state.currentUser) {
+        showToast('Please Sign In to open your Dropzyy Wallet!', 'info');
+        if (typeof openAuthModal === 'function') openAuthModal();
+        return;
+    }
+    if (state.currentUser.role === 'supplier') {
+        showToast('Wallet rewards are for customer accounts.', 'info');
+        return;
+    }
+    closeModals();
+    const overlay = document.getElementById('walletOverlay');
+    const modal = document.getElementById('walletModal');
+    if (overlay) overlay.classList.add('active');
+    if (modal) modal.classList.add('active');
+    document.body.classList.add('modal-open');
+
+    const summ = await window.fetchMyWalletSummary(true);
+    if (!summ) return;
+    const cpr = Number(summ.coins_per_rupee || 10);
+    const cfg = summ.config || {};
+    const subEl = document.getElementById('walletModalSubtitle');
+    if (subEl) subEl.textContent = `${cpr} Coins = ₹1 • Earned cashback unlocks automatically on COD delivery`;
+
+    const heroCoins = document.getElementById('walletHeroCoins');
+    const heroPend = document.getElementById('walletHeroPending');
+    const heroRules = document.getElementById('walletHeroRulesSummary');
+    if (heroCoins) heroCoins.innerHTML = `${summ.spendable_coins || 0} Coins <span style="font-size:1rem; color:#A7F3D0;">(₹${Number(summ.spendable_rupees || 0).toFixed(2)})</span>`;
+    if (heroPend) heroPend.textContent = `${summ.pending_coins || 0} Coins (₹${Number(summ.pending_rupees || 0).toFixed(2)})`;
+    if (heroRules) {
+        heroRules.textContent = `Redeem up to ${cfg.max_redeem_percent || 15}% (max ₹${cfg.max_redeem_rupees_per_order || 30}) on orders ≥₹${cfg.min_order_value_redeem || 199}. Food ${cfg.food_cashback_percent || 5}% / Kirana ${cfg.kirana_cashback_percent || 2}% back!`;
+    }
+
+    const bList = document.getElementById('walletBucketsList');
+    if (bList) {
+        const buckets = Array.isArray(summ.active_buckets) ? summ.active_buckets : [];
+        const pendB = Array.isArray(summ.pending_buckets) ? summ.pending_buckets : [];
+        const rows = [
+            ...buckets.map(b => {
+                const rs = (Number(b.coins_remaining || 0) / cpr).toFixed(2);
+                const minReq = Number(b.min_order_amount || 0);
+                const condTag = minReq > 0
+                    ? `<span style="background:#FEF3C7; color:#92400E; padding:2px 7px; border-radius:6px; font-size:0.7rem; font-weight:800;">Min Order ₹${Math.round(minReq)}</span>`
+                    : (b.bucket_type === 'loose_change'
+                        ? `<span style="background:#F3E8FF; color:#6D28D9; padding:2px 7px; border-radius:6px; font-size:0.7rem; font-weight:800;">No Expiry</span>`
+                        : `<span style="background:#DCFCE7; color:#047857; padding:2px 7px; border-radius:6px; font-size:0.7rem; font-weight:800;">Unlocked ≥₹${Math.round(cfg.min_order_value_redeem || 199)}</span>`);
+                const expTxt = b.expires_at ? `Exp ${String(b.expires_at).slice(0, 10)}` : 'Never expires';
+                return `
+                    <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:9px 11px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <div>
+                            <div style="font-weight:800; font-size:0.84rem; color:#0F172A;">${b.coins_remaining} Coins (₹${rs}) ${condTag}</div>
+                            <div style="font-size:0.73rem; color:#64748B;">${b.note || b.bucket_type} • ${expTxt} • ${b.is_transferable ? 'Transferable' : 'Promo Only'}</div>
+                        </div>
+                    </div>
+                `;
+            }),
+            ...pendB.map(b => `
+                <div style="background:#FFFBEB; border:1px dashed #FCD34D; border-radius:10px; padding:9px 11px; display:flex; justify-content:space-between; align-items:center;">
+                    <div>
+                        <div style="font-weight:800; font-size:0.84rem; color:#92400E;">🕒 ${b.coins_remaining} Coins Pending Unlock</div>
+                        <div style="font-size:0.73rem; color:#B45309;">${b.note || 'Cashback unlocks after COD delivery'}</div>
+                    </div>
+                </div>
+            `)
+        ];
+        bList.innerHTML = rows.join('') || '<div style="font-size:0.8rem; color:#64748B; padding:8px; background:#F8FAFC; border-radius:8px;">No active coin buckets yet. Complete a COD order to earn Dropzyy Coins!</div>';
+    }
+
+    // Show/hide Friend Transfer Card based on Admin toggle
+    const p2pCard = document.getElementById('walletP2pCard');
+    if (p2pCard) {
+        p2pCard.classList.toggle('hidden', !Boolean(cfg.allow_p2p_transfer));
+        const tb = document.getElementById('walletTransferableBadge');
+        const pNote = document.getElementById('walletP2pRuleNote');
+        if (tb) tb.textContent = `Transferable: ${summ.transferable_coins || 0} Coins (₹${Number(summ.transferable_rupees || 0).toFixed(2)})`;
+        if (pNote) pNote.textContent = `Min ${cfg.p2p_min_transfer_coins || 50} Coins, max ${cfg.p2p_daily_limit_coins || 200} Coins/day. Only earned/loose-change coins can be sent.`;
+    }
+
+    const tList = document.getElementById('walletTransactionsList');
+    if (tList) {
+        const txns = Array.isArray(summ.transactions) ? summ.transactions : [];
+        tList.innerHTML = txns.map(t => {
+            const delta = Number(t.coins_delta || 0);
+            const sign = delta > 0 ? '+' : '';
+            const col = t.status === 'pending' ? '#B45309' : (t.status === 'void' ? '#64748B' : (delta >= 0 ? '#047857' : '#DC2626'));
+            return `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; font-size:0.78rem;">
+                    <div>
+                        <strong style="color:#0F172A;">${t.txn_type}</strong>
+                        <div style="font-size:0.71rem; color:#64748B;">${t.note || ''}</div>
+                    </div>
+                    <div style="text-align:right; font-weight:800; color:${col}; white-space:nowrap;">
+                        ${t.status === 'pending' ? `🕒 ${delta} Coins` : `${sign}${delta} Coins`}
+                        <div style="font-size:0.68rem; color:#64748B; font-weight:600;">${String(t.created_at || '').slice(0, 10)}</div>
+                    </div>
+                </div>
+            `;
+        }).join('') || '<div style="font-size:0.8rem; color:#64748B;">No wallet transactions yet.</div>';
+    }
+};
+
+window.lookupWalletRecipient = async function() {
+    const q = (document.getElementById('walletP2pRecipient') || {}).value || '';
+    const out = document.getElementById('walletP2pLookupResult');
+    if (!q.trim()) {
+        if (out) out.textContent = '';
+        return;
+    }
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/wallet/lookup-recipient?q=${encodeURIComponent(q.trim())}`, {
+            headers: window._getWalletAuthHeaders()
+        }, 6000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (res && res.ok && data.found) {
+            if (out) {
+                out.style.color = '#047857';
+                out.textContent = `✓ Verified Recipient: ${data.masked_name} (${data.username_hint})`;
+            }
+        } else {
+            if (out) {
+                out.style.color = '#DC2626';
+                out.textContent = data.self ? 'Cannot transfer coins to your own account.' : (data.detail || 'Customer account not found.');
+            }
+        }
+    } catch (e) {
+        if (out) out.textContent = 'Lookup failed. Check connection.';
+    }
+};
+
+window.handleWalletP2pTransfer = async function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const recip = ((document.getElementById('walletP2pRecipient') || {}).value || '').trim();
+    const coins = parseInt((document.getElementById('walletP2pCoins') || {}).value || '0', 10);
+    const note = ((document.getElementById('walletP2pNote') || {}).value || '').trim();
+    const btn = document.getElementById('walletP2pSubmitBtn');
+    if (!recip || coins <= 0) return;
+
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/wallet/transfer`, {
+            method: 'POST',
+            headers: window._getWalletAuthHeaders(),
+            body: JSON.stringify({ recipient_identifier: recip, coins, note })
+        }, 9000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (res && res.ok && data.ok) {
+            showToast(`🪙 Sent ${data.coins} Coins (₹${data.rupees}) to @${data.recipient_key}!`, 'success');
+            document.getElementById('walletP2pForm').reset();
+            const lr = document.getElementById('walletP2pLookupResult');
+            if (lr) lr.textContent = '';
+            window._walletSummaryCache = data.sender_summary || null;
+            await window.openWalletModal();
+        } else {
+            showToast(data.detail || 'Could not transfer coins.', 'error');
+        }
+    } catch (err) {
+        showToast('Transfer error. Please try again.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
+// ADMIN WALLET CONTROL CENTER
+window.openAdminWalletModal = async function() {
+    closeModals();
+    const overlay = document.getElementById('adminWalletOverlay');
+    const modal = document.getElementById('adminWalletModal');
+    if (overlay) overlay.classList.add('active');
+    if (modal) modal.classList.add('active');
+    document.body.classList.add('modal-open');
+
+    await Promise.all([
+        window.refreshAdminWalletOverview(),
+        window.loadAdminWalletUsers('')
+    ]);
+    window.onAdminWalletTargetModeChange();
+    window.updateAdminWalletSendPreview();
+};
+
+window.refreshAdminWalletOverview = async function() {
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/wallet/overview`, {
+            headers: window._getWalletAuthHeaders()
+        }, 8000);
+        if (!res || !res.ok) return;
+        const data = await res.json();
+        const st = data.stats || {};
+        const cfg = data.config || {};
+
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        setTxt('admWalletKpiActive', `${st.active_spendable_coins || 0} Coins (₹${st.active_spendable_rupees || 0})`);
+        setTxt('admWalletKpiPending', `${st.pending_coins || 0} Coins (₹${st.pending_rupees || 0})`);
+        setTxt('admWalletKpiRedeemed', `${st.redeemed_month_coins || 0} Coins (₹${st.redeemed_month_rupees || 0})`);
+        setTxt('admWalletKpiLoose', `${st.loose_change_coins || 0} Coins (₹${st.loose_change_rupees || 0})`);
+
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+        setChk('wCfgEnabled', cfg.is_enabled);
+        setVal('wCfgCoinsPerRupee', cfg.coins_per_rupee ?? 10);
+        setVal('wCfgFoodPct', cfg.food_cashback_percent ?? 5);
+        setVal('wCfgFoodMax', cfg.food_max_rupees_per_order ?? 25);
+        setVal('wCfgKiranaPct', cfg.kirana_cashback_percent ?? 2);
+        setVal('wCfgKiranaMax', cfg.kirana_max_rupees_per_order ?? 15);
+        setVal('wCfgMinRedeem', cfg.min_order_value_redeem ?? 199);
+        setVal('wCfgMaxRedeemPct', cfg.max_redeem_percent ?? 15);
+        setVal('wCfgMaxRedeemRs', cfg.max_redeem_rupees_per_order ?? 30);
+        setVal('wCfgExpiryDays', cfg.coin_expiry_days ?? 60);
+        setVal('wCfgSignupBonus', cfg.signup_bonus_coins ?? 100);
+        setVal('wCfgP2pMin', cfg.p2p_min_transfer_coins ?? 50);
+        setVal('wCfgP2pDailyCap', cfg.p2p_daily_limit_coins ?? 200);
+        setChk('wCfgOnlyDelivered', cfg.credit_only_after_delivered);
+        setChk('wCfgExcludeDeals', cfg.exclude_deal_items);
+        setChk('wCfgExcludeMandi', cfg.exclude_mandi_earn);
+        setChk('wCfgAllowStack', cfg.allow_stacking_with_coupon);
+        setChk('wCfgAutoRefund', cfg.auto_refund_on_cancel);
+        setChk('wCfgAllowP2p', cfg.allow_p2p_transfer);
+        setChk('wCfgP2pRequireDelivered', cfg.p2p_require_delivered_order);
+
+        const lEl = document.getElementById('adminWalletRecentLedger');
+        if (lEl) {
+            const txns = Array.isArray(data.recent_transactions) ? data.recent_transactions : [];
+            lEl.innerHTML = txns.map(t => {
+                const delta = Number(t.coins_delta || 0);
+                const sign = delta > 0 ? '+' : '';
+                const col = delta >= 0 ? '#047857' : '#DC2626';
+                return `
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; font-size:0.78rem;">
+                        <div>
+                            <strong style="color:#0F172A;">@${t.user_key}</strong> • <span style="color:#475569; font-weight:700;">${t.txn_type}</span>
+                            <div style="font-size:0.71rem; color:#64748B;">${t.note || ''}</div>
+                        </div>
+                        <div style="text-align:right; font-weight:800; color:${col}; white-space:nowrap;">
+                            ${sign}${delta} Coins (₹${t.rupees_value || 0})
+                            <div style="font-size:0.68rem; color:#64748B; font-weight:600;">${String(t.created_at || '').slice(0, 16).replace('T', ' ')}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('') || '<div style="font-size:0.8rem; color:#64748B;">No wallet transactions recorded yet.</div>';
+        }
+    } catch (err) {
+        console.warn('[ADMIN WALLET OVERVIEW ERR]:', err);
+    }
+};
+
+window.loadAdminWalletUsers = async function(q = '') {
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/wallet/users?q=${encodeURIComponent(q || '')}`, {
+            headers: window._getWalletAuthHeaders()
+        }, 8000);
+        if (!res || !res.ok) return;
+        const data = await res.json();
+        window._adminWalletUsersList = Array.isArray(data.users) ? data.users : [];
+        const sel = document.getElementById('adminWalletUserSelect');
+        if (sel) {
+            sel.innerHTML = window._adminWalletUsersList.map(u => {
+                const phoneTxt = u.phone ? ` • ${u.phone}` : '';
+                return `<option value="${String(u.username || '').replace(/"/g, '&quot;')}">${u.full_name} (@${u.username}${phoneTxt}) — Bal: ${u.spendable_coins || 0} Coins (₹${u.spendable_rupees || 0})</option>`;
+            }).join('') || '<option value="">No matching customer found</option>';
+        }
+    } catch (err) {
+        console.warn('[ADMIN WALLET USERS ERR]:', err);
+    }
+};
+
+window.onAdminWalletUserSearchInput = function(val) {
+    if (window._adminWalletSearchTimer) clearTimeout(window._adminWalletSearchTimer);
+    window._adminWalletSearchTimer = setTimeout(() => {
+        window.loadAdminWalletUsers(val);
+    }, 220);
+};
+
+window.onAdminWalletTargetModeChange = function() {
+    const mode = (document.getElementById('adminWalletTargetMode') || {}).value || 'specific_user';
+    const wrap = document.getElementById('adminWalletSpecificUserWrap');
+    if (wrap) wrap.classList.toggle('hidden', mode !== 'specific_user');
+};
+
+window.updateAdminWalletSendPreview = function() {
+    const coins = parseInt((document.getElementById('adminWalletSendCoins') || {}).value || '0', 10);
+    const cpr = Math.max(1, parseInt((document.getElementById('wCfgCoinsPerRupee') || {}).value || '10', 10));
+    const prev = document.getElementById('adminWalletSendRupeePreview');
+    if (prev) prev.textContent = `(= ₹${(coins / cpr).toFixed(2)})`;
+    const act = (document.getElementById('adminWalletSendAction') || {}).value || 'promo';
+    const minEl = document.getElementById('adminWalletSendMinOrder');
+    if (minEl) minEl.disabled = (act !== 'promo');
+};
+
+window.handleAdminWalletSend = async function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const targetMode = (document.getElementById('adminWalletTargetMode') || {}).value || 'specific_user';
+    const targetUsername = (document.getElementById('adminWalletUserSelect') || {}).value || '';
+    const coins = parseInt((document.getElementById('adminWalletSendCoins') || {}).value || '0', 10);
+    const actionType = (document.getElementById('adminWalletSendAction') || {}).value || 'promo';
+    const minOrder = parseFloat((document.getElementById('adminWalletSendMinOrder') || {}).value || '0') || 0;
+    const expiryDaysVal = parseInt((document.getElementById('adminWalletSendExpiryDays') || {}).value || '0', 10);
+    const reason = ((document.getElementById('adminWalletSendReason') || {}).value || '').trim();
+    const sendPush = Boolean((document.getElementById('adminWalletSendPush') || {}).checked);
+
+    if (targetMode === 'specific_user' && !targetUsername) {
+        showToast('Please select a customer first!', 'warning');
+        return;
+    }
+
+    const btn = document.getElementById('adminWalletSendSubmitBtn');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/wallet/send`, {
+            method: 'POST',
+            headers: window._getWalletAuthHeaders(),
+            body: JSON.stringify({
+                target_mode: targetMode,
+                target_username: targetUsername || null,
+                coins,
+                action_type: actionType,
+                min_order_amount: actionType === 'promo' ? minOrder : 0,
+                expiry_days: expiryDaysVal > 0 ? expiryDaysVal : null,
+                reason,
+                send_push: sendPush
+            })
+        }, 12000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (res && res.ok) {
+            showToast(`🪙 Updated wallet for ${data.updated_count} user(s) (${data.coins} Coins / ₹${data.rupees})!`, 'success');
+            await Promise.all([
+                window.refreshAdminWalletOverview(),
+                window.loadAdminWalletUsers((document.getElementById('adminWalletUserSearch') || {}).value || '')
+            ]);
+        } else {
+            showToast(data.detail || 'Could not update wallet.', 'error');
+        }
+    } catch (err) {
+        showToast('Error sending wallet coins.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
+window.saveAdminWalletConfig = async function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const payload = {
+        is_enabled: Boolean(document.getElementById('wCfgEnabled')?.checked),
+        coins_per_rupee: parseInt(document.getElementById('wCfgCoinsPerRupee')?.value || '10', 10),
+        food_cashback_percent: parseFloat(document.getElementById('wCfgFoodPct')?.value || '5'),
+        food_max_rupees_per_order: parseFloat(document.getElementById('wCfgFoodMax')?.value || '25'),
+        kirana_cashback_percent: parseFloat(document.getElementById('wCfgKiranaPct')?.value || '2'),
+        kirana_max_rupees_per_order: parseFloat(document.getElementById('wCfgKiranaMax')?.value || '15'),
+        min_order_value_redeem: parseFloat(document.getElementById('wCfgMinRedeem')?.value || '199'),
+        max_redeem_percent: parseFloat(document.getElementById('wCfgMaxRedeemPct')?.value || '15'),
+        max_redeem_rupees_per_order: parseFloat(document.getElementById('wCfgMaxRedeemRs')?.value || '30'),
+        coin_expiry_days: parseInt(document.getElementById('wCfgExpiryDays')?.value || '60', 10),
+        signup_bonus_coins: parseInt(document.getElementById('wCfgSignupBonus')?.value || '100', 10),
+        referral_bonus_coins: 200,
+        credit_only_after_delivered: Boolean(document.getElementById('wCfgOnlyDelivered')?.checked),
+        exclude_deal_items: Boolean(document.getElementById('wCfgExcludeDeals')?.checked),
+        exclude_mandi_earn: Boolean(document.getElementById('wCfgExcludeMandi')?.checked),
+        allow_stacking_with_coupon: Boolean(document.getElementById('wCfgAllowStack')?.checked),
+        auto_refund_on_cancel: Boolean(document.getElementById('wCfgAutoRefund')?.checked),
+        allow_p2p_transfer: Boolean(document.getElementById('wCfgAllowP2p')?.checked),
+        p2p_min_transfer_coins: parseInt(document.getElementById('wCfgP2pMin')?.value || '50', 10),
+        p2p_daily_limit_coins: parseInt(document.getElementById('wCfgP2pDailyCap')?.value || '200', 10),
+        p2p_require_delivered_order: Boolean(document.getElementById('wCfgP2pRequireDelivered')?.checked),
+    };
+    const btn = document.getElementById('adminWalletSaveCfgBtn');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/wallet/config`, {
+            method: 'PUT',
+            headers: window._getWalletAuthHeaders(),
+            body: JSON.stringify(payload)
+        }, 9000);
+        if (res && res.ok) {
+            showToast('💾 Wallet & Coins settings saved!', 'success');
+            await window.refreshAdminWalletOverview();
+            if (typeof window.fetchMyWalletSummary === 'function') window.fetchMyWalletSummary(true);
+        } else {
+            const errD = await (res ? res.json().catch(() => ({})) : {});
+            showToast(errD.detail || 'Could not save wallet settings.', 'error');
+        }
+    } catch (err) {
+        showToast('Error saving wallet settings.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};

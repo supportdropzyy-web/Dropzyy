@@ -280,6 +280,12 @@
                     <span class="hidden-mobile">Track Order</span>
                 </button>
 
+                <!-- Dropzyy Coins Wallet Button (Customers & Admins) -->
+                <button class="action-btn hidden" id="headerWalletBtn" onclick="openWalletModal()" title="Dropzyy Coins Wallet" style="background: #FFFBEB; border: 1.5px solid #FDE68A; color: #92400E; font-weight: 800;">
+                    <i class="fa-solid fa-coins" style="color: #D97706;"></i>
+                    <span id="headerWalletCoinLabel">0 Coins</span>
+                </button>
+
                 <!-- Live Orders Notification Bell with Digit Counter Badge (Admin ONLY) -->
                 <button class="action-btn notification-bell-btn hidden" id="headerNotificationBtn" onclick="openLiveNotificationModal()" title="Live Order Notifications (Admin Only)" style="position: relative;">
                     <div style="position: relative; display: inline-flex; align-items: center;">
@@ -448,6 +454,10 @@
                 <button class="action-btn admin-notice-btn hidden" id="adminToolbarNoticeBtn" onclick="openAdminNoticeModal()" title="Website Announcement Notice" style="border-color: #6EE7B7; background: #ECFDF5; color: #065F46; font-weight: 700;">
                     <i class="fa-solid fa-bullhorn text-success"></i>
                     <span>Notice 📢</span>
+                </button>
+                <button class="action-btn hidden" id="adminToolbarWalletBtn" onclick="openAdminWalletModal()" title="Manage Dropzyy Coins & Cashback Rules" style="border-color: #F59E0B; background: #FFFBEB; color: #92400E; font-weight: 700;">
+                    <i class="fa-solid fa-coins" style="color: #D97706;"></i>
+                    <span>Wallet &amp; Coins</span>
                 </button>
             </div>
         </div>
@@ -784,6 +794,26 @@
                 <span><i class="fa-solid fa-ticket text-primary"></i> <strong id="appliedCouponCode"></strong>: <span id="appliedCouponDesc"></span></span>
                 <button type="button" onclick="removeAppliedCoupon()" style="background: #FEE2E2; border: 1px solid #FECACA; color: #DC2626; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.72rem; cursor: pointer; margin-left: 8px;" title="Remove Coupon"><i class="fa-solid fa-xmark"></i></button>
             </div>
+
+            <!-- Dropzyy Coins Wallet Checkout Widget -->
+            <div id="cartWalletWidget" class="hidden" style="margin: 8px 0; padding: 9px 11px; background: #FFFBEB; border: 1.5px solid #FDE68A; border-radius: 10px; font-size: 0.8rem;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                    <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 800; color: #92400E; margin: 0;">
+                        <input type="checkbox" id="cartUseWalletCheckbox" onchange="window.toggleCheckoutWalletUsage(this.checked)" style="accent-color: #059669; width: 16px; height: 16px;">
+                        <span><i class="fa-solid fa-coins" style="color:#D97706;"></i> Use Dropzyy Coins (<span id="cartWalletAvailText">0 Coins</span>)</span>
+                    </label>
+                    <button type="button" onclick="openWalletModal()" style="background:#FFFFFF; border:1px solid #FCD34D; color:#92400E; border-radius:6px; padding:2px 8px; font-size:0.72rem; font-weight:700; cursor:pointer;">Wallet</button>
+                </div>
+                <div id="cartWalletStatusHint" style="font-size: 0.73rem; color: #78350F; margin-top: 4px; font-weight: 600;"></div>
+                <div id="cartWalletLockWrap" class="hidden" style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #FCD34D;">
+                    <div id="cartWalletLockText" style="font-size: 0.73rem; font-weight: 700; color: #B45309; margin-bottom: 4px;"></div>
+                    <div style="width:100%; height:6px; background:#FEF3C7; border-radius:999px; overflow:hidden;">
+                        <div id="cartWalletLockBar" style="width:0%; height:100%; background:#F59E0B; border-radius:999px;"></div>
+                    </div>
+                </div>
+                <div id="cartWalletEarnHint" style="font-size: 0.72rem; color: #047857; margin-top: 5px; font-weight: 700;"></div>
+            </div>
+
             <div class="cart-summary-rows">
                 <div class="summary-row">
                     <span>Items Subtotal</span>
@@ -792,6 +822,10 @@
                 <div class="summary-row" id="discountRow">
                     <span>Coupon Discount</span>
                     <span class="text-success" id="cartDiscount">-₹0</span>
+                </div>
+                <div class="summary-row hidden" id="walletDiscountRow">
+                    <span><i class="fa-solid fa-coins" style="color:#D97706;"></i> Dropzyy Coins</span>
+                    <span class="text-success" id="cartWalletDiscount">-₹0</span>
                 </div>
                 <div class="summary-row">
                     <span id="cartShippingLabel">Delivery Fee</span>
@@ -1482,6 +1516,14 @@
                     <span class="admin-tool-text">
                         <strong>Delivery Settings</strong>
                         <small>Fees, minimums &amp; rules</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminWalletControlBtn" onclick="openAdminWalletModal()">
+                    <span class="admin-tool-icon tool-amber"><i class="fa-solid fa-coins"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Wallet &amp; Coins</strong>
+                        <small>Cashback, ₹500 rules &amp; transfers</small>
                     </span>
                 </button>
 
@@ -2976,6 +3018,18 @@
             </div>
         </div>
 
+        <!-- Customer Dropzyy Coins Wallet Quick Card inside Profile (Hidden for Suppliers) -->
+        <div id="profileWalletSummaryCard" class="hidden" style="background: linear-gradient(135deg, #065F46, #047857); color: #FFFFFF; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+            <div>
+                <div style="font-size: 0.72rem; font-weight: 700; color: #A7F3D0; text-transform: uppercase;">Dropzyy Coins Wallet</div>
+                <div style="font-size: 1.15rem; font-weight: 800;" id="profileWalletBalText">0 Coins (₹0)</div>
+                <div style="font-size: 0.74rem; color: #D1FAE5;" id="profileWalletPendingText">Cashback unlocks after COD delivery</div>
+            </div>
+            <button type="button" class="btn btn-sm" onclick="openWalletModal()" style="background: #F59E0B; color: #111827; border: none; font-weight: 800; padding: 8px 14px; border-radius: 9px; cursor: pointer;">
+                <i class="fa-solid fa-wallet"></i> Open Wallet &amp; Send Coins
+            </button>
+        </div>
+
         <form class="admin-form" id="profileAddressForm">
             <div class="form-grid">
                 <div class="form-group">
@@ -3099,6 +3153,18 @@
                             </div>
                         </label>
                     </div>
+                </div>
+
+                <!-- Checkout Dropzyy Coins Wallet Toggle -->
+                <div id="checkoutWalletBox" class="hidden" style="margin: 10px 0 0; padding: 10px 12px; background: #FFFBEB; border: 1.5px solid #FDE68A; border-radius: 10px; font-size: 0.82rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 800; color: #92400E; margin: 0;">
+                            <input type="checkbox" id="checkoutUseWalletCheckbox" onchange="window.toggleCheckoutWalletUsage(this.checked)" style="accent-color: #059669; width: 17px; height: 17px;">
+                            <span><i class="fa-solid fa-coins" style="color:#D97706;"></i> <span id="checkoutWalletToggleLabel">Use Dropzyy Coins</span></span>
+                        </label>
+                        <strong id="checkoutWalletSavingsBadge" style="color: #047857;"></strong>
+                    </div>
+                    <div id="checkoutWalletDetailHint" style="font-size: 0.74rem; color: #78350F; margin-top: 4px; font-weight: 600;"></div>
                 </div>
             </div>
 
@@ -4270,7 +4336,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.11"></script>
+    <script src="app.js?v=8.12"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>
@@ -4829,6 +4895,272 @@
                 </button>
             </div>
         </form>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- CUSTOMER WALLET & PEER COIN TRANSFER MODAL -->
+    <!-- ============================================================ -->
+    <div class="modal-overlay" id="walletOverlay" onclick="closeModals()"></div>
+    <div class="admin-modal" id="walletModal" style="max-width: 640px; width: 94%; max-height: 90vh; overflow-y: auto;">
+        <button type="button" class="close-modal-btn" onclick="closeModals()" title="Close Wallet"><i class="fa-solid fa-xmark"></i></button>
+        <div class="modal-header" style="margin-bottom: 12px;">
+            <h2><i class="fa-solid fa-wallet" style="color:#D97706;"></i> Dropzyy Coins Wallet</h2>
+            <p id="walletModalSubtitle">10 Coins = ₹1 • Earned cashback unlocks automatically on COD delivery</p>
+        </div>
+
+        <!-- Balance Hero Card -->
+        <div style="background: linear-gradient(135deg, #065F46, #047857); color: #FFFFFF; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+                <div>
+                    <div style="font-size: 0.74rem; font-weight: 700; color: #A7F3D0; text-transform: uppercase;">Spendable Wallet Balance</div>
+                    <div style="font-size: 1.7rem; font-weight: 800; line-height: 1.2;" id="walletHeroCoins">0 Coins <span style="font-size:1rem; color:#A7F3D0;">(₹0.00)</span></div>
+                </div>
+                <div style="background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22); border-radius: 10px; padding: 8px 12px; text-align: right;">
+                    <div style="font-size: 0.7rem; color: #FEF3C7; font-weight: 700;">PENDING COD UNLOCK</div>
+                    <div style="font-size: 1rem; font-weight: 800; color: #FFFFFF;" id="walletHeroPending">0 Coins (₹0)</div>
+                </div>
+            </div>
+            <div id="walletHeroRulesSummary" style="margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.2); font-size: 0.76rem; color: #D1FAE5;">
+                Use coins at Checkout to lower your Cash on Delivery payable amount.
+            </div>
+        </div>
+
+        <!-- Active Coin Vouchers / Conditional Rewards -->
+        <div style="margin-bottom: 14px;">
+            <h4 style="margin: 0 0 8px 0; font-size: 0.9rem; color: #0F172A;"><i class="fa-solid fa-layer-group text-primary"></i> Active Coin Rewards &amp; Unlock Rules</h4>
+            <div id="walletBucketsList" style="display: flex; flex-direction: column; gap: 7px;"></div>
+        </div>
+
+        <!-- Friend / Customer-to-Customer Coin Transfer (Visible when enabled by Admin) -->
+        <div id="walletP2pCard" class="hidden" style="background: #EFF6FF; border: 1.5px solid #BFDBFE; border-radius: 12px; padding: 14px; margin-bottom: 14px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;">
+                <h4 style="margin: 0; font-size: 0.92rem; color: #1E3A8A;"><i class="fa-solid fa-paper-plane"></i> Send Coins to Another Customer</h4>
+                <span id="walletTransferableBadge" style="font-size: 0.74rem; font-weight: 800; background: #FFFFFF; color: #1D4ED8; padding: 3px 9px; border-radius: 999px; border: 1px solid #93C5FD;">Transferable: 0 Coins</span>
+            </div>
+            <p id="walletP2pRuleNote" style="font-size: 0.75rem; color: #1E40AF; margin-bottom: 10px;">Enter friend's registered 10-digit mobile number or @username. Promotional/conditional bonuses cannot be transferred.</p>
+            <form id="walletP2pForm" onsubmit="window.handleWalletP2pTransfer(event)" style="display: grid; grid-template-columns: 1fr 1fr; gap: 9px;">
+                <div style="grid-column: span 2; display: flex; gap: 8px;">
+                    <input type="text" id="walletP2pRecipient" required placeholder="Friend mobile (e.g. 9876543210) or @username" style="flex: 1; padding: 8px 10px; border: 1.5px solid #93C5FD; border-radius: 8px;">
+                    <button type="button" onclick="window.lookupWalletRecipient()" style="background: #1D4ED8; color: #FFF; border: none; border-radius: 8px; padding: 0 12px; font-weight: 700; font-size: 0.78rem; cursor: pointer;">Verify</button>
+                </div>
+                <div id="walletP2pLookupResult" style="grid-column: span 2; font-size: 0.76rem; font-weight: 700; color: #047857; min-height: 16px;"></div>
+                <div>
+                    <input type="number" id="walletP2pCoins" min="1" required placeholder="Coins to send (e.g. 100)" style="width: 100%; padding: 8px 10px; border: 1.5px solid #93C5FD; border-radius: 8px;">
+                </div>
+                <div>
+                    <input type="text" id="walletP2pNote" placeholder="Optional note (e.g. Tea treat)" style="width: 100%; padding: 8px 10px; border: 1.5px solid #93C5FD; border-radius: 8px;">
+                </div>
+                <button type="submit" id="walletP2pSubmitBtn" class="btn btn-primary" style="grid-column: span 2; background: #1D4ED8; border: none;">
+                    <i class="fa-solid fa-paper-plane"></i> Send Coins Now
+                </button>
+            </form>
+        </div>
+
+        <!-- Wallet Transaction History -->
+        <div>
+            <h4 style="margin: 0 0 8px 0; font-size: 0.9rem; color: #0F172A;"><i class="fa-solid fa-clock-rotate-left text-primary"></i> Recent Coin Ledger</h4>
+            <div id="walletTransactionsList" style="display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto;"></div>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- ADMIN WALLET & COINS CONTROL CENTER MODAL -->
+    <!-- ============================================================ -->
+    <div class="modal-overlay" id="adminWalletOverlay" onclick="closeModals()"></div>
+    <div class="admin-modal" id="adminWalletModal" style="max-width: 960px; width: 96%; max-height: 92vh; overflow-y: auto;">
+        <button type="button" class="close-modal-btn" onclick="closeModals()" title="Close"><i class="fa-solid fa-xmark"></i></button>
+        <div style="margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-right: 36px;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openAdminControlCenter()">
+                <i class="fa-solid fa-arrow-left"></i> Back to Admin Panel
+            </button>
+            <span class="badge" style="background: #ECFDF5; color: #065F46; font-weight: 800;">● COD-SAFE WALLET ENGINE</span>
+        </div>
+
+        <div class="modal-header" style="margin-bottom: 14px;">
+            <h2><i class="fa-solid fa-coins" style="color:#D97706;"></i> Admin Wallet, Cashback Coins &amp; Conditional Rewards</h2>
+            <p>Configure COD cashback rules, send targeted coins (e.g. ₹25 @ ₹500 min purchase), and manage transfers</p>
+        </div>
+
+        <!-- KPI Stats Strip -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 16px;">
+            <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 10px; padding: 10px 12px;">
+                <div style="font-size: 0.7rem; font-weight: 800; color: #B45309;">ACTIVE SPENDABLE COINS</div>
+                <div id="admWalletKpiActive" style="font-size: 1.15rem; font-weight: 800; color: #0F172A;">0 Coins (₹0)</div>
+            </div>
+            <div style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 10px; padding: 10px 12px;">
+                <div style="font-size: 0.7rem; font-weight: 800; color: #1D4ED8;">PENDING COD UNLOCK</div>
+                <div id="admWalletKpiPending" style="font-size: 1.15rem; font-weight: 800; color: #0F172A;">0 Coins (₹0)</div>
+            </div>
+            <div style="background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 10px; padding: 10px 12px;">
+                <div style="font-size: 0.7rem; font-weight: 800; color: #047857;">REDEEMED THIS MONTH</div>
+                <div id="admWalletKpiRedeemed" style="font-size: 1.15rem; font-weight: 800; color: #0F172A;">0 Coins (₹0)</div>
+            </div>
+            <div style="background: #F5F3FF; border: 1px solid #DDD6FE; border-radius: 10px; padding: 10px 12px;">
+                <div style="font-size: 0.7rem; font-weight: 800; color: #6D28D9;">LOOSE-CHANGE CREDITS</div>
+                <div id="admWalletKpiLoose" style="font-size: 1.15rem; font-weight: 800; color: #0F172A;">0 Coins (₹0)</div>
+            </div>
+        </div>
+
+        <!-- Section 1: Send Coins to Specific Customer + Optional Min Purchase Rule -->
+        <div style="background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 15px; margin-bottom: 16px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                <h3 style="margin: 0; font-size: 1rem; color: #0F172A;"><i class="fa-solid fa-gift text-primary"></i> Send Coins to Customer (With Optional Min Order Rule)</h3>
+                <span class="badge" style="background:#ECFDF5; color:#065F46; font-size:0.72rem; font-weight:700;">Live DB Customer Sync</span>
+            </div>
+
+            <form id="adminWalletSendForm" onsubmit="window.handleAdminWalletSend(event)">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 10px;">
+                    <div class="form-group">
+                        <label for="adminWalletTargetMode">Target Audience</label>
+                        <select id="adminWalletTargetMode" onchange="window.onAdminWalletTargetModeChange()" style="width:100%; padding:8px; border:1px solid #CBD5E1; border-radius:8px;">
+                            <option value="specific_user">Specific Customer</option>
+                            <option value="inactive_15d">Inactive Customers (15+ Days)</option>
+                            <option value="all_customers">All Customers</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="adminWalletSpecificUserWrap">
+                        <label for="adminWalletUserSearch">Search Customer (Name / Phone / @username)</label>
+                        <input type="text" id="adminWalletUserSearch" placeholder="Type name e.g. Sangita..." oninput="window.onAdminWalletUserSearchInput(this.value)" style="width:100%; padding:8px; border:1px solid #CBD5E1; border-radius:8px; margin-bottom:5px;">
+                        <select id="adminWalletUserSelect" style="width:100%; padding:8px; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC;"></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="adminWalletSendAction">Action Type</label>
+                        <select id="adminWalletSendAction" onchange="window.updateAdminWalletSendPreview()" style="width:100%; padding:8px; border:1px solid #CBD5E1; border-radius:8px;">
+                            <option value="promo">+ Send Promo / Conditional Coins</option>
+                            <option value="loose_change">+ COD Loose-Change Credit (No Expiry)</option>
+                            <option value="debit">- Deduct / Reverse Coins</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px; background: #FFFBEB; border: 1.5px dashed #F59E0B; border-radius: 10px; padding: 11px;">
+                    <div class="form-group" style="margin:0;">
+                        <label for="adminWalletSendCoins">Coin Count <small id="adminWalletSendRupeePreview" style="color:#047857;">(= ₹25.00)</small></label>
+                        <input type="number" id="adminWalletSendCoins" min="1" value="250" required oninput="window.updateAdminWalletSendPreview()" style="width:100%; padding:8px; border:1px solid #F59E0B; border-radius:8px; background:#FFF;">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="adminWalletSendMinOrder">Optional Min Purchase ₹ (0 = Global)</label>
+                        <input type="number" id="adminWalletSendMinOrder" min="0" step="1" value="500" placeholder="e.g. 500" style="width:100%; padding:8px; border:1px solid #F59E0B; border-radius:8px; background:#FFF;">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="adminWalletSendExpiryDays">Expiry Days (Promo Only)</label>
+                        <input type="number" id="adminWalletSendExpiryDays" min="1" value="30" style="width:100%; padding:8px; border:1px solid #CBD5E1; border-radius:8px; background:#FFF;">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="adminWalletSendReason">Reason / Audit Note</label>
+                        <input type="text" id="adminWalletSendReason" placeholder="e.g. ₹25 bonus on ₹500+ order" style="width:100%; padding:8px; border:1px solid #CBD5E1; border-radius:8px; background:#FFF;">
+                    </div>
+                </div>
+
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                    <label style="display: flex; align-items: center; gap: 7px; font-size: 0.82rem; font-weight: 700; color: #334155; cursor: pointer;">
+                        <input type="checkbox" id="adminWalletSendPush" checked style="accent-color:#059669;">
+                        Send Firebase Push Alert to Customer(s)
+                    </label>
+                    <button type="submit" id="adminWalletSendSubmitBtn" class="btn btn-primary">
+                        <i class="fa-solid fa-paper-plane"></i> Send / Apply Coins Now
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Section 2: Global Wallet & Cashback Settings -->
+        <form id="adminWalletConfigForm" onsubmit="window.saveAdminWalletConfig(event)" style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 15px; margin-bottom: 16px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <h3 style="margin: 0; font-size: 1rem; color: #0F172A;"><i class="fa-solid fa-sliders text-primary"></i> Cashback, COD Limits &amp; Transfer Settings</h3>
+                <label style="display: flex; align-items: center; gap: 7px; font-weight: 800; color: #065F46; cursor: pointer;">
+                    <input type="checkbox" id="wCfgEnabled" checked style="accent-color:#059669; width:17px; height:17px;">
+                    Enable Dropzyy Coins Wallet
+                </label>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 12px;">
+                <div class="form-group" style="margin:0;">
+                    <label>Coins per ₹1</label>
+                    <input type="number" id="wCfgCoinsPerRupee" min="1" max="100" value="10">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label>Food Cashback (%)</label>
+                    <input type="number" id="wCfgFoodPct" min="0" max="50" step="0.5" value="5">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label>Food Max Earn / Order (₹)</label>
+                    <input type="number" id="wCfgFoodMax" min="0" step="1" value="25">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label>Kirana Cashback (%)</label>
+                    <input type="number" id="wCfgKiranaPct" min="0" max="50" step="0.5" value="2">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label>Kirana Max Earn / Order (₹)</label>
+                    <input type="number" id="wCfgKiranaMax" min="0" step="1" value="15">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label>Min Order to Redeem (₹)</label>
+                    <input type="number" id="wCfgMinRedeem" min="0" step="1" value="199">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label>Max Redeem % per Order</label>
+                    <input type="number" id="wCfgMaxRedeemPct" min="0" max="100" step="1" value="15">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label>Max Redeem Cap / Order (₹)</label>
+                    <input type="number" id="wCfgMaxRedeemRs" min="0" step="1" value="30">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label>Coin Expiry (Days)</label>
+                    <input type="number" id="wCfgExpiryDays" min="1" max="730" value="60">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label>1st Order Signup Bonus (Coins)</label>
+                    <input type="number" id="wCfgSignupBonus" min="0" step="10" value="100">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label>Friend Transfer Min (Coins)</label>
+                    <input type="number" id="wCfgP2pMin" min="1" value="50">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label>Friend Transfer Daily Cap (Coins)</label>
+                    <input type="number" id="wCfgP2pDailyCap" min="1" value="200">
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-bottom: 12px; font-size: 0.8rem; font-weight: 600;">
+                <label style="display:flex; align-items:center; gap:7px; background:#FFF; padding:8px; border:1px solid #E2E8F0; border-radius:8px; cursor:pointer;">
+                    <input type="checkbox" id="wCfgOnlyDelivered" checked style="accent-color:#059669;"> Unlock Cashback ONLY on "Delivered" (COD Safe)
+                </label>
+                <label style="display:flex; align-items:center; gap:7px; background:#FFF; padding:8px; border:1px solid #E2E8F0; border-radius:8px; cursor:pointer;">
+                    <input type="checkbox" id="wCfgExcludeDeals" checked style="accent-color:#059669;"> Exclude Steal Deals from Earning/Redeem
+                </label>
+                <label style="display:flex; align-items:center; gap:7px; background:#FFF; padding:8px; border:1px solid #E2E8F0; border-radius:8px; cursor:pointer;">
+                    <input type="checkbox" id="wCfgExcludeMandi" checked style="accent-color:#059669;"> Exclude Zero-Margin Mandi Items from Cashback
+                </label>
+                <label style="display:flex; align-items:center; gap:7px; background:#FFF; padding:8px; border:1px solid #E2E8F0; border-radius:8px; cursor:pointer;">
+                    <input type="checkbox" id="wCfgAllowStack" style="accent-color:#059669;"> Allow Stacking Coins + Promo Coupon
+                </label>
+                <label style="display:flex; align-items:center; gap:7px; background:#FFF; padding:8px; border:1px solid #E2E8F0; border-radius:8px; cursor:pointer;">
+                    <input type="checkbox" id="wCfgAutoRefund" checked style="accent-color:#059669;"> Auto-Refund Spent Coins on Cancel
+                </label>
+                <label style="display:flex; align-items:center; gap:7px; background:#EFF6FF; padding:8px; border:1px solid #BFDBFE; border-radius:8px; cursor:pointer; color:#1E3A8A;">
+                    <input type="checkbox" id="wCfgAllowP2p" style="accent-color:#1D4ED8;"> Allow Customer-to-Customer Coin Transfers
+                </label>
+                <label style="display:flex; align-items:center; gap:7px; background:#EFF6FF; padding:8px; border:1px solid #BFDBFE; border-radius:8px; cursor:pointer; color:#1E3A8A;">
+                    <input type="checkbox" id="wCfgP2pRequireDelivered" checked style="accent-color:#1D4ED8;"> Require 1 Delivered Order Before Transfers
+                </label>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end;">
+                <button type="submit" id="adminWalletSaveCfgBtn" class="btn btn-primary">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Wallet Settings
+                </button>
+            </div>
+        </form>
+
+        <!-- Section 3: Recent Platform Wallet Audit Ledger -->
+        <div>
+            <h4 style="margin: 0 0 8px 0; font-size: 0.92rem; color: #0F172A;"><i class="fa-solid fa-receipt text-primary"></i> Recent Wallet Ledger Entries</h4>
+            <div id="adminWalletRecentLedger" style="display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto;"></div>
+        </div>
     </div>
 
 </body>

@@ -289,3 +289,69 @@ class ProductRating(Base):
     verified_purchase = Column(Boolean, default=False)
     created_at = Column(String, nullable=False)
     updated_at = Column(String, nullable=False)
+
+
+class WalletConfig(Base):
+    __tablename__ = "wallet_configs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    is_enabled = Column(Boolean, default=True)
+    coins_per_rupee = Column(Integer, default=10)
+    food_cashback_percent = Column(Float, default=5.0)
+    food_max_rupees_per_order = Column(Float, default=25.0)
+    kirana_cashback_percent = Column(Float, default=2.0)
+    kirana_max_rupees_per_order = Column(Float, default=15.0)
+    credit_only_after_delivered = Column(Boolean, default=True)
+    exclude_deal_items = Column(Boolean, default=True)
+    exclude_mandi_earn = Column(Boolean, default=True)
+    min_order_value_redeem = Column(Float, default=199.0)
+    max_redeem_percent = Column(Float, default=15.0)
+    max_redeem_rupees_per_order = Column(Float, default=30.0)
+    coin_expiry_days = Column(Integer, default=60)
+    allow_stacking_with_coupon = Column(Boolean, default=False)
+    signup_bonus_coins = Column(Integer, default=100)
+    referral_bonus_coins = Column(Integer, default=200)
+    auto_refund_on_cancel = Column(Boolean, default=True)
+    allow_p2p_transfer = Column(Boolean, default=False)
+    p2p_min_transfer_coins = Column(Integer, default=50)
+    p2p_daily_limit_coins = Column(Integer, default=200)
+    p2p_require_delivered_order = Column(Boolean, default=True)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
+class WalletRewardBucket(Base):
+    __tablename__ = "wallet_reward_buckets"
+
+    id = Column(Integer, primary_key=True, index=True)
+    bucket_uid = Column(String, unique=True, index=True, nullable=False)
+    user_key = Column(String, index=True, nullable=False)
+    bucket_type = Column(String, default="earned")  # earned, promo, loose_change, transfer_in, signup_bonus
+    coins_initial = Column(Integer, nullable=False, default=0)
+    coins_remaining = Column(Integer, nullable=False, default=0)
+    status = Column(String, index=True, default="active")  # pending, active, exhausted, expired, cancelled
+    min_order_amount = Column(Float, default=0.0)  # 0 = global min_order_value_redeem; >0 = custom min e.g. 500
+    is_transferable = Column(Boolean, default=False)
+    expires_at = Column(String, nullable=True)
+    source_order_id = Column(String, index=True, nullable=True)
+    note = Column(Text, default="")
+    created_by = Column(String, nullable=True)
+    created_at = Column(String, nullable=False)
+
+
+class WalletTransaction(Base):
+    __tablename__ = "wallet_transactions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    txn_id = Column(String, unique=True, index=True, nullable=False)
+    user_key = Column(String, index=True, nullable=False)
+    txn_type = Column(String, index=True, nullable=False)
+    coins_delta = Column(Integer, nullable=False, default=0)
+    rupees_value = Column(Float, nullable=False, default=0.0)
+    status = Column(String, default="completed")  # completed, pending, void
+    min_order_amount = Column(Float, default=0.0)
+    order_id = Column(String, index=True, nullable=True)
+    peer_user_key = Column(String, nullable=True)
+    bucket_uid = Column(String, nullable=True)
+    note = Column(Text, default="")
+    actor = Column(String, nullable=True)
+    created_at = Column(String, nullable=False)

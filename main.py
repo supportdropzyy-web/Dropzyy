@@ -42,6 +42,7 @@ import schemas
 import auth
 import mongo_db
 import ai_engine
+import wallet_engine
 from database import engine, Base, get_db
 
 # ==============================================================================
@@ -910,6 +911,11 @@ def seed_initial_data(db: Session):
         except Exception as mongo_seed_err:
             print(f"[MONGODB SEED SYNC WARNING] Could not sync seeded accounts: {mongo_seed_err}")
     # ── End MongoDB seed sync ──────────────────────────────────────────────
+
+    try:
+        wallet_engine.get_wallet_config(db)
+    except Exception as w_seed_err:
+        print(f"[WALLET CONFIG SEED NOTICE] {w_seed_err}")
 
     # Seed Products
     if db.query(models.Product).count() == 0:
@@ -5830,6 +5836,10 @@ def cancel_order(
     # Send instant Telegram cancellation alert to Admin & affected Restaurant(s)
     if prev_status != "cancelled":
         try:
+            wallet_engine.handle_order_cancellation_wallet(str_order_id, o_deliv, order_owner_uid, db)
+        except Exception as w_canc_err:
+            print(f"[WALLET CANCEL HANDLE ERR]: {w_canc_err}")
+        try:
             delivery_info, items_list, total_amount = _extract_order_alert_data(order, m_order)
             send_order_cancel_telegram_alert(
                 order_id=str_order_id,
@@ -5986,12 +5996,21 @@ def update_order_status(order_id: str, payload: dict, db: Session = Depends(get_
     # Dispatch Telegram cancellation alert if transitioned to Cancelled via status endpoint
     if str(new_status).lower() == "cancelled" and prev_status != "cancelled":
         try:
+            delivery_info, items_list, total_amount = _extract_order_alert_data(order, m_order)
+            o_owner = (
+                (m_order.get("userId") or m_order.get("user_id") if m_order else None)
+                or (order.user_id if order else None)
+                or ""
+            )
+            try:
+                wallet_engine.handle_order_cancellation_wallet(str(order_id), delivery_info, o_owner, db)
+            except Exception as w_sc_err:
+                print(f"[WALLET STATUS CANCEL ERR]: {w_sc_err}")
             caller_role = str((_caller or {}).get("role", "")).lower()
             default_by = "Admin" if caller_role in ["admin", "sub_admin"] else ("Supplier" if caller_role == "supplier" else "Customer")
             c_by = payload.get("cancelled_by") or default_by
             c_reason = payload.get("cancel_reason") or f"Cancelled by {c_by}"
             c_at = payload.get("cancelled_at") or datetime.datetime.now().strftime("%d %b %Y, %I:%M %p")
-            delivery_info, items_list, total_amount = _extract_order_alert_data(order, m_order)
             send_order_cancel_telegram_alert(
                 order_id=str(order_id),
                 customer_info=delivery_info,
@@ -6005,8 +6024,23 @@ def update_order_status(order_id: str, payload: dict, db: Session = Depends(get_
         except Exception as tg_err:
             print(f"[TELEGRAM STATUS CANCEL DISPATCH ERR]: {tg_err}")
 
-    # When order status is set to Delivered, send EmailJS delivery bill via EmailJS REST API over HTTPS Port 443!
+    # When order status is set to Delivered, unlock pending Dropzyy Coins and send EmailJS delivery bill!
     if str(new_status).lower() == "delivered":
+        if prev_status != "delivered":
+            try:
+                w_owner, w_unlocked = wallet_engine.unlock_order_rewards_on_delivery(str(order_id), db)
+                if w_owner and w_unlocked > 0:
+                    w_cfg = wallet_engine.get_wallet_config(db)
+                    w_cpr = max(1, int(w_cfg.get("coins_per_rupee") or 10))
+                    w_rs = round(w_unlocked / w_cpr, 2)
+                    _send_wallet_push_to_usernames(
+                        [w_owner],
+                        f"🪙 +{w_unlocked} Dropzyy Coins Unlocked!",
+                        f"Your Order #{order_id} was delivered! ₹{w_rs} ({w_unlocked} Coins) added to your Wallet.",
+                        db,
+                    )
+            except Exception as w_del_err:
+                print(f"[WALLET DELIVERY UNLOCK ERR]: {w_del_err}")
         target_email = ""
         c_name = "Valued Customer"
         items_list = []
@@ -6367,15 +6401,17 @@ def create_order(
     if not raw_items:
         raise HTTPException(status_code=400, detail="Cart is empty. Add at least one item to place an order.")
 
-    # Cache supplier region lookup to verify cross-region consistency
+    # Cache supplier region & store_type lookup to verify cross-region consistency & cashback category
     supplier_region_map: Dict[str, str] = {}
+    supplier_store_type_map: Dict[str, str] = {}
     for su in db.query(models.User).filter(models.User.role == "supplier").all():
         s_reg = getattr(su, "region", None)
-        if s_reg and str(s_reg).strip().lower() != "all":
-            norm_sr = _normalize_region_key(s_reg)
-            for k in (str(su.id), str(su.username or "").strip().lower(), str(su.supplier_company_name or "").strip().lower()):
-                if k:
-                    supplier_region_map[k] = norm_sr
+        s_st = _normalize_store_type(getattr(su, "store_type", None), str(getattr(su, "supplier_company_name", "") or ""))
+        for k in (str(su.id), str(su.username or "").strip().lower(), str(su.supplier_company_name or "").strip().lower()):
+            if k:
+                supplier_store_type_map[k] = s_st
+                if s_reg and str(s_reg).strip().lower() != "all":
+                    supplier_region_map[k] = _normalize_region_key(s_reg)
 
     sanitized_items: List[Dict[str, Any]] = []
     computed_subtotal = 0.0
@@ -6511,6 +6547,12 @@ def create_order(
             regular_subtotal += line_price * qty
         total_qty += qty
 
+        item_st = ""
+        for sk in prod_s_keys:
+            if sk and sk in supplier_store_type_map:
+                item_st = supplier_store_type_map[sk]
+                break
+
         base_prod_id = str(db_prod.get("id") or item_id)
         base_title = str(db_prod.get("title") or "Item")
         eff_variant = matched_variant or req_variant
@@ -6526,6 +6568,7 @@ def create_order(
             "supplier_name": str(db_prod.get("supplier_name") or "Dropzyy Direct"),
             "supplier_company_name": str(db_prod.get("supplier_company_name") or db_prod.get("supplier_name") or "Dropzyy Direct"),
             "supplier_user_id": db_prod.get("supplier_user_id"),
+            "store_type": item_st,
             "is_deal_item": is_deal,
         }
         if eff_variant:
@@ -6647,10 +6690,39 @@ def create_order(
         computed_discount = max(0.0, computed_discount)
         validated_coupon_code = raw_coupon_code
 
+    # 5b. Validate Dropzyy Coins Wallet redemption strictly server-side
+    use_wallet_coins = _parse_bool_flag(del_dict.get("use_wallet_coins") if "use_wallet_coins" in del_dict else del_dict.get("useWalletCoins"), False)
+    wallet_coins_used = 0
+    wallet_discount = 0.0
+    wallet_used_buckets: List[Dict[str, Any]] = []
+    if use_wallet_coins:
+        if not resolved_user_id:
+            raise HTTPException(status_code=401, detail="Please sign in to redeem Dropzyy Wallet Coins.")
+        w_quote = wallet_engine.compute_checkout_wallet_quote(
+            user_key=resolved_user_id,
+            subtotal=computed_subtotal,
+            regular_subtotal=regular_subtotal,
+            has_coupon=bool(validated_coupon_code),
+            use_wallet_coins=True,
+            items=sanitized_items,
+            db=db,
+        )
+        if w_quote.get("blocked_reason") and int(w_quote.get("applied_coins") or 0) <= 0:
+            raise HTTPException(status_code=400, detail=w_quote["blocked_reason"])
+        if int(w_quote.get("applied_coins") or 0) > 0:
+            wallet_coins_used, wallet_discount, wallet_used_buckets = wallet_engine.apply_checkout_wallet_deduction(
+                resolved_user_id, clean_order_id, w_quote, db
+            )
+
+    w_cfg_ord = wallet_engine.get_wallet_config(db)
+    est_pending_earn = wallet_engine.estimate_order_earn_coins(
+        sanitized_items, computed_discount + wallet_discount, w_cfg_ord
+    ) if (resolved_user_id and w_cfg_ord.get("is_enabled", True)) else 0
+
     # 6. Compute shipping & authoritative grand total server-side
     fee_basis_subtotal = computed_subtotal if computed_subtotal > 0 else (1.0 if has_parchi_order else 0.0)
     computed_shipping = _compute_server_delivery_fee(fee_basis_subtotal, total_qty, matched_loc, db)
-    computed_total = round(max(0.0, computed_subtotal - computed_discount + (computed_shipping if (computed_subtotal > 0 or has_parchi_order) else 0.0)), 2)
+    computed_total = round(max(0.0, computed_subtotal - computed_discount - wallet_discount + (computed_shipping if (computed_subtotal > 0 or has_parchi_order) else 0.0)), 2)
 
     authoritative_delivery = {
         **del_dict,
@@ -6661,6 +6733,11 @@ def create_order(
         "region": dest_region,
         "subtotal": computed_subtotal,
         "discount": computed_discount,
+        "wallet_coins_used": wallet_coins_used,
+        "wallet_discount": wallet_discount,
+        "wallet_used_buckets": wallet_used_buckets,
+        "wallet_pending_earn_coins": est_pending_earn,
+        "use_wallet_coins": bool(wallet_coins_used > 0),
         "shipping": computed_shipping,
         "coupon_code": validated_coupon_code,
         "couponCode": validated_coupon_code,
@@ -6715,6 +6792,33 @@ def create_order(
     db.add(new_order)
     db.commit()
     db.refresh(new_order)
+
+    # Record pending COD cashback / 1st-order bonus rewards
+    if resolved_user_id:
+        try:
+            created_earn = wallet_engine.create_order_earn_rewards(
+                order_id=new_order.id,
+                user_key=resolved_user_id,
+                items=sanitized_items,
+                total_discount_rupees=computed_discount + wallet_discount,
+                db=db,
+            )
+            if created_earn != est_pending_earn:
+                authoritative_delivery["wallet_pending_earn_coins"] = created_earn
+                new_order.delivery_json = json.dumps(authoritative_delivery)
+                db.commit()
+                if mongo_db.is_mongo_active():
+                    try:
+                        m_conn_w = mongo_db.get_mongo_db()
+                        if m_conn_w is not None:
+                            m_conn_w.orders.update_one(
+                                {"id": new_order.id},
+                                {"$set": {"delivery.wallet_pending_earn_coins": created_earn}},
+                            )
+                    except Exception:
+                        pass
+        except Exception as w_earn_err:
+            print(f"[WALLET ORDER EARN NOTICE] {w_earn_err}")
 
     delivery_info = authoritative_delivery
     items_list = sanitized_items
@@ -9754,3 +9858,292 @@ def ai_health_status(response: Response):
         "live_probe": live_conn,
         "languages": ["English", "Marathi (मराठी)", "Hindi (हिंदी)"]
     }
+
+
+# ==============================================================================
+# DROPZYY COINS & WALLET REST API
+# ==============================================================================
+def _send_wallet_push_to_usernames(usernames: List[str], title: str, body: str, db: Session) -> int:
+    target_set = {wallet_engine.normalize_user_key(u) for u in (usernames or []) if u}
+    if not target_set:
+        return 0
+    try:
+        config = get_vapid_config()
+        subs = get_all_active_push_subscriptions(db)
+        if not subs:
+            return 0
+        payload_dict = {
+            "title": title,
+            "body": body,
+            "icon": "/dropzyy-logo.png",
+            "badge": "/dropzyy-logo.png",
+            "url": "/?open_wallet=1",
+            "type": "wallet_reward",
+        }
+        sent = 0
+        for s in subs:
+            s_user = wallet_engine.normalize_user_key(s.get("username"))
+            if s_user and s_user in target_set:
+                delivered, is_stale, _ = _dispatch_push_to_sub(s, payload_dict, config=config)
+                if is_stale:
+                    _cleanup_stale_push_endpoint(s.get("endpoint", ""), db)
+                elif delivered:
+                    sent += 1
+        return sent
+    except Exception as err:
+        print(f"[WALLET PUSH DISPATCH NOTICE]: {err}")
+        return 0
+
+
+@app.get("/api/wallet/me")
+def get_my_wallet(
+    response: Response,
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_authenticated_user)
+):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    ukey = wallet_engine.normalize_user_key(caller.get("username") or caller.get("sub"))
+    return wallet_engine.get_user_wallet_summary(ukey, db)
+
+
+@app.post("/api/wallet/quote")
+def get_checkout_wallet_quote(
+    payload: schemas.WalletQuoteRequest,
+    db: Session = Depends(get_db),
+    caller: Optional[dict] = Depends(get_current_user_token)
+):
+    ukey = wallet_engine.normalize_user_key((caller or {}).get("username") or (caller or {}).get("sub")) if caller else ""
+    items_enriched = []
+    if payload.items:
+        sup_st_map: Dict[str, str] = {}
+        for su in db.query(models.User).filter(models.User.role == "supplier").all():
+            s_st = _normalize_store_type(getattr(su, "store_type", None), str(getattr(su, "supplier_company_name", "") or ""))
+            for k in (str(su.id), str(su.username or "").strip().lower(), str(su.supplier_company_name or "").strip().lower()):
+                if k:
+                    sup_st_map[k] = s_st
+        for it in payload.items:
+            if not isinstance(it, dict):
+                continue
+            cp = dict(it)
+            for sk in (str(cp.get("supplier_user_id") or "").lower(), str(cp.get("supplier_company_name") or "").lower(), str(cp.get("supplier_name") or "").lower()):
+                if sk and sk in sup_st_map:
+                    cp["store_type"] = sup_st_map[sk]
+                    break
+            items_enriched.append(cp)
+
+    return wallet_engine.compute_checkout_wallet_quote(
+        user_key=ukey,
+        subtotal=float(payload.subtotal or 0.0),
+        regular_subtotal=float(payload.regular_subtotal or 0.0),
+        has_coupon=bool(payload.has_coupon),
+        use_wallet_coins=bool(payload.use_wallet_coins),
+        items=items_enriched,
+        db=db,
+    )
+
+
+@app.get("/api/wallet/lookup-recipient")
+def lookup_wallet_transfer_recipient(
+    q: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_authenticated_user)
+):
+    client_ip = request.client.host if request.client else "unknown"
+    if not check_rate_limit(f"wallet_lookup_{client_ip}", limit=25, window_sec=60):
+        raise HTTPException(status_code=429, detail="Too many recipient lookups. Please wait a moment.")
+    cfg = wallet_engine.get_wallet_config(db)
+    if not cfg.get("allow_p2p_transfer", False):
+        raise HTTPException(status_code=403, detail="Friend coin transfers are disabled by Admin.")
+    recip = wallet_engine.resolve_user_by_identifier(q, db)
+    if not recip:
+        return {"found": False}
+    caller_key = wallet_engine.normalize_user_key(caller.get("username") or caller.get("sub"))
+    if wallet_engine.normalize_user_key(recip["username"]) == caller_key:
+        return {"found": False, "self": True}
+    return wallet_engine.mask_user_display(recip)
+
+
+@app.post("/api/wallet/transfer")
+def transfer_wallet_coins(
+    payload: schemas.WalletTransferRequest,
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_authenticated_user)
+):
+    ukey = wallet_engine.normalize_user_key(caller.get("username") or caller.get("sub"))
+    res = wallet_engine.transfer_coins_p2p(
+        sender_key=ukey,
+        recipient_identifier=payload.recipient_identifier,
+        coins=int(payload.coins),
+        note=payload.note or "",
+        db=db,
+    )
+    if not res.get("ok"):
+        raise HTTPException(status_code=int(res.get("status") or 400), detail=res.get("detail") or "Transfer failed.")
+    _send_wallet_push_to_usernames(
+        [res["recipient_key"]],
+        f"🪙 +{res['coins']} Dropzyy Coins Received!",
+        f"@{ukey} sent you {res['coins']} Coins (₹{res['rupees']}) to your Dropzyy Wallet.",
+        db,
+    )
+    return res
+
+
+@app.get("/api/admin/wallet/overview")
+def admin_wallet_overview(
+    response: Response,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin)
+):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return wallet_engine.get_admin_wallet_overview(db)
+
+
+@app.put("/api/admin/wallet/config")
+def admin_update_wallet_config(
+    payload: schemas.WalletConfigUpdate,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin)
+):
+    return wallet_engine.save_wallet_config(payload.model_dump(), db)
+
+
+@app.get("/api/admin/wallet/users")
+def admin_search_wallet_users(
+    response: Response,
+    q: str = "",
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin)
+):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    term = str(q or "").strip().lower()
+    raw_users: List[Dict[str, Any]] = []
+    seen = set()
+
+    if mongo_db.is_mongo_active():
+        try:
+            for mu in reversed(list(mongo_db.mongo_get_all_users() or [])):
+                uname = wallet_engine.normalize_user_key(mu.get("username"))
+                if not uname or uname in seen:
+                    continue
+                seen.add(uname)
+                raw_users.append({
+                    "username": mu.get("username"),
+                    "full_name": mu.get("full_name") or mu.get("username"),
+                    "phone": mu.get("phone") or "",
+                    "role": str(mu.get("role") or "customer").lower(),
+                    "created_at": str(mu.get("created_at") or ""),
+                })
+        except Exception:
+            pass
+
+    for su in db.query(models.User).order_by(models.User.id.desc()).all():
+        uname = wallet_engine.normalize_user_key(su.username)
+        if not uname or uname in seen:
+            continue
+        seen.add(uname)
+        raw_users.append({
+            "username": su.username,
+            "full_name": su.full_name or su.username,
+            "phone": su.phone or "",
+            "role": str(su.role or "customer").lower(),
+            "created_at": su.created_at.isoformat() if su.created_at else "",
+        })
+
+    cfg = wallet_engine.get_wallet_config(db)
+    cpr = max(1, int(cfg.get("coins_per_rupee") or 10))
+    matched = []
+    for u in raw_users:
+        if u["role"] in ("admin", "sub_admin"):
+            continue
+        hay = f"{u['full_name']} {u['username']} {u['phone']}".lower()
+        if term and term not in hay:
+            continue
+        summ = wallet_engine.get_user_wallet_summary(u["username"], db)
+        matched.append({
+            **u,
+            "spendable_coins": summ["spendable_coins"],
+            "spendable_rupees": round(summ["spendable_coins"] / cpr, 2),
+            "pending_coins": summ["pending_coins"],
+        })
+        if not term and len(matched) >= 120:
+            break
+
+    return {"users": matched, "coins_per_rupee": cpr}
+
+
+@app.post("/api/admin/wallet/send")
+def admin_send_or_adjust_wallet(
+    payload: schemas.AdminWalletSendRequest,
+    db: Session = Depends(get_db),
+    admin_user: dict = Depends(require_admin)
+):
+    mode = str(payload.target_mode or "specific_user").strip().lower()
+    target_keys: List[str] = []
+    if mode == "specific_user":
+        if not payload.target_username:
+            raise HTTPException(status_code=400, detail="Please select a customer account.")
+        resolved = wallet_engine.resolve_user_by_identifier(payload.target_username, db)
+        if not resolved:
+            raise HTTPException(status_code=404, detail="Selected customer not found.")
+        target_keys = [resolved["username"]]
+    else:
+        all_custs: List[str] = []
+        seen = set()
+        if mongo_db.is_mongo_active():
+            try:
+                for mu in (mongo_db.mongo_get_all_users() or []):
+                    uk = wallet_engine.normalize_user_key(mu.get("username"))
+                    if uk and uk not in seen and str(mu.get("role") or "customer").lower() == "customer":
+                        seen.add(uk)
+                        all_custs.append(uk)
+            except Exception:
+                pass
+        for su in db.query(models.User).filter(models.User.role == "customer").all():
+            uk = wallet_engine.normalize_user_key(su.username)
+            if uk and uk not in seen:
+                seen.add(uk)
+                all_custs.append(uk)
+
+        if mode == "inactive_15d":
+            cutoff = (datetime.datetime.utcnow() - datetime.timedelta(days=15)).strftime("%Y-%m-%d")
+            active_recent = set()
+            if mongo_db.is_mongo_active():
+                try:
+                    for mo in (mongo_db.mongo_get_all_orders() or []):
+                        if str(mo.get("date") or "") >= cutoff:
+                            active_recent.add(wallet_engine.normalize_user_key(mo.get("userId") or mo.get("user_id")))
+                except Exception:
+                    pass
+            for so in db.query(models.Order).all():
+                if str(so.date or "") >= cutoff:
+                    active_recent.add(wallet_engine.normalize_user_key(so.user_id))
+            target_keys = [c for c in all_custs if c not in active_recent]
+        else:
+            target_keys = all_custs
+
+    if not target_keys:
+        raise HTTPException(status_code=400, detail="No matching customer accounts found for this target.")
+
+    admin_actor = str(admin_user.get("username") or "admin")
+    res = wallet_engine.admin_adjust_or_send_coins(
+        target_keys=target_keys,
+        coins=int(payload.coins),
+        action_type=payload.action_type,
+        min_order_amount=float(payload.min_order_amount or 0.0),
+        expiry_days=payload.expiry_days,
+        reason=payload.reason or "",
+        admin_actor=admin_actor,
+        db=db,
+    )
+    push_sent = 0
+    if payload.send_push and payload.action_type != "debit" and res.get("updated_users"):
+        min_txt = f" Valid on orders ₹{int(payload.min_order_amount)}+." if float(payload.min_order_amount or 0) > 0 else ""
+        push_sent = _send_wallet_push_to_usernames(
+            res["updated_users"],
+            f"🎁 You got ₹{res['rupees']} ({res['coins']} Dropzyy Coins)!",
+            f"{payload.reason or 'Dropzyy gifted bonus coins to your Wallet!'}{min_txt} Tap to order now.",
+            db,
+        )
+    res["push_sent_count"] = push_sent
+    return res

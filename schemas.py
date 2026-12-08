@@ -541,3 +541,59 @@ class ProductRatingsSummaryResponse(BaseModel):
     breakdown: Dict[str, int] = {"5": 0, "4": 0, "3": 0, "2": 0, "1": 0}
     user_rating: Optional[ProductRatingEntry] = None
     ratings: List[ProductRatingEntry] = []
+
+
+# ==============================================================================
+# DROPZYY COINS & WALLET SCHEMAS
+# ==============================================================================
+class WalletConfigUpdate(BaseModel):
+    is_enabled: bool = True
+    coins_per_rupee: int = Field(10, ge=1, le=100)
+    food_cashback_percent: float = Field(5.0, ge=0.0, le=50.0)
+    food_max_rupees_per_order: float = Field(25.0, ge=0.0, le=1000.0)
+    kirana_cashback_percent: float = Field(2.0, ge=0.0, le=50.0)
+    kirana_max_rupees_per_order: float = Field(15.0, ge=0.0, le=1000.0)
+    credit_only_after_delivered: bool = True
+    exclude_deal_items: bool = True
+    exclude_mandi_earn: bool = True
+    min_order_value_redeem: float = Field(199.0, ge=0.0, le=10000.0)
+    max_redeem_percent: float = Field(15.0, ge=0.0, le=100.0)
+    max_redeem_rupees_per_order: float = Field(30.0, ge=0.0, le=5000.0)
+    coin_expiry_days: int = Field(60, ge=1, le=730)
+    allow_stacking_with_coupon: bool = False
+    signup_bonus_coins: int = Field(100, ge=0, le=5000)
+    referral_bonus_coins: int = Field(200, ge=0, le=5000)
+    auto_refund_on_cancel: bool = True
+    allow_p2p_transfer: bool = False
+    p2p_min_transfer_coins: int = Field(50, ge=1, le=10000)
+    p2p_daily_limit_coins: int = Field(200, ge=1, le=50000)
+    p2p_require_delivered_order: bool = True
+
+
+class WalletConfigResponse(WalletConfigUpdate):
+    updated_at: Optional[str] = None
+
+
+class WalletQuoteRequest(BaseModel):
+    subtotal: float = 0.0
+    regular_subtotal: float = 0.0
+    has_coupon: bool = False
+    use_wallet_coins: bool = False
+    items: Optional[List[Dict[str, Any]]] = None
+
+
+class WalletTransferRequest(BaseModel):
+    recipient_identifier: str
+    coins: int = Field(..., ge=1, le=50000)
+    note: Optional[str] = ""
+
+
+class AdminWalletSendRequest(BaseModel):
+    target_mode: str = "specific_user"  # specific_user, inactive_15d, all_customers
+    target_username: Optional[str] = None
+    coins: int = Field(..., ge=1, le=100000)
+    action_type: str = "promo"  # promo, loose_change, debit
+    min_order_amount: float = Field(0.0, ge=0.0, le=50000.0)
+    expiry_days: Optional[int] = Field(None, ge=1, le=730)
+    reason: Optional[str] = ""
+    send_push: bool = False
