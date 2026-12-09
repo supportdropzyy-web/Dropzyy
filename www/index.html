@@ -24,7 +24,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=6.3">
+    <link rel="stylesheet" href="style.css?v=6.4">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -774,80 +774,92 @@
             </div>
         </div>
 
-        <!-- Cart Items List -->
-        <div class="cart-items-container" id="cartItemsContainer">
-            <!-- Dynamic items -->
+        <!-- Scrollable Basket Items + Delivery, Coupon, Coins & Bill Details -->
+        <div class="cart-drawer-scroll-body" id="cartDrawerScrollBody">
+            <!-- Cart Items List -->
+            <div class="cart-items-container" id="cartItemsContainer">
+                <!-- Dynamic items -->
+            </div>
+
+            <!-- Scrollable Billing & Delivery Options -->
+            <div class="cart-drawer-billing" id="cartDrawerBillingSection">
+                <!-- Selected Delivery Village & Live Delivery Fee Bar -->
+                <div id="cartDeliveryLocationBar" style="margin-bottom: 10px; padding: 9px 11px; background: #ECFDF5; border: 1.5px solid #A7F3D0; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="font-size: 0.7rem; color: #047857; font-weight: 700; display: flex; align-items: center; gap: 5px;">
+                            <i class="fa-solid fa-location-dot text-danger"></i> Delivering to:
+                        </div>
+                        <div style="font-size: 0.82rem; font-weight: 800; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                            <span id="cartSelectedVillageName">Savda</span> (<span id="cartSelectedVillagePin">425502</span>)
+                        </div>
+                        <div id="cartSelectedVillageMinText" style="font-size: 0.7rem; font-weight: 700; color: #64748B; margin-top: 1px;">Min Order: ₹100</div>
+                    </div>
+                    <button type="button" onclick="openCartAddressPromptModal(null, true)" style="background: #FFFFFF; color: #047857; border: 1.5px solid #10B981; border-radius: 8px; padding: 5px 9px; font-size: 0.74rem; font-weight: 800; cursor: pointer; white-space: nowrap; flex-shrink: 0;">
+                        <i class="fa-solid fa-pen-to-square"></i> Change
+                    </button>
+                </div>
+                <div class="promo-code-box">
+                    <input type="text" id="promoInput" placeholder="Coupon Code (e.g. FLAT20, SAVDA30)" style="text-transform: uppercase;">
+                    <button type="button" id="applyPromoBtn">Apply</button>
+                </div>
+                <!-- Active Applied Coupon Pill -->
+                <div id="appliedCouponTagWrap" class="hidden" style="margin: 8px 0; display: flex; align-items: center; justify-content: space-between; background: #ECFDF5; border: 1.5px dashed #10B981; padding: 7px 12px; border-radius: 8px; font-size: 0.8rem; color: #065F46;">
+                    <span><i class="fa-solid fa-ticket text-primary"></i> <strong id="appliedCouponCode"></strong>: <span id="appliedCouponDesc"></span></span>
+                    <button type="button" onclick="removeAppliedCoupon()" style="background: #FEE2E2; border: 1px solid #FECACA; color: #DC2626; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.72rem; cursor: pointer; margin-left: 8px;" title="Remove Coupon"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+
+                <!-- Dropzyy Coins Wallet Checkout Widget -->
+                <div id="cartWalletWidget" class="hidden" style="margin: 8px 0; padding: 8px 10px; background: #FFFBEB; border: 1.5px solid #FDE68A; border-radius: 10px; font-size: 0.78rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                        <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 800; color: #92400E; margin: 0;">
+                            <input type="checkbox" id="cartUseWalletCheckbox" onchange="window.toggleCheckoutWalletUsage(this.checked)" style="accent-color: #059669; width: 15px; height: 15px;">
+                            <span><i class="fa-solid fa-coins" style="color:#D97706;"></i> Use Dropzyy Coins (<span id="cartWalletAvailText">0 Coins</span>)</span>
+                        </label>
+                        <button type="button" onclick="openWalletModal()" style="background:#FFFFFF; border:1px solid #FCD34D; color:#92400E; border-radius:6px; padding:2px 8px; font-size:0.7rem; font-weight:700; cursor:pointer;">Wallet</button>
+                    </div>
+                    <div id="cartWalletStatusHint" style="font-size: 0.71rem; color: #78350F; margin-top: 3px; font-weight: 600;"></div>
+                    <div id="cartWalletLockWrap" class="hidden" style="margin-top: 5px; padding-top: 5px; border-top: 1px dashed #FCD34D;">
+                        <div id="cartWalletLockText" style="font-size: 0.71rem; font-weight: 700; color: #B45309; margin-bottom: 4px;"></div>
+                        <div style="width:100%; height:5px; background:#FEF3C7; border-radius:999px; overflow:hidden;">
+                            <div id="cartWalletLockBar" style="width:0%; height:100%; background:#F59E0B; border-radius:999px;"></div>
+                        </div>
+                    </div>
+                    <div id="cartWalletEarnHint" style="font-size: 0.7rem; color: #047857; margin-top: 4px; font-weight: 700;"></div>
+                </div>
+
+                <div class="cart-summary-rows">
+                    <div class="summary-row">
+                        <span>Items Subtotal</span>
+                        <span id="cartSubtotal">₹0</span>
+                    </div>
+                    <div class="summary-row" id="discountRow">
+                        <span>Coupon Discount</span>
+                        <span class="text-success" id="cartDiscount">-₹0</span>
+                    </div>
+                    <div class="summary-row hidden" id="walletDiscountRow">
+                        <span><i class="fa-solid fa-coins" style="color:#D97706;"></i> Dropzyy Coins</span>
+                        <span class="text-success" id="cartWalletDiscount">-₹0</span>
+                    </div>
+                    <div class="summary-row">
+                        <span id="cartShippingLabel">Delivery Fee</span>
+                        <span id="cartShipping">₹29</span>
+                    </div>
+                </div>
+            </div>
         </div>
 
-        <!-- Cart Drawer Footer -->
+        <!-- Slim Sticky Checkout Action Bar -->
         <div class="cart-drawer-footer" id="cartDrawerFooter">
-            <!-- Selected Delivery Village & Live Delivery Fee Bar -->
-            <div id="cartDeliveryLocationBar" style="margin-bottom: 10px; padding: 9px 12px; background: #ECFDF5; border: 1.5px solid #A7F3D0; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                <div style="min-width: 0; flex: 1;">
-                    <div style="font-size: 0.72rem; color: #047857; font-weight: 700; display: flex; align-items: center; gap: 5px;">
-                        <i class="fa-solid fa-location-dot text-danger"></i> Delivering to:
-                    </div>
-                    <div style="font-size: 0.86rem; font-weight: 800; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        <span id="cartSelectedVillageName">Savda</span> (<span id="cartSelectedVillagePin">425502</span>)
-                    </div>
-                    <div id="cartSelectedVillageMinText" style="font-size: 0.72rem; font-weight: 700; color: #64748B; margin-top: 2px;">Min Order: ₹100</div>
+            <div id="cartMinOrderNotice" class="hidden" style="margin-bottom: 6px; padding: 6px 8px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; border-radius: 8px; font-size: 0.74rem; font-weight: 700; text-align: center;"></div>
+            <div class="cart-sticky-total-bar">
+                <div class="summary-row total-row" style="border-top:none; padding-top:0; margin-bottom:0; gap:6px; align-items:baseline;">
+                    <span style="font-size:0.86rem; color:#475569; font-weight:700;">Total Bill:</span>
+                    <span id="cartGrandTotal" style="font-size:1.12rem; font-weight:900; color:#0F172A;">₹0</span>
                 </div>
-                <button type="button" onclick="openCartAddressPromptModal(null, true)" style="background: #FFFFFF; color: #047857; border: 1.5px solid #10B981; border-radius: 8px; padding: 5px 10px; font-size: 0.76rem; font-weight: 800; cursor: pointer; white-space: nowrap; flex-shrink: 0;">
-                    <i class="fa-solid fa-pen-to-square"></i> Change
+                <button type="button" class="cart-jump-billing-btn" onclick="window.scrollCartDrawerToBilling && window.scrollCartDrawerToBilling()">
+                    <i class="fa-solid fa-receipt"></i> Coupons &amp; Bill ↓
                 </button>
             </div>
-            <div class="promo-code-box">
-                <input type="text" id="promoInput" placeholder="Coupon Code (e.g. FLAT20, SAVDA30)" style="text-transform: uppercase;">
-                <button type="button" id="applyPromoBtn">Apply</button>
-            </div>
-            <!-- Active Applied Coupon Pill -->
-            <div id="appliedCouponTagWrap" class="hidden" style="margin: 8px 0; display: flex; align-items: center; justify-content: space-between; background: #ECFDF5; border: 1.5px dashed #10B981; padding: 7px 12px; border-radius: 8px; font-size: 0.82rem; color: #065F46;">
-                <span><i class="fa-solid fa-ticket text-primary"></i> <strong id="appliedCouponCode"></strong>: <span id="appliedCouponDesc"></span></span>
-                <button type="button" onclick="removeAppliedCoupon()" style="background: #FEE2E2; border: 1px solid #FECACA; color: #DC2626; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.72rem; cursor: pointer; margin-left: 8px;" title="Remove Coupon"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-
-            <!-- Dropzyy Coins Wallet Checkout Widget -->
-            <div id="cartWalletWidget" class="hidden" style="margin: 8px 0; padding: 9px 11px; background: #FFFBEB; border: 1.5px solid #FDE68A; border-radius: 10px; font-size: 0.8rem;">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                    <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 800; color: #92400E; margin: 0;">
-                        <input type="checkbox" id="cartUseWalletCheckbox" onchange="window.toggleCheckoutWalletUsage(this.checked)" style="accent-color: #059669; width: 16px; height: 16px;">
-                        <span><i class="fa-solid fa-coins" style="color:#D97706;"></i> Use Dropzyy Coins (<span id="cartWalletAvailText">0 Coins</span>)</span>
-                    </label>
-                    <button type="button" onclick="openWalletModal()" style="background:#FFFFFF; border:1px solid #FCD34D; color:#92400E; border-radius:6px; padding:2px 8px; font-size:0.72rem; font-weight:700; cursor:pointer;">Wallet</button>
-                </div>
-                <div id="cartWalletStatusHint" style="font-size: 0.73rem; color: #78350F; margin-top: 4px; font-weight: 600;"></div>
-                <div id="cartWalletLockWrap" class="hidden" style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #FCD34D;">
-                    <div id="cartWalletLockText" style="font-size: 0.73rem; font-weight: 700; color: #B45309; margin-bottom: 4px;"></div>
-                    <div style="width:100%; height:6px; background:#FEF3C7; border-radius:999px; overflow:hidden;">
-                        <div id="cartWalletLockBar" style="width:0%; height:100%; background:#F59E0B; border-radius:999px;"></div>
-                    </div>
-                </div>
-                <div id="cartWalletEarnHint" style="font-size: 0.72rem; color: #047857; margin-top: 5px; font-weight: 700;"></div>
-            </div>
-
-            <div class="cart-summary-rows">
-                <div class="summary-row">
-                    <span>Items Subtotal</span>
-                    <span id="cartSubtotal">₹0</span>
-                </div>
-                <div class="summary-row" id="discountRow">
-                    <span>Coupon Discount</span>
-                    <span class="text-success" id="cartDiscount">-₹0</span>
-                </div>
-                <div class="summary-row hidden" id="walletDiscountRow">
-                    <span><i class="fa-solid fa-coins" style="color:#D97706;"></i> Dropzyy Coins</span>
-                    <span class="text-success" id="cartWalletDiscount">-₹0</span>
-                </div>
-                <div class="summary-row">
-                    <span id="cartShippingLabel">Delivery Fee</span>
-                    <span id="cartShipping">₹29</span>
-                </div>
-                <div class="summary-row total-row">
-                    <span>Total Bill Amount</span>
-                    <span id="cartGrandTotal">₹0</span>
-                </div>
-            </div>
-            <div id="cartMinOrderNotice" class="hidden" style="margin-bottom: 8px; padding: 7px 10px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; border-radius: 8px; font-size: 0.78rem; font-weight: 700; text-align: center;"></div>
             <button class="btn btn-primary btn-block btn-checkout" id="checkoutBtn">
                 Proceed to Checkout <i class="fa-solid fa-arrow-right"></i>
             </button>
@@ -4392,7 +4404,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.22"></script>
+    <script src="app.js?v=8.23"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

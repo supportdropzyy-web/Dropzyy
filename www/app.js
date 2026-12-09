@@ -17,6 +17,7 @@ window.dismissMobileCartBar = function() {
     window._mobileCartBarDismissed = true;
     const bar = document.getElementById('mobileFloatingCartBar');
     if (bar) bar.classList.add('hidden');
+    if (document.body) document.body.classList.remove('has-mobile-cart-bar');
 };
 /* ==========================================
    Dropzyy Instant Delivery Logic & FastAPI Integration
@@ -4256,7 +4257,8 @@ function renderProducts() {
             const sName = String(p.supplier_name || p.supplierName || '').trim();
             if (sName) {
                 const sLower = sName.toLowerCase();
-                const isPlatformGeneric = ['dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 'freshkart mandi', 'direct mandi', 'itc agro', 'fresh farm', 'ramesh kirana', 'amul anand dairy', 'amul dairy', 'maharashtra farmers', 'desi kirana', 'supplier', 'yashika rangoli'].some(k => sLower === k || sLower.includes(k));
+                const isPlatformGeneric = (typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(sName))
+                    || ['dropzyy', 'dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 'freshkart mandi', 'direct mandi', 'itc agro', 'fresh farm', 'ramesh kirana', 'amul anand dairy', 'amul dairy', 'maharashtra farmers', 'desi kirana', 'supplier', 'yashika rangoli'].some(k => sLower === k || sLower.includes(k));
                 if (!isPlatformGeneric) {
                     const matchedRegUser = (typeof registeredUsers !== 'undefined' ? registeredUsers : []).find(u =>
                         u && (u.role === 'supplier' || u.supplier_company_name) && window.isSameSupplierEntity && window.isSameSupplierEntity(u, { username: sLower, supplier_company_name: sName })
@@ -5219,17 +5221,19 @@ function updateCartUI() {
         const isModalActive = document.querySelector('.checkout-modal.active, .cart-drawer.active, .order-success-modal.active, .auth-modal.active, #checkoutOverlay.active, .modal-overlay.active');
         if (totalItems > 0 && !window._mobileCartBarDismissed && !isModalActive && !document.body.classList.contains('checkout-active')) {
             mFloatBar.classList.remove('hidden');
-            if (mCountEl) mCountEl.textContent = `${totalItems} ${totalItems === 1 ? 'ITEM' : 'ITEMS'}`;
+            document.body.classList.add('has-mobile-cart-bar');
+            if (mCountEl) mCountEl.textContent = `${totalItems} ${totalItems === 1 ? 'Item' : 'Items'}`;
             if (mTotalEl) mTotalEl.textContent = `₹${grandTotal}`;
             if (mSubEl) {
                 if (chargeType === 'free' || (freeEnabled && subtotal >= threshold)) {
-                    mSubEl.innerHTML = `<span style="color:#A7F3D0; font-weight:700;"><i class="fa-solid fa-bolt"></i> FREE Delivery Unlocked (${activeDestName})</span>`;
+                    mSubEl.innerHTML = `<span style="color:#A7F3D0; font-weight:700;"><i class="fa-solid fa-bolt"></i> Free Delivery • ${activeDestName}</span>`;
                 } else {
                     mSubEl.textContent = `${activeDestName}: ₹${shipping} delivery`;
                 }
             }
         } else {
             mFloatBar.classList.add('hidden');
+            document.body.classList.remove('has-mobile-cart-bar');
         }
     }
 
@@ -5325,15 +5329,18 @@ function updateCartUI() {
                 const isDeal = Boolean(item.is_deal_item);
                 const maxDealQ = Math.max(1, Number(item.max_qty_per_order || 1));
                 const atDealCap = isDeal && Number(item.qty || 1) >= maxDealQ;
+                const cleanUnit = String(item.unit || '').trim();
+                const cleanVar = String(item.variantName || '').trim();
+                const showUnitLine = cleanUnit && (!cleanVar || cleanVar.toLowerCase() !== cleanUnit.toLowerCase());
                 return `
                 <div class="cart-item" style="margin-bottom:0; border-radius:0; border:none; border-top:1px solid #F1F5F9; ${isDeal ? 'background: #ECFDF5;' : 'background: #FFFFFF;'}">
                     <img src="${imgSrc}" alt="${item.title}" class="cart-item-img"${thumbAttrs} onerror="this.src='dropzyy-logo.png'" style="${thumbAttrs ? 'cursor: pointer;' : ''}">
                     <div class="cart-item-details">
                         <div class="cart-item-title">${item.title}</div>
-                        ${isDeal ? `<span class="badge" style="background: #10B981; color: #FFFFFF; font-size: 0.68rem; padding: 2px 7px; border-radius: 4px; font-weight: 800; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">⚡ ₹1 DEAL • Max ${maxDealQ}/order</span>` : ''}
-                        ${item.variantName ? `<span class="badge" style="background: #FEF3C7; color: #92400E; font-size: 0.72rem; padding: 2px 7px; border-radius: 4px; font-weight: 700; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">${item.variantName}</span>` : ''}
-                        ${item.parchi_note ? `<div style="font-size: 0.75rem; color: #065F46; background: #ECFDF5; padding: 4px 7px; border-radius: 6px; margin: 3px 0;">📝 ${item.parchi_note.slice(0, 120)}</div>` : ''}
-                        <div class="cart-item-unit">${item.unit || ''}</div>
+                        ${isDeal ? `<span class="badge" style="background: #10B981; color: #FFFFFF; font-size: 0.65rem; padding: 1px 6px; border-radius: 4px; font-weight: 800; width: fit-content; margin: 1px 0 2px 0; display: inline-block;">⚡ ₹1 DEAL • Max ${maxDealQ}</span>` : ''}
+                        ${cleanVar ? `<span class="badge" style="background: #FEF3C7; color: #92400E; font-size: 0.68rem; padding: 1px 6px; border-radius: 4px; font-weight: 700; width: fit-content; margin: 1px 0 2px 0; display: inline-block;">${cleanVar}</span>` : ''}
+                        ${item.parchi_note ? `<div style="font-size: 0.72rem; color: #065F46; background: #ECFDF5; padding: 3px 6px; border-radius: 6px; margin: 2px 0;">📝 ${item.parchi_note.slice(0, 120)}</div>` : ''}
+                        ${showUnitLine ? `<div class="cart-item-unit">${cleanUnit}</div>` : ''}
                         <div class="cart-item-price">${(item.id === 'kirana_parchi' || String(item.id || '').startsWith('kirana_parchi__')) && Number(item.price || 0) === 0 ? 'Bill on Packing' : `₹${item.price * item.qty}`}</div>
                     </div>
                     <div class="cart-qty-controls">
@@ -5387,6 +5394,13 @@ function updateCartUI() {
         window.renderStealDealsShelf();
     }
 }
+
+window.scrollCartDrawerToBilling = function() {
+    const body = document.getElementById('cartDrawerScrollBody');
+    if (body) {
+        body.scrollTo({ top: body.scrollHeight, behavior: 'smooth' });
+    }
+};
 
 // 9. USER AUTHENTICATION & UI
 function updateUserAuthUI() {
@@ -12467,8 +12481,11 @@ window.selectAdminCreateStoreType = function(val) {
     // Cart Toggles
     const openCart = () => {
         document.body.classList.add('modal-open');
+        document.body.classList.remove('has-mobile-cart-bar');
         cartOverlay.classList.add('active');
         cartDrawer.classList.add('active');
+        const scrollEl = document.getElementById('cartDrawerScrollBody');
+        if (scrollEl) scrollEl.scrollTop = 0;
     };
     window.openCart = openCart;
 
