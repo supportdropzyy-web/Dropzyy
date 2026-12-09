@@ -12482,6 +12482,8 @@ window.selectAdminCreateStoreType = function(val) {
     const openCart = () => {
         document.body.classList.add('modal-open');
         document.body.classList.remove('has-mobile-cart-bar');
+        const tc = document.getElementById('toastContainer');
+        if (tc) tc.innerHTML = '';
         cartOverlay.classList.add('active');
         cartDrawer.classList.add('active');
         const scrollEl = document.getElementById('cartDrawerScrollBody');
@@ -13352,7 +13354,12 @@ function showToast(message, type = 'success') {
         <i class="fa-solid ${type === 'success' ? 'fa-circle-check' : 'fa-circle-info'}"></i>
         <span>${message}</span>
     `;
-    if (toastContainer) toastContainer.appendChild(toast);
+    if (toastContainer) {
+        if (toastContainer.children && toastContainer.children.length > 0) {
+            toastContainer.innerHTML = '';
+        }
+        toastContainer.appendChild(toast);
+    }
     setTimeout(() => {
         toast.remove();
     }, 3000);
