@@ -40,6 +40,10 @@
       "iconColor": "#191A2E",
       "sound": "dropzyy_order_alert_english_10s.mp3"
     },
+    "SystemBars": {
+      "insetsHandling": "disable",
+      "style": "LIGHT"
+    },
     "PushNotifications": {
       "presentationOptions": ["badge", "sound", "alert"]
     }

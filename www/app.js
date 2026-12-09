@@ -814,7 +814,15 @@ window.syncGroceryModeBanner = function() {
     if (typeof state === 'undefined') return;
     const isGrocery = state.storeMode === 'kirana';
     const isFood = state.storeMode === 'food';
+    const isAdminUser = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'sub_admin');
+    const isSupplierUser = state.currentUser && state.currentUser.role === 'supplier';
+    const kiranaOffHere = isGrocery
+        && !isSupplierUser
+        && !(isAdminUser && window._adminShowOfflineKirana)
+        && typeof window.isDirectMandiOnlineForLocation === 'function'
+        && !window.isDirectMandiOnlineForLocation();
     document.body.classList.toggle('grocery-mode-active', isGrocery);
+    document.body.classList.toggle('kirana-offline-here', Boolean(kiranaOffHere));
     if (isGrocery && state.vegOnlyFilter) {
         state.vegOnlyFilter = false;
         const vegChk = document.getElementById('vegOnlyToggle');

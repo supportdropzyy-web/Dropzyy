@@ -11,6 +11,12 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -19,14 +25,87 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DropzyyLocationPlugin.class);
         super.onCreate(savedInstanceState);
         ensureDropzyyNotificationChannels();
+        applyDropzyyEdgeToEdgeSafeArea();
     }
 
     @Override
     public void onStart() {
         super.onStart();
+        applyLightSystemBarAppearance();
         try {
+            View contentView = findViewById(android.R.id.content);
+            if (contentView != null) {
+                ViewCompat.requestApplyInsets(contentView);
+            }
             if (this.bridge != null && this.bridge.getWebView() != null) {
                 this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyLightSystemBarAppearance();
+        }
+    }
+
+    /**
+     * Enforces clean safe-area padding for API 35/36 edge-to-edge so camera punch-holes,
+     * status icons, and the 3-button / gesture navigation bar never overlap the WebView UI.
+     */
+    private void applyDropzyyEdgeToEdgeSafeArea() {
+        try {
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+            applyLightSystemBarAppearance();
+
+            View contentView = findViewById(android.R.id.content);
+            if (contentView == null) {
+                return;
+            }
+            contentView.setBackgroundColor(Color.WHITE);
+
+            ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
+                Insets sysBars = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                );
+                Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+                boolean imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime());
+
+                int bottomPadding = imeVisible
+                    ? Math.max(sysBars.bottom, imeInsets.bottom)
+                    : sysBars.bottom;
+
+                v.setPadding(sysBars.left, sysBars.top, sysBars.right, bottomPadding);
+
+                return new WindowInsetsCompat.Builder(windowInsets)
+                    .setInsets(
+                        WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout()
+                            | WindowInsetsCompat.Type.ime(),
+                        Insets.of(0, 0, 0, 0)
+                    )
+                    .build();
+            });
+            ViewCompat.requestApplyInsets(contentView);
+        } catch (Exception ignored) {}
+    }
+
+    private void applyLightSystemBarAppearance() {
+        try {
+            if (Build.VERSION.SDK_INT < 35) {
+                @SuppressWarnings("deprecation")
+                int white = Color.WHITE;
+                getWindow().setStatusBarColor(white);
+                getWindow().setNavigationBarColor(white);
+            }
+            View decorView = getWindow().getDecorView();
+            decorView.setBackgroundColor(Color.WHITE);
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), decorView);
+            if (controller != null) {
+                controller.setAppearanceLightStatusBars(true);
+                controller.setAppearanceLightNavigationBars(true);
             }
         } catch (Exception ignored) {}
     }
