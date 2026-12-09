@@ -9920,32 +9920,8 @@ def _dispatch_push_to_sub(sub_dict: dict, payload_dict: dict, config: Optional[d
     if endpoint.startswith(_LEGACY_NATIVE_PREFIX):
         return False, True, "Removed outdated pre-Firebase device record(s). Ask the user to install the latest Dropzyy APK and open the app to receive notifications."
 
-    from pywebpush import webpush, WebPushException
-    cfg = config or get_vapid_config()
-    sub_info = {
-        "endpoint": endpoint,
-        "keys": {
-            "p256dh": sub_dict.get("p256dh", ""),
-            "auth": sub_dict.get("auth", ""),
-        },
-    }
-    try:
-        webpush(
-            subscription_info=sub_info,
-            data=json.dumps(payload_dict),
-            vapid_private_key=cfg.get("private_key_path") or cfg["private_key"],
-            vapid_claims=cfg["claims"],
-            headers={"Urgency": "high", "TTL": "86400"},
-        )
-        return True, False, "Test push delivered to your device!"
-    except WebPushException as ex:
-        if ex.response is not None and ex.response.status_code in (404, 410):
-            return False, True, "Device token expired. Please click 'Enable Alerts on This Device' to renew."
-        return False, False, f"Push delivery notice: {str(ex)}"
-    except Exception as e:
-        if "Invalid EC key" in str(e) or "deserialize" in str(e):
-            return False, True, "Cleaned corrupted token. Please click 'Enable Alerts on This Device' to refresh."
-        return False, False, str(e)
+    # Browser VAPID Web Push is turned OFF: only Firebase native app (fcm://) & internal alerts are used
+    return False, True, "Browser Web Push is disabled; using Firebase App & internal alerts."
 
 @app.get("/api/push/vapid-public-key")
 @app.get("/api/api/push/vapid-public-key")
@@ -9961,6 +9937,13 @@ def register_push_subscription(
     db: Session = Depends(get_db),
     token_user: Optional[dict] = Depends(get_current_user_token)
 ):
+    if not _is_fcm_endpoint(payload.endpoint):
+        return {
+            "success": False,
+            "disabled": True,
+            "message": "Browser Web Push is disabled; Firebase Android app push and internal alerts remain active."
+        }
+
     # Prevent anonymous/customer callers from subscribing a push device with admin or supplier role!
     eff_role = str(token_user.get("role") or "customer").strip().lower() if token_user else "customer"
     eff_username = str(token_user.get("username") or "").strip() or None if token_user else None
@@ -10074,7 +10057,7 @@ def get_all_active_push_subscriptions(db: Session) -> list:
 @app.get("/api/push/subscribers-count")
 @app.get("/api/api/push/subscribers-count")
 def get_push_subscribers_count(db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
-    subs = get_all_active_push_subscriptions(db)
+    subs = [s for s in get_all_active_push_subscriptions(db) if _is_fcm_endpoint(str(s.get("endpoint") or ""))]
     customers = sum(1 for s in subs if s.get("role") == "customer")
     suppliers = sum(1 for s in subs if s.get("role") == "supplier")
     admins = sum(1 for s in subs if s.get("role") in ("admin", "sub_admin"))
@@ -10104,9 +10087,9 @@ async def test_push_notification(request: Request, db: Session = Depends(get_db)
         pass
 
     target_endpoint = body_data.get("endpoint")
-    subs = get_all_active_push_subscriptions(db)
+    subs = [s for s in get_all_active_push_subscriptions(db) if _is_fcm_endpoint(str(s.get("endpoint") or ""))]
     if not subs:
-        return {"success": False, "message": "No active registered devices found. Please click 'Enable Alerts on This Device' first."}
+        return {"success": False, "message": "No active Firebase Android app devices registered yet."}
 
     is_admin = _is_caller_admin(caller)
     caller_uname = str(caller.get("username") or "").strip().lower()

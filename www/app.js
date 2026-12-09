@@ -632,6 +632,9 @@ window.getSelectedCityLocation = function() {
 };
 
 window.isDirectMandiOnlineForLocation = function(loc = null) {
+    if (typeof window !== 'undefined' && !window._deliverySettingsLoadedFromApi) {
+        return false;
+    }
     if (typeof state !== 'undefined' && state && state.deliverySettings) {
         const v = state.deliverySettings.direct_mandi_open;
         if (v === false || v === 0 || v === 'false' || v === '0') return false;
@@ -665,6 +668,9 @@ window.toggleAdminOfflineKiranaPreview = function(forceState = null) {
 };
 
 window.isParchiEnabledForLocation = function(loc = null) {
+    if (typeof window !== 'undefined' && !window._deliverySettingsLoadedFromApi) {
+        return false;
+    }
     if (typeof state !== 'undefined' && state && state.deliverySettings) {
         const v = state.deliverySettings.parchi_enabled;
         if (v === false || v === 0 || v === 'false' || v === '0') return false;
@@ -1333,7 +1339,7 @@ let state = {
         is_free_delivery_enabled: true,
         charge_type: 'threshold', // 'threshold' (waived above), 'fixed' (mandatory for all), 'free' (always 0)
         min_order_value: 50,
-        direct_mandi_open: true,
+        direct_mandi_open: false,
         parchi_enabled: true
     },
     analyticsDateRange: '7d',
@@ -1342,10 +1348,17 @@ let state = {
     visitorChartMode: 'daily'
 };
 
+window._deliverySettingsLoadedFromApi = false;
+window._locationsLoadedFromApi = false;
+window._startupBootstrapDone = false;
+window._hasCachedDeliverySettings = false;
 try {
     const cachedDelivery = JSON.parse(localStorage.getItem('dropzyy_delivery_settings') || '{}');
     if (cachedDelivery && cachedDelivery.free_delivery_threshold !== undefined) {
         Object.assign(state.deliverySettings, cachedDelivery);
+        if (cachedDelivery.direct_mandi_open !== undefined) {
+            window._hasCachedDeliverySettings = true;
+        }
     }
 } catch (e) {}
 
@@ -1506,10 +1519,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (typeof renderCategoryPills === 'function') renderCategoryPills();
     const isAdminSession = Boolean(state.currentUser && ['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase()));
     const startupTasks = [
+        typeof window.fetchDeliverySettingsFromAPI === 'function' ? window.fetchDeliverySettingsFromAPI() : Promise.resolve(),
+        fetchLocationsFromAPI(),
         fetchProductsFromAPI(),
         fetchRestaurantsFromAPI(),
         fetchCouponsFromAPI(),
-        fetchLocationsFromAPI(),
         fetchCategoriesFromAPI(),
         fetchAvailabilityFromAPI(),
         fetchWebsiteAnnouncement()
@@ -1521,20 +1535,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         startupTasks.push(syncUserDataFromDB());
     }
     await Promise.allSettled(startupTasks);
+    window._startupBootstrapDone = true;
     renderCategories();
     renderRestaurants();
+    renderCategoryPills();
     renderProducts();
     updateCartUI();
     updateWishlistUI();
     renderServiceableCitiesDatalist();
     setupEventListeners();
     initPullToRefresh();
-    if (typeof window.dismissAppLaunchLoader === 'function') {
-        window.dismissAppLaunchLoader();
-    }
-});
-
-window.addEventListener('load', () => {
     if (typeof window.dismissAppLaunchLoader === 'function') {
         window.dismissAppLaunchLoader();
     }
@@ -1618,8 +1628,10 @@ async function fetchRestaurantsFromAPI() {
                     /* cleaned */
 } catch (e) {}
 
-                if (typeof renderRestaurants === 'function') renderRestaurants();
-                if (typeof renderProducts === 'function') renderProducts();
+                if (window._startupBootstrapDone || (window._deliverySettingsLoadedFromApi && window._locationsLoadedFromApi)) {
+                    if (typeof renderRestaurants === 'function') renderRestaurants();
+                    if (typeof renderProducts === 'function') renderProducts();
+                }
                 if (state.activeModalRestaurant && typeof renderRestaurantMenuModalContent === 'function') {
                     renderRestaurantMenuModalContent(state.activeModalRestaurant);
                 }
@@ -1666,8 +1678,10 @@ async function fetchAvailabilityFromAPI() {
                     }
                 });
 
-                if (typeof window.renderRestaurants === 'function') window.renderRestaurants();
-                if (typeof window.renderProducts === 'function') window.renderProducts();
+                if (window._startupBootstrapDone || (window._deliverySettingsLoadedFromApi && window._locationsLoadedFromApi)) {
+                    if (typeof window.renderRestaurants === 'function') window.renderRestaurants();
+                    if (typeof window.renderProducts === 'function') window.renderProducts();
+                }
                 if (state.activeModalRestaurant && typeof window.renderRestaurantMenuModalContent === 'function') {
                     window.renderRestaurantMenuModalContent(state.activeModalRestaurant);
                 }
@@ -1752,10 +1766,13 @@ async function fetchProductsFromAPI() {
 
                 state.products = apiProducts;
                 persistCustomProducts();
-                renderProducts();
-                if (typeof renderCategories === 'function') renderCategories();
-                if (typeof renderCategoryPills === 'function') renderCategoryPills();
-                if (typeof renderRestaurants === 'function') renderRestaurants();
+                // Wait until live delivery settings & village toggles resolve during cold startup so Grocery never flashes before showing Offline
+                if (window._startupBootstrapDone || (window._deliverySettingsLoadedFromApi && window._locationsLoadedFromApi)) {
+                    renderProducts();
+                    if (typeof renderCategories === 'function') renderCategories();
+                    if (typeof renderCategoryPills === 'function') renderCategoryPills();
+                    if (typeof renderRestaurants === 'function') renderRestaurants();
+                }
                 if (state.activeModalRestaurant) renderRestaurantMenuModalContent(state.activeModalRestaurant);
             }
         }
@@ -1821,16 +1838,19 @@ async function fetchLocationsFromAPI() {
                     };
                 });
                 if (typeof state !== 'undefined') state._locationsFetchedFromApi = true;
+                window._locationsLoadedFromApi = true;
                 if (typeof window._restoreNativeLocationIfNeeded === 'function') window._restoreNativeLocationIfNeeded();
                 if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
                 if (typeof renderServiceableCitiesDatalist === 'function') renderServiceableCitiesDatalist();
                 if (typeof renderAdminLocationsList === 'function') renderAdminLocationsList();
                 if (typeof renderHeaderLocationSelector === 'function') renderHeaderLocationSelector();
-                if (typeof renderCategories === 'function') renderCategories();
-                if (typeof renderRestaurants === 'function') renderRestaurants();
-                if (typeof renderCategoryPills === 'function') renderCategoryPills();
-                if (typeof renderProducts === 'function') renderProducts();
-                if (document.body.classList.contains('categories-hub-open') && typeof window.renderFlipkartCategoriesView === 'function') window.renderFlipkartCategoriesView();
+                if (window._startupBootstrapDone || window._deliverySettingsLoadedFromApi) {
+                    if (typeof renderCategories === 'function') renderCategories();
+                    if (typeof renderRestaurants === 'function') renderRestaurants();
+                    if (typeof renderCategoryPills === 'function') renderCategoryPills();
+                    if (typeof renderProducts === 'function') renderProducts();
+                    if (document.body.classList.contains('categories-hub-open') && typeof window.renderFlipkartCategoriesView === 'function') window.renderFlipkartCategoriesView();
+                }
                 if (typeof updateCartUI === 'function') updateCartUI();
             }
         }
@@ -8319,8 +8339,10 @@ async function syncUsersWithAPI() {
 
                 persistRegisteredUsers();
                 if (typeof renderAdminUsersDirectory === 'function') renderAdminUsersDirectory();
-                if (typeof renderRestaurants === 'function') renderRestaurants();
-                if (typeof renderProducts === 'function') renderProducts();
+                if (window._startupBootstrapDone || (window._deliverySettingsLoadedFromApi && window._locationsLoadedFromApi)) {
+                    if (typeof renderRestaurants === 'function') renderRestaurants();
+                    if (typeof renderProducts === 'function') renderProducts();
+                }
             }
         }
     } catch (e) {}
@@ -13405,8 +13427,13 @@ window.playRestaurantBellChime = function() {
     }
 };
 
-// Dispatch native system push notification (visible on desktop screen & mobile lock screen)
+window._isNativeCapacitorApp = function() {
+    return Boolean(typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+};
+
+// Dispatch OS notification ONLY in native Firebase app; browser uses internal audio & in-app alerts
 window.triggerNativeNotification = function(title, body, orderId) {
+    if (!window._isNativeCapacitorApp()) return;
     if (!('Notification' in window)) return;
 
     if (Notification.permission === 'granted') {
@@ -13430,22 +13457,12 @@ window.triggerNativeNotification = function(title, body, orderId) {
         } catch (err) {
             console.warn('Native notification trigger notice:', err);
         }
-    } else if (Notification.permission === 'default') {
-        Notification.requestPermission();
     }
 };
 
-// Request desktop & mobile notification permissions
+// Unlock in-app audio without triggering browser OS push notification permission popups
 window.requestAlertPermissions = async function() {
     getDropzyyAudioContext();
-    if ('Notification' in window && Notification.permission === 'default') {
-        try {
-            const perm = await Notification.requestPermission();
-            if (perm === 'granted') {
-                showToast('✅ Screen Push Notifications Activated!', 'success');
-            }
-        } catch(e) {}
-    }
 };
 
 // Floating on-screen live ringing banner
@@ -13658,23 +13675,17 @@ window._syncAdminOrderSoundBtnUI = function() {
     const txt = document.getElementById('adminOrderSoundUnlockTxt');
     if (!btn || !txt) return;
 
-    const isNative = Boolean(typeof window !== 'undefined' && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-    const notifGranted = isNative || (typeof Notification !== 'undefined' && Notification.permission === 'granted');
+    const isNative = window._isNativeCapacitorApp ? window._isNativeCapacitorApp() : false;
     const audioReady = isNative || (
         !window._dropzyyAudioBlockedPending &&
         Boolean(window._dropzyyAudioUnlocked || (typeof dropzyyAudioCtx !== 'undefined' && dropzyyAudioCtx && dropzyyAudioCtx.state === 'running'))
     );
 
-    if (isOrderSoundEnabled && notifGranted && audioReady) {
+    if (isOrderSoundEnabled && audioReady) {
         btn.style.borderColor = '#10B981';
         btn.style.background = '#ECFDF5';
         btn.style.color = '#047857';
-        txt.textContent = 'Order Sound + Push: ON';
-    } else if (typeof Notification !== 'undefined' && Notification.permission === 'denied' && !isNative) {
-        btn.style.borderColor = '#F59E0B';
-        btn.style.background = '#FFFBEB';
-        btn.style.color = '#92400E';
-        txt.textContent = 'Unblock Browser Push/Sound';
+        txt.textContent = isNative ? 'Order Sound + Firebase: ON' : 'Order Sound: ON';
     } else {
         btn.style.borderColor = '#EF4444';
         btn.style.background = '#FEF2F2';
@@ -13711,17 +13722,20 @@ window.activateAdminOrderSoundAndPush = async function() {
 
     playRestaurantBellChime();
 
-    if (typeof window.subscribeDropzyyPushNotifications === 'function') {
+    if (window._isNativeCapacitorApp && window._isNativeCapacitorApp() && typeof window.subscribeDropzyyPushNotifications === 'function') {
         try {
             await window.subscribeDropzyyPushNotifications(false);
         } catch (_) {}
-    } else if (typeof window.requestAlertPermissions === 'function') {
-        await window.requestAlertPermissions();
     }
 
     window._syncAdminOrderSoundBtnUI();
     if (typeof showToast === 'function') {
-        showToast('🔔 Instant Order Bell Sound & Push Activated!', 'success');
+        showToast(
+            window._isNativeCapacitorApp && window._isNativeCapacitorApp()
+                ? '🔔 Instant Order Bell Sound & Firebase Push Activated!'
+                : '🔔 Instant In-App Order Bell Sound Activated!',
+            'success'
+        );
     }
 };
 
@@ -13861,8 +13875,27 @@ window._bindDropzyySwMessageListener = function() {
 };
 
 window.registerDropzyyServiceWorker = async function() {
+    // Browser Web Push is turned off (Firebase native app + internal alerts only).
+    // Cleanly unsubscribe & remove any old cached browser PushManager subscription.
+    if (!window._isNativeCapacitorApp || !window._isNativeCapacitorApp()) {
+        if ('serviceWorker' in navigator) {
+            try {
+                const regs = await navigator.serviceWorker.getRegistrations();
+                for (const reg of regs) {
+                    try {
+                        if (reg.pushManager) {
+                            const sub = await reg.pushManager.getSubscription();
+                            if (sub) await sub.unsubscribe();
+                        }
+                    } catch (_) {}
+                    try { await reg.unregister(); } catch (_) {}
+                }
+            } catch (_) {}
+        }
+        return null;
+    }
+
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-        console.warn('Web Push / ServiceWorker not supported on this browser.');
         return null;
     }
 
@@ -13870,8 +13903,6 @@ window.registerDropzyyServiceWorker = async function() {
         window._bindDropzyySwMessageListener();
         const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
         try { reg.update().catch(() => {}); } catch (_) {}
-        console.log('Dropzyy ServiceWorker registered successfully:', reg.scope);
-
         return reg;
     } catch (err) {
         console.warn('ServiceWorker registration notice:', err);
@@ -14081,80 +14112,11 @@ window.subscribeDropzyyPushNotifications = async function(isSilent = false) {
         }
     }
 
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    // Browser Web Push is turned OFF: only native Capacitor Android uses Firebase FCM push; browsers use internal alerts
+    if (!isNativeCapacitor) {
         if (!isSilent && typeof showToast === 'function') {
-            showToast('Push notifications not supported on this browser', 'info');
+            showToast('ℹ️ Browser Web Push is off — internal in-app alerts & Firebase mobile app push are active.', 'info');
         }
-        return false;
-    }
-
-    try {
-        let perm = Notification.permission;
-        if (perm === 'default') {
-            if (isSilent) return false;
-            perm = await Notification.requestPermission();
-        }
-        if (perm !== 'granted') {
-            if (!isSilent) showToast('Notification permission denied by browser settings', 'warning');
-            return false;
-        }
-
-        const reg = await window.registerDropzyyServiceWorker();
-        if (!reg) return false;
-
-        // Fetch VAPID public key
-        const keyRes = await fetch(`${(typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api$/, '') : '')}/api/push/vapid-public-key`);
-        if (!keyRes.ok) return false;
-        const keyData = await keyRes.json();
-        const applicationServerKey = urlBase64ToUint8Array(keyData.publicKey);
-
-        let sub = await reg.pushManager.getSubscription();
-        if (sub && !isSilent) {
-            try {
-                await sub.unsubscribe();
-                sub = null;
-            } catch (unsubErr) {
-                console.warn('Old sub unsubscribe notice:', unsubErr);
-            }
-        }
-        if (!sub) {
-            sub = await reg.pushManager.subscribe({
-                userVisibleOnly: true,
-                applicationServerKey: applicationServerKey
-            });
-        }
-
-        dropzyyPushSubscription = sub;
-        const subJson = sub.toJSON();
-
-        // Send to backend with current user role and username
-        const payload = {
-            endpoint: sub.endpoint,
-            keys: {
-                p256dh: subJson.keys.p256dh,
-                auth: subJson.keys.auth
-            },
-            role: (state.currentUser && state.currentUser.role) || 'customer',
-            username: (state.currentUser && state.currentUser.username) || ''
-        };
-
-        const headers = { 'Content-Type': 'application/json' };
-        const token = sessionStorage.getItem('dropzyy_auth_token') || localStorage.getItem('dropzyy_auth_token');
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-
-        await fetch(`${(typeof API_BASE_URL !== 'undefined' ? API_BASE_URL.replace(/\/api$/, '') : '')}/api/push/subscribe`, {
-            method: 'POST',
-            headers: headers,
-            body: JSON.stringify(payload)
-        });
-
-        if (!isSilent) {
-            showToast('✅ Screen-Off Push Notifications Activated!', 'success');
-        }
-        return true;
-    } catch (err) {
-        console.warn('Push subscription notice:', err);
-        if (!isSilent) showToast('Could not enable push: ' + err.message, 'error');
         return false;
     }
 };
@@ -17386,27 +17348,34 @@ window.fetchDeliverySettingsFromAPI = async function() {
                     direct_mandi_open: data.direct_mandi_open !== false,
                     parchi_enabled: data.parchi_enabled !== false
                 };
-                /* cleaned */
+                window._hasCachedDeliverySettings = true;
+                try {
+                    localStorage.setItem('dropzyy_delivery_settings', JSON.stringify(state.deliverySettings));
+                } catch (_) {}
+                window._deliverySettingsLoadedFromApi = true;
                 if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
                 if (typeof window.renderAdminPlatformControls === 'function') window.renderAdminPlatformControls();
-                if (typeof renderRestaurants === 'function') renderRestaurants();
-                if (typeof renderCategories === 'function') renderCategories();
-                if (typeof renderCategoryPills === 'function') renderCategoryPills();
-                if (typeof renderProducts === 'function') renderProducts();
+                if (window._startupBootstrapDone || window._locationsLoadedFromApi) {
+                    if (typeof renderRestaurants === 'function') renderRestaurants();
+                    if (typeof renderCategories === 'function') renderCategories();
+                    if (typeof renderCategoryPills === 'function') renderCategoryPills();
+                    if (typeof renderProducts === 'function') renderProducts();
+                }
                 if (typeof updateCartUI === 'function') updateCartUI();
             }
         }
     } catch (e) {
         console.warn('Could not fetch delivery settings from API:', e);
+    } finally {
+        window._deliverySettingsLoadedFromApi = true;
     }
 };
 
-// Initialize visitor tracking & delivery settings on script execution
+// Track website visit cleanly after initial load without delaying delivery settings
 if (typeof window !== 'undefined') {
     setTimeout(() => {
-        window.trackWebsiteVisit();
-        window.fetchDeliverySettingsFromAPI();
-    }, 500);
+        if (typeof window.trackWebsiteVisit === 'function') window.trackWebsiteVisit();
+    }, 800);
 }
 
 window.openDataAnalyticsModal = async function() {
@@ -22017,48 +21986,14 @@ window.checkCurrentDevicePushStatus = async function() {
         return;
     }
 
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-        if (box) box.style.background = '#FEF2F2';
-        if (box) box.style.borderColor = '#FECACA';
-        if (dot) dot.style.background = '#EF4444';
-        if (title) title.textContent = '❌ Web Push not supported on this browser';
-        if (sub) sub.textContent = 'Please use Google Chrome, Edge, or the Dropzyy Android App';
+    if (!isNativeCapacitor) {
+        if (box) box.style.background = '#F8FAFC';
+        if (box) box.style.borderColor = '#CBD5E1';
+        if (dot) dot.style.background = '#64748B';
+        if (title) title.textContent = 'ℹ️ Browser Web Push is Off';
+        if (sub) sub.textContent = 'Using Firebase Push (Android App) and internal in-app bell alerts only.';
         if (btnReg) btnReg.style.display = 'none';
         return;
-    }
-
-    if (Notification.permission === 'granted') {
-        try {
-            const reg = await navigator.serviceWorker.ready;
-            const subObj = await reg.pushManager.getSubscription();
-            if (subObj) {
-                if (box) box.style.background = '#ECFDF5';
-                if (box) box.style.borderColor = '#A7F3D0';
-                if (dot) dot.style.background = '#10B981';
-                const curUser = (state.currentUser && state.currentUser.username) ? state.currentUser.username : 'admin';
-                if (title) title.textContent = '✅ This Phone/Browser is Subscribed & Active!';
-                if (sub) sub.textContent = `Registered as '@${curUser}' in MongoDB Atlas. Ready to receive push alerts.`;
-                if (btnReg) {
-                    btnReg.textContent = '✓ Already Subscribed';
-                    btnReg.style.background = '#059669';
-                    btnReg.disabled = true;
-                }
-                return;
-            }
-        } catch (e) {}
-    }
-
-    // Default: Not yet subscribed
-    if (box) box.style.background = '#FFFBEB';
-    if (box) box.style.borderColor = '#FDE68A';
-    if (dot) dot.style.background = '#F59E0B';
-    if (title) title.textContent = '⚠️ This Device is NOT Subscribed to Push Alerts Yet';
-    if (sub) sub.textContent = 'Click the button on the right to enable alerts on this phone right now.';
-    if (btnReg) {
-        btnReg.innerHTML = '<i class="fa-solid fa-mobile-screen"></i> Enable Alerts on This Device';
-        btnReg.style.background = '#0284C7';
-        btnReg.disabled = false;
-        btnReg.style.display = 'inline-flex';
     }
 };
 
@@ -22302,19 +22237,15 @@ window.handleSendPushBroadcast = async function(e) {
 // -------------------------------------------------------------
 async function autoEnrollDropzyyUserOnStartup() {
     try {
-        const isNativeCapacitor = typeof window !== 'undefined' && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+        const isNativeCapacitor = window._isNativeCapacitorApp && window._isNativeCapacitorApp();
         if (isNativeCapacitor) {
-            console.log('[DROPZYY] Auto-enrolling native app device for notifications...');
+            console.log('[DROPZYY] Auto-enrolling native app device for Firebase notifications...');
             if (typeof window.subscribeDropzyyPushNotifications === 'function') {
                 window.subscribeDropzyyPushNotifications(true);
             }
-        } else if ('Notification' in window && 'serviceWorker' in navigator) {
-            if (Notification.permission === 'granted') {
-                console.log('[DROPZYY] Permission already granted, auto-syncing push subscription...');
-                if (typeof window.subscribeDropzyyPushNotifications === 'function') {
-                    window.subscribeDropzyyPushNotifications(true);
-                }
-            }
+        } else if (typeof window.registerDropzyyServiceWorker === 'function') {
+            // Browser Web Push is off: silently remove any leftover browser PushManager subscription/SW
+            window.registerDropzyyServiceWorker();
         }
     } catch (e) {
         console.warn('Auto enrollment notice:', e);
