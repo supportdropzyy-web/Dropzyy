@@ -476,11 +476,20 @@ window.isMandiRestrictedView = function() {
 };
 
 window.formatDisplayStoreName = function(rawName, objOrUser = null) {
-    if (objOrUser && typeof objOrUser === 'object' && objOrUser.username && window.isMandiAccountUser(objOrUser)) {
-        return 'Dropzyy';
+    if (objOrUser && typeof objOrUser === 'object') {
+        const pid = String(objOrUser.id || objOrUser.baseProductId || '').trim();
+        if (pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid)) {
+            return 'Dropzyy';
+        }
+        if (objOrUser.username && window.isMandiAccountUser(objOrUser)) {
+            return 'Dropzyy';
+        }
+        if (window.isPlatformDirectName(objOrUser.supplier_name) || window.isPlatformDirectName(objOrUser.supplierName) || window.isPlatformDirectName(objOrUser.supplier_company_name)) {
+            return 'Dropzyy';
+        }
     }
     const s = String(rawName || '').trim();
-    if (!s || window.isPlatformDirectName(s)) {
+    if (!s || window.isPlatformDirectName(s) || /\bsystem\s+admin\b/i.test(s)) {
         return 'Dropzyy';
     }
     return s;
@@ -777,12 +786,24 @@ window.getProductStoreSegment = function(product) {
 
 window.getCanonicalStoreKey = function(productOrStore) {
     if (!productOrStore) return 'dropzyy_direct';
-    const sName = String(productOrStore.supplier_company_name || productOrStore.supplier_name || productOrStore.supplierName || productOrStore.full_name || '').trim();
-    if (String(productOrStore.id || '').toLowerCase() === 'dropzyy_direct' || window.isPlatformDirectName(sName)) {
+    const pid = String(productOrStore.id || productOrStore.baseProductId || '').trim();
+    const sComp = String(productOrStore.supplier_company_name || '').trim();
+    const sSup = String(productOrStore.supplier_name || productOrStore.supplierName || '').trim();
+    const sName = String(sComp || sSup || productOrStore.full_name || '').trim();
+    if (
+        pid.toLowerCase() === 'dropzyy_direct'
+        || pid.startsWith('km_')
+        || /^k([1-9]|1[0-2])$/.test(pid)
+        || window.isMandiAccountUser(productOrStore)
+        || window.isPlatformDirectName(sSup)
+        || window.isPlatformDirectName(sComp)
+        || window.isPlatformDirectName(sName)
+        || /\bsystem\s+admin\b/i.test(sName)
+    ) {
         return 'dropzyy_direct';
     }
     const sup = productOrStore.username ? productOrStore : (typeof getSupplierForProduct === 'function' ? getSupplierForProduct(productOrStore) : null);
-    if (sup && !window.isPlatformDirectName(sup.supplier_company_name || sup.username)) {
+    if (sup && !window.isMandiAccountUser(sup) && !window.isPlatformDirectName(sup.supplier_company_name || sup.username)) {
         return String(sup.username || sup.supplier_company_name || sName).trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
     }
     return sName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'dropzyy_direct';
@@ -1740,9 +1761,9 @@ async function fetchProductsFromAPI() {
                         discount: p.discount || '10% OFF',
                         description: String(p.description || '').replace(/Fresh Mandi stock/gi, 'Dropzyy assured quality'),
                         nutrition: p.nutrition || '',
-                        supplierName: window.formatDisplayStoreName(p.supplier_company_name || p.supplier_name),
-                        supplier_name: window.formatDisplayStoreName(p.supplier_name),
-                        supplier_company_name: p.supplier_company_name ? window.formatDisplayStoreName(p.supplier_company_name) : null,
+                        supplierName: window.formatDisplayStoreName(p.supplier_company_name || p.supplier_name, p),
+                        supplier_name: window.formatDisplayStoreName(p.supplier_name, p),
+                        supplier_company_name: p.supplier_company_name ? window.formatDisplayStoreName(p.supplier_company_name, p) : null,
                         supplier_user_id: p.supplier_user_id || null,
                         supplier_id: p.supplier_id || null,
                         isOnline: (p.is_online !== undefined) ? Boolean(p.is_online) : true,
@@ -4693,24 +4714,23 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
         return;
     }
 
-    // Guard: ₹1 Steal Deal unlock threshold (₹200+ regular items) and single-item quantity cap
+    // Guard: ₹1 Steal Deal unlock threshold (₹200+ regular items in basket) and single-item quantity cap
     if (product.is_deal_item) {
         const dealStatus = window.getCartDealStatus();
-        const sameStoreActive = state.cart.length > 0 && window.getCanonicalStoreKey(state.cart[0]) === window.getCanonicalStoreKey(product);
-        const effRegularSubtotal = sameStoreActive ? dealStatus.regularSubtotal : 0;
+        const effRegularSubtotal = dealStatus.regularSubtotal;
         const reqMin = Math.max(0, Number(product.deal_min_order !== undefined && product.deal_min_order !== null ? product.deal_min_order : 200));
         if (effRegularSubtotal < reqMin) {
             const need = Math.ceil(reqMin - effRegularSubtotal);
-            showToast(`🔒 <strong>Add ₹${need} more regular items</strong> (min ₹${reqMin}) from this store to unlock <strong>${product.title}</strong> for ₹${product.price}! (₹0 Parchi does not count)`, 'warning');
+            showToast(`🔒 <strong>Add ₹${need} more regular items</strong> (min ₹${reqMin}) in your basket to unlock <strong>${product.title}</strong> for ₹${product.price}! (₹0 Parchi does not count)`, 'warning');
             return;
         }
-        const otherDeal = sameStoreActive && dealStatus.dealItems.find(d => String(d.baseProductId || d.id) !== String(product.id));
+        const otherDeal = dealStatus.dealItems.find(d => String(d.baseProductId || d.id) !== String(product.id));
         if (otherDeal) {
             showToast(`Only <strong>1 ₹1 Steal Deal</strong> is allowed per order. Remove "${otherDeal.title}" first to switch.`, 'warning');
             return;
         }
         const maxQ = Math.max(1, Number(product.max_qty_per_order || 1));
-        const curMatch = sameStoreActive ? state.cart.find(ci => String(ci.baseProductId || ci.id) === String(product.id)) : null;
+        const curMatch = state.cart.find(ci => String(ci.baseProductId || ci.id) === String(product.id));
         const curQty = curMatch ? Number(curMatch.qty || 0) : 0;
         if (curQty + quantity > maxQ) {
             showToast(`Limit reached: Max <strong>${maxQ} unit</strong> of '${product.title}' per order!`, 'warning');
@@ -4769,36 +4789,7 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
         }
     };
 
-    // Guard: 1-Store-Per-Basket rule (keeps Kirana & Restaurant orders clean and bill-accurate)
-    if (state.cart.length > 0) {
-        const existingStoreKey = window.getCanonicalStoreKey(state.cart[0]);
-        const newStoreKey = window.getCanonicalStoreKey(product);
-        if (existingStoreKey && newStoreKey && existingStoreKey !== newStoreKey) {
-            const existingStoreLabel = window.formatDisplayStoreName(state.cart[0].supplier_company_name || state.cart[0].supplier_name || (existingStoreKey === 'dropzyy_direct' ? 'Dropzyy' : 'another store'));
-            const newStoreLabel = window.formatDisplayStoreName(product.supplier_company_name || product.supplier_name || (newStoreKey === 'dropzyy_direct' ? 'Dropzyy' : 'this store'));
-            if (typeof showCustomConfirmModal === 'function') {
-                showCustomConfirmModal({
-                    title: 'Replace Basket Items?',
-                    subtitle: '1 Store Per Order Basket',
-                    icon: 'fa-solid fa-basket-shopping',
-                    iconBg: '#ECFDF5',
-                    iconColor: '#059669',
-                    contentHtml: `<div style="font-size:0.9rem;color:#334155;line-height:1.5;">Your basket already has items from <strong>${existingStoreLabel}</strong>.<br><br>Clear current basket and add items from <strong>${newStoreLabel}</strong> instead?</div>`,
-                    cancelText: 'Keep Current',
-                    confirmText: 'Clear & Add',
-                    confirmIcon: 'fa-solid fa-rotate',
-                    confirmBg: '#059669',
-                    onConfirm: async () => {
-                        state.cart = [];
-                        saveCart();
-                        await _commitAddToCart();
-                    }
-                });
-                return;
-            }
-        }
-    }
-
+    // Immediate multi-item add: append cleanly into basket without blocking store-switch popups
     await _commitAddToCart();
 }
 
@@ -5300,34 +5291,73 @@ function updateCartUI() {
                 <button type="button" onclick="window.removeDealItemsFromCart()" style="background: #DC2626; color: #FFF; border: none; border-radius: 6px; padding: 4px 9px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">Remove ₹1 Deal</button>
             </div>
         ` : '';
-        cartItemsContainer.innerHTML = dealWarnHtml + state.cart.map(item => {
-            const rawImg = item.parchi_image || item.image || 'dropzyy-logo.png';
-            const imgSrc = (typeof window._resolveParchiImgUrl === 'function') ? window._resolveParchiImgUrl(rawImg) : rawImg;
-            const thumbAttrs = (typeof window._parchiThumbAttrs === 'function') ? window._parchiThumbAttrs(item, item.title || 'Kirana Parchi') : '';
-            const isDeal = Boolean(item.is_deal_item);
-            const maxDealQ = Math.max(1, Number(item.max_qty_per_order || 1));
-            const atDealCap = isDeal && Number(item.qty || 1) >= maxDealQ;
+        const storeGroups = [];
+        const groupMap = new Map();
+        state.cart.forEach(item => {
+            if (!item) return;
+            const sKey = typeof window.getCanonicalStoreKey === 'function' ? window.getCanonicalStoreKey(item) : 'dropzyy_direct';
+            if (!groupMap.has(sKey)) {
+                const rawLabel = item.supplier_company_name || item.supplier_name || item.supplierName || '';
+                const sLabel = typeof window.formatDisplayStoreName === 'function'
+                    ? window.formatDisplayStoreName(rawLabel, item)
+                    : (rawLabel || 'Dropzyy');
+                const seg = typeof window.getProductStoreSegment === 'function' ? window.getProductStoreSegment(item) : 'kirana';
+                const grp = { key: sKey, label: sLabel, segment: seg, items: [] };
+                groupMap.set(sKey, grp);
+                storeGroups.push(grp);
+            }
+            groupMap.get(sKey).items.push(item);
+        });
+
+        const multiStoreNote = storeGroups.length > 1
+            ? `<div style="font-size:0.78rem; color:#065F46; background:#ECFDF5; border:1px solid #A7F3D0; border-radius:10px; padding:7px 10px; margin-bottom:10px; font-weight:700;"><i class="fa-solid fa-layer-group"></i> ${storeGroups.length} stores combined in your basket • Single checkout</div>`
+            : '';
+
+        cartItemsContainer.innerHTML = dealWarnHtml + multiStoreNote + storeGroups.map(grp => {
+            const grpQty = grp.items.reduce((s, it) => s + Number(it.qty || 1), 0);
+            const grpIcon = grp.key === 'dropzyy_direct'
+                ? 'fa-solid fa-basket-shopping'
+                : (grp.segment === 'kirana' ? 'fa-solid fa-shop' : 'fa-solid fa-utensils');
+            const itemsHtml = grp.items.map(item => {
+                const rawImg = item.parchi_image || item.image || 'dropzyy-logo.png';
+                const imgSrc = (typeof window._resolveParchiImgUrl === 'function') ? window._resolveParchiImgUrl(rawImg) : rawImg;
+                const thumbAttrs = (typeof window._parchiThumbAttrs === 'function') ? window._parchiThumbAttrs(item, item.title || 'Kirana Parchi') : '';
+                const isDeal = Boolean(item.is_deal_item);
+                const maxDealQ = Math.max(1, Number(item.max_qty_per_order || 1));
+                const atDealCap = isDeal && Number(item.qty || 1) >= maxDealQ;
+                return `
+                <div class="cart-item" style="margin-bottom:0; border-radius:0; border:none; border-top:1px solid #F1F5F9; ${isDeal ? 'background: #ECFDF5;' : 'background: #FFFFFF;'}">
+                    <img src="${imgSrc}" alt="${item.title}" class="cart-item-img"${thumbAttrs} onerror="this.src='dropzyy-logo.png'" style="${thumbAttrs ? 'cursor: pointer;' : ''}">
+                    <div class="cart-item-details">
+                        <div class="cart-item-title">${item.title}</div>
+                        ${isDeal ? `<span class="badge" style="background: #10B981; color: #FFFFFF; font-size: 0.68rem; padding: 2px 7px; border-radius: 4px; font-weight: 800; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">⚡ ₹1 DEAL • Max ${maxDealQ}/order</span>` : ''}
+                        ${item.variantName ? `<span class="badge" style="background: #FEF3C7; color: #92400E; font-size: 0.72rem; padding: 2px 7px; border-radius: 4px; font-weight: 700; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">${item.variantName}</span>` : ''}
+                        ${item.parchi_note ? `<div style="font-size: 0.75rem; color: #065F46; background: #ECFDF5; padding: 4px 7px; border-radius: 6px; margin: 3px 0;">📝 ${item.parchi_note.slice(0, 120)}</div>` : ''}
+                        <div class="cart-item-unit">${item.unit || ''}</div>
+                        <div class="cart-item-price">${(item.id === 'kirana_parchi' || String(item.id || '').startsWith('kirana_parchi__')) && Number(item.price || 0) === 0 ? 'Bill on Packing' : `₹${item.price * item.qty}`}</div>
+                    </div>
+                    <div class="cart-qty-controls">
+                        <button class="qty-btn" onclick="updateCartQuantity('${item.id}', -1)">-</button>
+                        <span class="qty-val">${item.qty}</span>
+                        <button class="qty-btn" onclick="updateCartQuantity('${item.id}', 1)" ${atDealCap ? 'disabled style="opacity:0.4; cursor:not-allowed;" title="Max quantity per order reached"' : ''}>+</button>
+                    </div>
+                    <button class="remove-item-btn" onclick="removeFromCart('${item.id}')" title="Remove">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+                `;
+            }).join('');
             return `
-            <div class="cart-item" style="${isDeal ? 'border: 1.5px solid #6EE7B7; background: #ECFDF5;' : ''}">
-                <img src="${imgSrc}" alt="${item.title}" class="cart-item-img"${thumbAttrs} onerror="this.src='dropzyy-logo.png'" style="${thumbAttrs ? 'cursor: pointer;' : ''}">
-                <div class="cart-item-details">
-                    <div class="cart-item-title">${item.title}</div>
-                    ${isDeal ? `<span class="badge" style="background: #10B981; color: #FFFFFF; font-size: 0.68rem; padding: 2px 7px; border-radius: 4px; font-weight: 800; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">⚡ ₹1 DEAL • Max ${maxDealQ}/order</span>` : ''}
-                    ${item.variantName ? `<span class="badge" style="background: #FEF3C7; color: #92400E; font-size: 0.72rem; padding: 2px 7px; border-radius: 4px; font-weight: 700; width: fit-content; margin: 2px 0 3px 0; display: inline-block;">${item.variantName}</span>` : ''}
-                    ${item.parchi_note ? `<div style="font-size: 0.75rem; color: #065F46; background: #ECFDF5; padding: 4px 7px; border-radius: 6px; margin: 3px 0;">📝 ${item.parchi_note.slice(0, 120)}</div>` : ''}
-                    <div class="cart-item-unit">${item.unit || ''}</div>
-                    <div class="cart-item-price">${(item.id === 'kirana_parchi' || String(item.id || '').startsWith('kirana_parchi__')) && Number(item.price || 0) === 0 ? 'Bill on Packing' : `₹${item.price * item.qty}`}</div>
+                <div class="cart-store-group" style="border:1.5px solid #E2E8F0; border-radius:14px; overflow:hidden; margin-bottom:12px; background:#FFFFFF;">
+                    <div class="cart-store-group-head" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:#F8FAFC;">
+                        <span style="font-weight:800; font-size:0.84rem; color:#0F172A; display:inline-flex; align-items:center; gap:7px;">
+                            <i class="${grpIcon}" style="color:#059669;"></i> ${grp.label}
+                        </span>
+                        <span style="font-size:0.72rem; font-weight:700; color:#047857; background:#ECFDF5; border:1px solid #A7F3D0; border-radius:999px; padding:2px 8px;">${grpQty} item${grpQty === 1 ? '' : 's'}</span>
+                    </div>
+                    ${itemsHtml}
                 </div>
-                <div class="cart-qty-controls">
-                    <button class="qty-btn" onclick="updateCartQuantity('${item.id}', -1)">-</button>
-                    <span class="qty-val">${item.qty}</span>
-                    <button class="qty-btn" onclick="updateCartQuantity('${item.id}', 1)" ${atDealCap ? 'disabled style="opacity:0.4; cursor:not-allowed;" title="Max quantity per order reached"' : ''}>+</button>
-                </div>
-                <button class="remove-item-btn" onclick="removeFromCart('${item.id}')" title="Remove">
-                    <i class="fa-solid fa-trash-can"></i>
-                </button>
-            </div>
-        `;
+            `;
         }).join('');
     }
 
@@ -23108,32 +23138,6 @@ window.submitParchiUploadOrder = async function(e) {
         if (typeof openCart === 'function') openCart();
         showToast('Kirana Parchi added to basket! Confirm village & place order.', 'success');
     };
-
-    if (state.cart.length > 0 && window.getCanonicalStoreKey(state.cart[0]) !== window.getCanonicalStoreKey(parchiCartItem)) {
-        if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-basket-shopping"></i> Add Parchi to Basket';
-        }
-        if (typeof showCustomConfirmModal === 'function') {
-            showCustomConfirmModal({
-                title: 'Replace Basket Items?',
-                subtitle: '1 Store Per Order Basket',
-                icon: 'fa-solid fa-basket-shopping',
-                iconBg: '#ECFDF5',
-                iconColor: '#059669',
-                contentHtml: `<div style="font-size:0.9rem;color:#334155;">Replace existing basket items to upload Kirana Parchi for <strong>${storeName}</strong>?</div>`,
-                cancelText: 'Keep Current',
-                confirmText: 'Replace & Add Parchi',
-                confirmBg: '#059669',
-                onConfirm: () => {
-                    state.cart = [];
-                    saveCart();
-                    addParchiNow();
-                }
-            });
-            return;
-        }
-    }
 
     addParchiNow();
 };

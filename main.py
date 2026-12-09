@@ -5134,6 +5134,7 @@ def get_products(
                 res = []
                 for p in m_prods:
                     p_id = str(p.get("id", p.get("_id")))
+                    is_direct_p = _is_direct_mandi_product_record(p_id, p.get("supplier_company_name") or "", p.get("supplier_name") or "")
                     res.append(schemas.ProductResponse(
                         id=p_id,
                         title=str(p.get("title", "")),
@@ -5148,8 +5149,8 @@ def get_products(
                         discount=str(p.get("discount", "10% OFF")),
                         description=str(p.get("description", "")),
                         nutrition=str(p.get("nutrition", "")),
-                        supplier_name="Dropzyy" if _is_platform_direct_name(p.get("supplier_name")) else str(p.get("supplier_name", "Dropzyy")),
-                        supplier_company_name="Dropzyy" if _is_platform_direct_name(p.get("supplier_company_name")) else (str(p.get("supplier_company_name")) if p.get("supplier_company_name") else None),
+                        supplier_name="Dropzyy" if is_direct_p else str(p.get("supplier_name", "Dropzyy")),
+                        supplier_company_name="Dropzyy" if is_direct_p else (str(p.get("supplier_company_name")) if p.get("supplier_company_name") else None),
                         supplier_id=int(p["supplier_id"]) if (p.get("supplier_id") is not None and str(p.get("supplier_id")).isdigit()) else None,
                         supplier_user_id=str(p.get("supplier_user_id")) if p.get("supplier_user_id") else None,
                         is_online=bool(p.get("is_online", True)),
@@ -7102,6 +7103,11 @@ def create_order(
         base_prod_id = str(db_prod.get("id") or item_id)
         base_title = str(db_prod.get("title") or "Item")
         eff_variant = matched_variant or req_variant
+        is_direct_order_item = _is_direct_mandi_product_record(
+            base_prod_id,
+            db_prod.get("supplier_company_name") or "",
+            db_prod.get("supplier_name") or "",
+        )
         clean_item = {
             "id": raw_cid or base_prod_id,
             "baseProductId": base_prod_id,
@@ -7111,8 +7117,8 @@ def create_order(
             "qty": qty,
             "unit": eff_variant or str(db_prod.get("unit") or ""),
             "image": str(db_prod.get("image") or raw_it.get("image") or ""),
-            "supplier_name": str(db_prod.get("supplier_name") or "Dropzyy Direct"),
-            "supplier_company_name": str(db_prod.get("supplier_company_name") or db_prod.get("supplier_name") or "Dropzyy Direct"),
+            "supplier_name": "Dropzyy" if is_direct_order_item else str(db_prod.get("supplier_name") or "Dropzyy Direct"),
+            "supplier_company_name": "Dropzyy" if is_direct_order_item else str(db_prod.get("supplier_company_name") or db_prod.get("supplier_name") or "Dropzyy Direct"),
             "supplier_username": item_sup_uname,
             "supplier_user_id": db_prod.get("supplier_user_id"),
             "store_type": item_st,
