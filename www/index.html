@@ -827,6 +827,18 @@
                     <div id="cartWalletEarnHint" style="font-size: 0.7rem; color: #047857; margin-top: 4px; font-weight: 700;"></div>
                 </div>
 
+                <!-- Local Shopkeeper Partner Wallet Balance Checkout Widget (Full ₹ Balance, No ₹30 Cap) -->
+                <div id="cartPartnerWalletWidget" class="hidden" style="margin: 8px 0; padding: 9px 11px; background: #ECFDF5; border: 1.5px solid #6EE7B7; border-radius: 10px; font-size: 0.78rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                        <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 800; color: #065F46; margin: 0;">
+                            <input type="checkbox" id="cartUsePartnerWalletCheckbox" onchange="window.toggleCheckoutPartnerWalletUsage(this.checked)" style="accent-color: #059669; width: 15px; height: 15px;">
+                            <span>🤝 Use Partner Wallet (<span id="cartPartnerWalletAvailText">₹0</span>)</span>
+                        </label>
+                        <button type="button" onclick="openWalletModal()" style="background:#FFFFFF; border:1px solid #6EE7B7; color:#047857; border-radius:6px; padding:2px 8px; font-size:0.7rem; font-weight:700; cursor:pointer;">Wallet</button>
+                    </div>
+                    <div id="cartPartnerWalletStatusHint" style="font-size: 0.71rem; color: #047857; margin-top: 3px; font-weight: 600;"></div>
+                </div>
+
                 <div class="cart-summary-rows">
                     <div class="summary-row">
                         <span>Items Subtotal</span>
@@ -839,6 +851,10 @@
                     <div class="summary-row hidden" id="walletDiscountRow">
                         <span><i class="fa-solid fa-coins" style="color:#D97706;"></i> Dropzyy Coins</span>
                         <span class="text-success" id="cartWalletDiscount">-₹0</span>
+                    </div>
+                    <div class="summary-row hidden" id="partnerWalletDiscountRow">
+                        <span>🤝 Partner Wallet Balance</span>
+                        <span class="text-success" id="cartPartnerWalletDiscount">-₹0</span>
                     </div>
                     <div class="summary-row">
                         <span id="cartShippingLabel">Delivery Fee</span>
@@ -3388,6 +3404,18 @@
                     </div>
                     <div id="checkoutWalletDetailHint" style="font-size: 0.74rem; color: #78350F; margin-top: 4px; font-weight: 600;"></div>
                 </div>
+
+                <!-- Checkout Partner Wallet Balance Toggle -->
+                <div id="checkoutPartnerWalletBox" class="hidden" style="margin: 8px 0 0; padding: 10px 12px; background: #ECFDF5; border: 1.5px solid #6EE7B7; border-radius: 10px; font-size: 0.82rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 800; color: #065F46; margin: 0;">
+                            <input type="checkbox" id="checkoutUsePartnerWalletCheckbox" onchange="window.toggleCheckoutPartnerWalletUsage(this.checked)" style="accent-color: #059669; width: 17px; height: 17px;">
+                            <span id="checkoutPartnerWalletToggleLabel">🤝 Use Partner Wallet Balance</span>
+                        </label>
+                        <strong id="checkoutPartnerWalletSavingsBadge" style="color: #047857;"></strong>
+                    </div>
+                    <div id="checkoutPartnerWalletDetailHint" style="font-size: 0.74rem; color: #047857; margin-top: 4px; font-weight: 600;"></div>
+                </div>
             </div>
 
             <div class="checkout-final-summary">
@@ -4560,7 +4588,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.26"></script>
+    <script src="app.js?v=8.27"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

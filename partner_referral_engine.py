@@ -648,13 +648,13 @@ def admin_partner_wallet_action(
     return _build_partner_summary_card(existing, db, include_customers=True)
 
 
-def get_partner_wallet_summary_for_user(user_obj: Dict[str, Any], db: Session) -> Dict[str, Any]:
+def get_authenticated_partner_codes_for_user(user_obj: Dict[str, Any], db: Session) -> List[Dict[str, Any]]:
     if not user_obj:
-        return {"has_partner_codes": False, "codes": [], "total_balance_rupees": 0.0, "total_earned_rupees": 0.0, "total_paid_rupees": 0.0}
+        return []
     u_phone = normalize_phone_10(user_obj.get("phone"))
     u_name = str(user_obj.get("username") or "").strip().lower()
     if not u_phone and not u_name:
-        return {"has_partner_codes": False, "codes": [], "total_balance_rupees": 0.0, "total_earned_rupees": 0.0, "total_paid_rupees": 0.0}
+        return []
 
     matched = []
     for c in get_all_partner_codes_raw(db):
@@ -662,8 +662,16 @@ def get_partner_wallet_summary_for_user(user_obj: Dict[str, Any], db: Session) -
             continue
         p_phone = normalize_phone_10(c.get("partner_phone"))
         if (len(u_phone) == 10 and p_phone == u_phone) or (u_name and normalize_code(c.get("code")).lower() == u_name):
-            matched.append(_build_partner_summary_card(c, db, include_customers=False))
+            matched.append(c)
+    return matched
 
+
+def get_partner_wallet_summary_for_user(user_obj: Dict[str, Any], db: Session) -> Dict[str, Any]:
+    raw_matched = get_authenticated_partner_codes_for_user(user_obj, db)
+    if not raw_matched:
+        return {"has_partner_codes": False, "codes": [], "total_balance_rupees": 0.0, "total_earned_rupees": 0.0, "total_paid_rupees": 0.0}
+
+    matched = [_build_partner_summary_card(c, db, include_customers=False) for c in raw_matched]
     total_bal = round(sum(float(x.get("wallet_balance_rupees") or 0.0) for x in matched), 2)
     total_earned = round(sum(float(x.get("total_earned_rupees") or 0.0) for x in matched), 2)
     total_paid = round(sum(float(x.get("total_paid_rupees") or 0.0) for x in matched), 2)
@@ -674,3 +682,90 @@ def get_partner_wallet_summary_for_user(user_obj: Dict[str, Any], db: Session) -
         "total_earned_rupees": total_earned,
         "total_paid_rupees": total_paid,
     }
+
+
+def redeem_partner_wallet_on_order(
+    user_obj: Dict[str, Any],
+    order_id: str,
+    max_payable_rupees: float,
+    db: Session,
+) -> Tuple[float, List[Dict[str, Any]]]:
+    """Spend up to the full Partner Wallet Rupee balance directly on an authenticated user's order."""
+    cap = round(max(0.0, float(max_payable_rupees or 0.0)), 2)
+    if cap <= 0 or not order_id or not user_obj:
+        return 0.0, []
+
+    raw_matched = get_authenticated_partner_codes_for_user(user_obj, db)
+    if not raw_matched:
+        return 0.0, []
+
+    left = cap
+    total_deducted = 0.0
+    deductions: List[Dict[str, Any]] = []
+    actor_uname = str(user_obj.get("username") or "customer").strip() or "customer"
+
+    for c in raw_matched:
+        if left <= 0:
+            break
+        summ = _build_partner_summary_card(c, db, include_customers=False)
+        avail = round(float(summ.get("wallet_balance_rupees") or 0.0), 2)
+        if avail <= 0:
+            continue
+        take = round(min(left, avail), 2)
+        if take <= 0:
+            continue
+        clean_code = normalize_code(c.get("code"))
+        _insert_ledger_txn({
+            "txn_id": f"PWT-ORD-{clean_code}-{uuid.uuid4().hex[:8].upper()}",
+            "partner_code": clean_code,
+            "partner_phone": normalize_phone_10(c.get("partner_phone")),
+            "txn_type": "ORDER_REDEEM",
+            "amount_rupees": -take,
+            "milestone_number": 0,
+            "verified_count_at_txn": int(summ.get("verified_count") or 0),
+            "note": f"Used ₹{take} Partner Wallet on Order #{order_id}",
+            "actor": actor_uname,
+            "created_at": _now_iso(),
+        }, db)
+        deductions.append({"partner_code": clean_code, "amount_rupees": take})
+        total_deducted = round(total_deducted + take, 2)
+        left = round(left - take, 2)
+
+    return total_deducted, deductions
+
+
+def refund_partner_wallet_on_cancel(order_id: str, delivery_info: Dict[str, Any], db: Session) -> float:
+    """Idempotently restore any Partner Wallet balance redeemed on a cancelled order."""
+    str_oid = str(order_id or "").strip()
+    deductions = (delivery_info or {}).get("partner_wallet_deductions") or []
+    if not str_oid or not isinstance(deductions, list) or not deductions:
+        return 0.0
+
+    refunded_total = 0.0
+    for d in deductions:
+        if not isinstance(d, dict):
+            continue
+        clean_code = normalize_code(d.get("partner_code"))
+        amt = round(float(d.get("amount_rupees") or 0.0), 2)
+        if not clean_code or amt <= 0:
+            continue
+        ref_tid = f"PWT-REF-{clean_code}-{str_oid}"
+        existing_txns = _get_ledger_for_code(clean_code, db)
+        if any(str(t.get("txn_id") or "") == ref_tid for t in existing_txns):
+            continue
+        coupon = get_coupon_by_code(clean_code, db, active_only=False) or {}
+        _insert_ledger_txn({
+            "txn_id": ref_tid,
+            "partner_code": clean_code,
+            "partner_phone": normalize_phone_10(coupon.get("partner_phone")),
+            "txn_type": "ORDER_REFUND",
+            "amount_rupees": amt,
+            "milestone_number": 0,
+            "verified_count_at_txn": 0,
+            "note": f"Auto-refund ₹{amt} from cancelled Order #{str_oid}",
+            "actor": "system",
+            "created_at": _now_iso(),
+        }, db)
+        refunded_total = round(refunded_total + amt, 2)
+
+    return refunded_total

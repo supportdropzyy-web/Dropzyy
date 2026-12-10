@@ -6376,6 +6376,7 @@ def cancel_order(
         try:
             wallet_engine.handle_order_cancellation_wallet(str_order_id, o_deliv, order_owner_uid, db)
             partner_referral_engine.handle_order_cancelled(str_order_id, db)
+            partner_referral_engine.refund_partner_wallet_on_cancel(str_order_id, o_deliv, db)
         except Exception as w_canc_err:
             print(f"[WALLET CANCEL HANDLE ERR]: {w_canc_err}")
         try:
@@ -6553,6 +6554,7 @@ def update_order_status(order_id: str, payload: dict, db: Session = Depends(get_
             try:
                 wallet_engine.handle_order_cancellation_wallet(str(order_id), delivery_info, o_owner, db)
                 partner_referral_engine.handle_order_cancelled(str(order_id), db)
+                partner_referral_engine.refund_partner_wallet_on_cancel(str(order_id), delivery_info, db)
             except Exception as w_sc_err:
                 print(f"[WALLET STATUS CANCEL ERR]: {w_sc_err}")
             caller_role = str((_caller or {}).get("role", "")).lower()
@@ -7309,15 +7311,40 @@ def create_order(
                 resolved_user_id, clean_order_id, w_quote, db
             )
 
-    w_cfg_ord = wallet_engine.get_wallet_config(db)
-    est_pending_earn = wallet_engine.estimate_order_earn_coins(
-        sanitized_items, computed_discount + wallet_discount, w_cfg_ord
-    ) if (resolved_user_id and w_cfg_ord.get("is_enabled", True)) else 0
-
-    # 6. Compute shipping & authoritative grand total server-side
+    # 6. Compute shipping, optional Partner Wallet Rupee deduction, and authoritative grand total server-side
     fee_basis_subtotal = computed_subtotal if computed_subtotal > 0 else (1.0 if has_parchi_order else 0.0)
     computed_shipping = _compute_server_delivery_fee(fee_basis_subtotal, total_qty, matched_loc, db)
-    computed_total = round(max(0.0, computed_subtotal - computed_discount - wallet_discount + (computed_shipping if (computed_subtotal > 0 or has_parchi_order) else 0.0)), 2)
+    pre_partner_total = round(max(0.0, computed_subtotal - computed_discount - wallet_discount + (computed_shipping if (computed_subtotal > 0 or has_parchi_order) else 0.0)), 2)
+
+    use_partner_wallet = _parse_bool_flag(del_dict.get("use_partner_wallet") if "use_partner_wallet" in del_dict else del_dict.get("usePartnerWallet"), False)
+    partner_wallet_discount = 0.0
+    partner_wallet_deductions: List[Dict[str, Any]] = []
+    if use_partner_wallet:
+        if not resolved_user_id:
+            raise HTTPException(status_code=401, detail="Please sign in to use your Shopkeeper Partner Wallet.")
+        auth_u_dict: Dict[str, Any] = {"username": resolved_user_id, "phone": (token_user or {}).get("phone")}
+        sq_auth_u = db.query(models.User).filter(models.User.username == resolved_user_id).first()
+        if sq_auth_u:
+            auth_u_dict["phone"] = sq_auth_u.phone or auth_u_dict.get("phone")
+        elif mongo_db.is_mongo_active():
+            m_auth_u = mongo_db.mongo_find_user(resolved_user_id)
+            if m_auth_u:
+                auth_u_dict["phone"] = m_auth_u.get("phone") or auth_u_dict.get("phone")
+        partner_wallet_discount, partner_wallet_deductions = partner_referral_engine.redeem_partner_wallet_on_order(
+            user_obj=auth_u_dict,
+            order_id=clean_order_id,
+            max_payable_rupees=pre_partner_total,
+            db=db,
+        )
+        if partner_wallet_discount <= 0:
+            raise HTTPException(status_code=400, detail="No spendable Partner Wallet balance available on this account.")
+
+    computed_total = round(max(0.0, pre_partner_total - partner_wallet_discount), 2)
+
+    w_cfg_ord = wallet_engine.get_wallet_config(db)
+    est_pending_earn = wallet_engine.estimate_order_earn_coins(
+        sanitized_items, computed_discount + wallet_discount + partner_wallet_discount, w_cfg_ord
+    ) if (resolved_user_id and w_cfg_ord.get("is_enabled", True)) else 0
 
     authoritative_delivery = {
         **del_dict,
@@ -7333,6 +7360,9 @@ def create_order(
         "wallet_used_buckets": wallet_used_buckets,
         "wallet_pending_earn_coins": est_pending_earn,
         "use_wallet_coins": bool(wallet_coins_used > 0),
+        "use_partner_wallet": bool(partner_wallet_discount > 0),
+        "partner_wallet_discount": partner_wallet_discount,
+        "partner_wallet_deductions": partner_wallet_deductions,
         "shipping": computed_shipping,
         "coupon_code": validated_coupon_code,
         "couponCode": validated_coupon_code,
@@ -7409,7 +7439,7 @@ def create_order(
                 order_id=new_order.id,
                 user_key=resolved_user_id,
                 items=sanitized_items,
-                total_discount_rupees=computed_discount + wallet_discount,
+                total_discount_rupees=computed_discount + wallet_discount + partner_wallet_discount,
                 db=db,
             )
             if created_earn != est_pending_earn:
