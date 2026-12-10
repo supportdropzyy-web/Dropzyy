@@ -1546,13 +1546,10 @@ const wishlistContainer = document.getElementById('wishlistContainer');
 document.addEventListener('DOMContentLoaded', async () => {
     try {
         const urlParams = new URLSearchParams(window.location.search || '');
-        const urlRef = (urlParams.get('ref') || urlParams.get('coupon') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-        if (urlRef) {
-            sessionStorage.setItem('dropzyy_pending_ref_code', urlRef);
-            const regRefEl = document.getElementById('regReferralCode');
-            if (regRefEl) regRefEl.value = urlRef;
+        const urlCoupon = (urlParams.get('coupon') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        if (urlCoupon) {
             const pInputEl = document.getElementById('promoInput');
-            if (pInputEl) pInputEl.value = urlRef;
+            if (pInputEl) pInputEl.value = urlCoupon;
         }
     } catch (e) {}
     updateUserAuthUI();
@@ -6501,9 +6498,6 @@ window.renderAdminPartnerCodesList = function() {
                         <i class="fa-solid fa-pen"></i> Edit ₹/%
                     </button>
                     ${bal > 0 ? `<button type="button" class="btn btn-sm" onclick="openPartnerPayoutPrompt('${safeCode}', ${bal})" style="background:#D97706; color:#FFFFFF; border:none; padding:5px 9px; border-radius:7px; font-size:0.74rem; font-weight:700;">₹ Mark Paid</button>` : ''}
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="copyPartnerInviteLink('${safeCode}')" title="Copy Share Link" style="padding:5px 8px; font-size:0.74rem;">
-                        <i class="fa-solid fa-share-nodes"></i>
-                    </button>
                     <button type="button" class="btn btn-secondary btn-sm text-danger" onclick="deletePartnerCode('${safeCode}')" title="Delete" style="padding:5px 8px; font-size:0.74rem;">
                         <i class="fa-solid fa-trash"></i>
                     </button>
@@ -6701,17 +6695,6 @@ window.deletePartnerCode = async function(code) {
             await Promise.all([window.fetchAdminPartnerCodes(), fetchCouponsFromAPI()]);
         }
     } catch (e) {}
-};
-
-window.copyPartnerInviteLink = function(code) {
-    const link = `https://www.dropzyy.in/?ref=${encodeURIComponent(code)}`;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(link).then(() => {
-            showToast(`📋 Copied invite link for <strong>${code}</strong>!`, 'success');
-        }).catch(() => showToast(link, 'info'));
-    } else {
-        showToast(link, 'info');
-    }
 };
 
 window.toggleCouponTargetUserField = function(val) {
@@ -22325,7 +22308,7 @@ window._routeNotificationDeepLink = function(targetOrData) {
         const modeParam = (params.get('mode') || '').trim().toLowerCase();
         const categoryParam = (params.get('category') || '').trim();
         const productParam = (params.get('product') || '').trim();
-        const couponParam = (params.get('coupon') || params.get('ref') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        const couponParam = (params.get('coupon') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
         const openLiveOrderParam = (params.get('open_live_order') || '').trim();
         const openWalletParam = (params.get('open_wallet') || '').trim();
         const isOrderIdReal = rawOrderId && !rawOrderId.startsWith('ADMIN-ALERT') && !rawOrderId.startsWith('TEST-');
@@ -22342,15 +22325,9 @@ window._routeNotificationDeepLink = function(targetOrData) {
         if (couponParam) {
             try {
                 sessionStorage.setItem('dropzyy_pending_coupon', couponParam);
-                sessionStorage.setItem('dropzyy_pending_ref_code', couponParam);
             } catch (e) {}
             const promoInput = document.getElementById('promoInput') || document.getElementById('promoCodeInput');
             if (promoInput) promoInput.value = couponParam;
-            const regRefEl = document.getElementById('regReferralCode');
-            if (regRefEl) regRefEl.value = couponParam;
-            if (typeof window._autoApplySavedReferralCouponIfReady === 'function') {
-                window._autoApplySavedReferralCouponIfReady(couponParam);
-            }
             if (typeof showToast === 'function') {
                 showToast(`🎟️ Offer code <strong>${couponParam}</strong> ready at checkout!`, 'success');
             }
@@ -24143,8 +24120,6 @@ window.openWalletModal = async function() {
                     const curP = Number(pc.progress_current !== undefined ? pc.progress_current : vCnt);
                     const pct = Math.min(100, Math.round((curP / target) * 100));
                     const offerTxt = window._formatPartnerOfferText ? window._formatPartnerOfferText(pc) : (pc.description || '');
-                    const shareLink = `https://www.dropzyy.in/?ref=${encodeURIComponent(pc.code)}`;
-                    const waText = encodeURIComponent(`Order food & groceries on Dropzyy using my shop code *${pc.code}* (${offerTxt})! ${shareLink}`);
                     return `
                     <div class="partner-code-card" style="margin-bottom:8px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -24152,10 +24127,12 @@ window.openWalletModal = async function() {
                                 <div style="font-weight:900; font-size:0.98rem; color:#065F46;">Code: ${pc.code} <span style="font-weight:700; color:#334155; font-size:0.84rem;">• ${pc.partner_shop_name || ''}</span></div>
                                 <div style="font-size:0.75rem; color:#047857; font-weight:700;">Customer Offer: ${offerTxt}</div>
                             </div>
-                            <div style="display:flex; gap:6px;">
-                                <button type="button" class="btn btn-secondary btn-sm" onclick="copyPartnerInviteLink('${String(pc.code).replace(/'/g, "\\'")}')"><i class="fa-solid fa-copy"></i> Copy Link</button>
-                                <a href="https://wa.me/?text=${waText}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="background:#16A34A; border:none;"><i class="fa-brands fa-whatsapp"></i> Share</a>
-                            </div>
+                            <span style="background:#ECFDF5; color:#047857; border:1px solid #A7F3D0; border-radius:999px; padding:3px 9px; font-size:0.7rem; font-weight:800;">
+                                Own Wallet Use Only
+                            </span>
+                        </div>
+                        <div style="font-size:0.73rem; color:#64748B;">
+                            Connect customers at your shop to earn. Your ₹ balance can only be used on your own orders.
                         </div>
                         <div>
                             <div style="display:flex; justify-content:space-between; font-size:0.78rem; font-weight:700; margin-bottom:4px;">
