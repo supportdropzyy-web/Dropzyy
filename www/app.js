@@ -1544,6 +1544,17 @@ const wishlistContainer = document.getElementById('wishlistContainer');
 
 // 4. INITIALIZATION
 document.addEventListener('DOMContentLoaded', async () => {
+    try {
+        const urlParams = new URLSearchParams(window.location.search || '');
+        const urlRef = (urlParams.get('ref') || urlParams.get('coupon') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        if (urlRef) {
+            sessionStorage.setItem('dropzyy_pending_ref_code', urlRef);
+            const regRefEl = document.getElementById('regReferralCode');
+            if (regRefEl) regRefEl.value = urlRef;
+            const pInputEl = document.getElementById('promoInput');
+            if (pInputEl) pInputEl.value = urlRef;
+        }
+    } catch (e) {}
     updateUserAuthUI();
     if (typeof window.syncGroceryModeBanner === 'function') window.syncGroceryModeBanner();
     if (typeof renderCategoryPills === 'function') renderCategoryPills();
@@ -1819,23 +1830,31 @@ async function fetchCouponsFromAPI() {
             if (Array.isArray(data)) {
                 state.coupons = data.map(c => {
                     const discountType = (c.discount_type || (c.discount_percent ? 'percent' : 'flat')).toLowerCase();
-                    const discountVal = parseFloat(c.discount_value !== undefined && c.discount_value !== null ? c.discount_value : (c.discount_percent || c.discount || 10));
+                    const rawVal = (c.discount_value !== undefined && c.discount_value !== null) ? c.discount_value : (c.discount_percent || c.discount || 0);
+                    const discountVal = parseFloat(rawVal);
                     return {
                         id: String(c.id),
                         code: String(c.code).toUpperCase(),
                         discount_type: discountType,
-                        discount_value: discountVal,
-                        discount: discountVal,
+                        discount_value: Number.isFinite(discountVal) ? discountVal : 0,
+                        discount: Number.isFinite(discountVal) ? discountVal : 0,
+                        max_discount: parseFloat(c.max_discount || 0) || 0,
                         min_order: parseFloat(c.min_order || 0),
                         usage_limit: c.usage_limit || 'unlimited',
                         used_by: Array.isArray(c.used_by) ? c.used_by : [],
                         target: c.target || 'everyone',
                         targetUser: c.target_user || c.targetUser || '',
                         target_user: c.target_user || c.targetUser || '',
-                        description: c.description || ''
+                        description: c.description || '',
+                        is_partner_code: Boolean(c.is_partner_code),
+                        partner_shop_name: c.partner_shop_name || '',
+                        offer_enabled: c.offer_enabled !== false
                     };
                 });
                 if (typeof renderAdminCouponsList === 'function') renderAdminCouponsList();
+                if (typeof window._autoApplySavedReferralCouponIfReady === 'function') {
+                    window._autoApplySavedReferralCouponIfReady();
+                }
             }
         }
     } catch (err) {}
@@ -4774,6 +4793,9 @@ async function addToCart(productId, quantity = 1, variantIndex = null) {
             });
         }
         updateCartUI();
+        if (!window._userManuallyRemovedCoupon && typeof window._autoApplySavedReferralCouponIfReady === 'function') {
+            window._autoApplySavedReferralCouponIfReady();
+        }
 
         const addedName = variantName ? `${product.title} (${variantName})` : product.title;
         showToast(`Added <strong>${addedName}</strong> to cart!`, 'success');
@@ -4928,22 +4950,34 @@ window.calculateCouponDiscount = function(subtotal) {
         return 0;
     }
     const c = state.appliedCoupon;
+    if (c.is_partner_code && c.offer_enabled === false) {
+        return 0;
+    }
     const minOrder = parseFloat(c.min_order || 0);
     if (minOrder > 0 && subtotal < minOrder) {
         return 0;
     }
     const dType = (c.discount_type || 'flat').toLowerCase();
     const dVal = parseFloat(c.discount_value !== undefined && c.discount_value !== null ? c.discount_value : (c.discount || 0));
+    if (dType === 'none' || !Number.isFinite(dVal) || dVal <= 0) {
+        return 0;
+    }
     let discount = 0;
     if (dType === 'flat') {
         discount = Math.min(discountBase, Math.round(dVal));
     } else {
-        discount = Math.min(discountBase, Math.round(discountBase * (dVal / 100)));
+        discount = Math.round(discountBase * (dVal / 100));
+        const maxCap = parseFloat(c.max_discount || 0);
+        if (maxCap > 0) {
+            discount = Math.min(discount, Math.round(maxCap));
+        }
+        discount = Math.min(discountBase, discount);
     }
     return Math.max(0, discount);
 };
 
 window.removeAppliedCoupon = function() {
+    window._userManuallyRemovedCoupon = true;
     state.appliedCoupon = null;
     state.promoDiscount = 0;
     const promoInput = document.getElementById('promoInput');
@@ -5162,8 +5196,15 @@ function updateCartUI() {
             if (tagWrap) {
                 tagWrap.classList.remove('hidden');
                 if (tagCode) tagCode.textContent = c.code;
-                const dText = (c.discount_type === 'flat' ? `₹${c.discount_value} OFF` : `${c.discount_value}% OFF`);
-                if (tagDiscount) tagDiscount.textContent = `(-₹${discountAmount} | ${dText})`;
+                if (tagDiscount) {
+                    if (c.is_partner_code && (c.offer_enabled === false || c.discount_type === 'none' || discountAmount <= 0)) {
+                        const shopLbl = c.partner_shop_name ? ` • ${c.partner_shop_name}` : '';
+                        tagDiscount.textContent = `(Partner Code Linked${shopLbl})`;
+                    } else {
+                        const dText = (c.discount_type === 'flat' ? `₹${c.discount_value} OFF` : `${c.discount_value}% OFF`);
+                        tagDiscount.textContent = `(-₹${discountAmount} | ${dText})`;
+                    }
+                }
             }
         }
     } else if (state.promoDiscount > 0) {
@@ -6134,8 +6175,13 @@ window.handleRegisterSubmit = async function(e) {
         return;
     }
 
+    const refCodeEl = document.getElementById('regReferralCode');
+    let pendingRef = '';
+    try { pendingRef = sessionStorage.getItem('dropzyy_pending_ref_code') || ''; } catch (err) {}
+    const referralCode = (refCodeEl && refCodeEl.value.trim()) ? refCodeEl.value.trim().toUpperCase() : pendingRef;
+
     // Public accounts are strictly registered as customer; supplier accounts can only be created by Admin
-    await registerUser(email, otp, password, fullName, 'customer', '', cleanPhone, '');
+    await registerUser(email, otp, password, fullName, 'customer', '', cleanPhone, '', referralCode);
 };
 
 // Profile & Address Modal Handlers
@@ -6245,20 +6291,408 @@ async function saveProfileAddress(e) {
     showToast('Delivery address saved & updated successfully!', 'success');
 }
 
-// Admin Coupon Management
-window.openAdminCouponsModal = async function() {
+// Admin Coupon & Local Shopkeeper Codes Management
+window.openAdminCouponsModal = async function(defaultTab = 'coupons') {
     if (!state.currentUser || (state.currentUser.role !== 'admin' && state.currentUser.role !== 'sub_admin')) {
         showToast('Access restricted to Administrators', 'info');
         return;
     }
     closeModals();
-    await fetchCouponsFromAPI();
-    renderAdminCouponsList();
+    const targetTab = defaultTab === 'partners' ? 'partners' : 'coupons';
+    window.switchAdminCouponsTab(targetTab);
     if (typeof toggleCouponDiscountTypeFields === 'function') toggleCouponDiscountTypeFields('flat');
+    if (typeof togglePartnerDiscountFields === 'function') togglePartnerDiscountFields((document.getElementById('partnerDiscountTypeSelect') || {}).value || 'flat');
     const overlay = document.getElementById('adminCouponsOverlay');
     const modal = document.getElementById('adminCouponsModal');
     if (overlay) overlay.classList.add('active');
     if (modal) modal.classList.add('active');
+    if (targetTab === 'partners') {
+        await window.fetchAdminPartnerCodes();
+    } else {
+        await fetchCouponsFromAPI();
+        renderAdminCouponsList();
+    }
+};
+
+window.switchAdminCouponsTab = function(tab) {
+    const isPartner = tab === 'partners';
+    const stdTab = document.getElementById('adminStandardCouponsTab');
+    const partTab = document.getElementById('adminPartnerCodesTab');
+    const btnStd = document.getElementById('btnAdminCouponsTab');
+    const btnPart = document.getElementById('btnAdminPartnerCodesTab');
+    if (stdTab) stdTab.classList.toggle('hidden', isPartner);
+    if (partTab) partTab.classList.toggle('hidden', !isPartner);
+    if (btnStd) btnStd.classList.toggle('active', !isPartner);
+    if (btnPart) btnPart.classList.toggle('active', isPartner);
+    if (isPartner) {
+        if (typeof togglePartnerDiscountFields === 'function') {
+            togglePartnerDiscountFields((document.getElementById('partnerDiscountTypeSelect') || {}).value || 'flat');
+        }
+        window.fetchAdminPartnerCodes();
+    } else {
+        fetchCouponsFromAPI().then(() => { if (typeof renderAdminCouponsList === 'function') renderAdminCouponsList(); });
+    }
+};
+
+window._adminPartnerCodesCache = window._adminPartnerCodesCache || [];
+
+window.togglePartnerDiscountFields = function(type) {
+    const cleanType = (type || 'flat').toLowerCase();
+    const valGrp = document.getElementById('partnerDiscountValueGroup');
+    const maxGrp = document.getElementById('partnerMaxDiscountGroup');
+    const valLbl = document.getElementById('partnerDiscountValueLabel');
+    const valInp = document.getElementById('partnerDiscountValueInput');
+    const presets = document.getElementById('partnerDiscountPresets');
+
+    if (cleanType === 'none') {
+        if (valGrp) valGrp.classList.add('hidden');
+        if (maxGrp) maxGrp.classList.add('hidden');
+        if (valInp) valInp.value = 0;
+        return;
+    }
+    if (valGrp) valGrp.classList.remove('hidden');
+    if (cleanType === 'percent') {
+        if (maxGrp) maxGrp.classList.remove('hidden');
+        if (valLbl) valLbl.innerHTML = '<strong>Offer Percentage (% OFF)</strong>';
+        if (valInp) {
+            valInp.placeholder = 'Enter ANY % (e.g. 5, 10, 15, 25)';
+            valInp.max = 100;
+        }
+        if (presets) {
+            presets.innerHTML = [5, 10, 15, 20, 25].map(v => `<button type="button" class="btn-preset-pill" onclick="setPartnerDiscountPreset(${v})">${v}%</button>`).join('');
+        }
+    } else {
+        if (maxGrp) maxGrp.classList.add('hidden');
+        if (valLbl) valLbl.innerHTML = '<strong>Offer Amount (₹ Rupees OFF)</strong>';
+        if (valInp) {
+            valInp.placeholder = 'Enter ANY ₹ (e.g. 15, 20, 35, 50)';
+            valInp.removeAttribute('max');
+        }
+        if (presets) {
+            presets.innerHTML = [15, 20, 30, 50, 100].map(v => `<button type="button" class="btn-preset-pill" onclick="setPartnerDiscountPreset(${v})">₹${v}</button>`).join('');
+        }
+    }
+};
+
+window.setPartnerDiscountPreset = function(val) {
+    const inp = document.getElementById('partnerDiscountValueInput');
+    if (inp) { inp.value = val; inp.focus(); }
+};
+window.setPartnerTargetPreset = function(val) {
+    const inp = document.getElementById('partnerMilestoneTargetInput');
+    if (inp) { inp.value = val; inp.focus(); }
+};
+window.setPartnerRewardPreset = function(val) {
+    const inp = document.getElementById('partnerMilestoneRewardInput');
+    if (inp) { inp.value = val; inp.focus(); }
+};
+
+window.fetchAdminPartnerCodes = async function() {
+    const listEl = document.getElementById('adminPartnerCodesList');
+    if (listEl) listEl.innerHTML = '<div style="padding:14px; text-align:center; color:#64748B; font-size:0.84rem;"><i class="fa-solid fa-circle-notch fa-spin"></i> Loading Shopkeeper Codes...</div>';
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/partner-codes`, { headers: window._getWalletAuthHeaders ? window._getWalletAuthHeaders() : {} }, 12000);
+        if (res && res.ok) {
+            const data = await res.json();
+            window._adminPartnerCodesCache = Array.isArray(data) ? data : [];
+            window.renderAdminPartnerCodesList();
+        } else if (listEl) {
+            listEl.innerHTML = '<div style="padding:12px; color:#DC2626; font-size:0.84rem;">Could not load shopkeeper codes.</div>';
+        }
+    } catch (e) {
+        if (listEl) listEl.innerHTML = '<div style="padding:12px; color:#DC2626; font-size:0.84rem;">Connection error loading shopkeeper codes.</div>';
+    }
+};
+
+window._formatPartnerOfferText = function(c) {
+    if (!c) return 'None (₹0)';
+    const dType = (c.discount_type || 'none').toLowerCase();
+    const dVal = Number(c.discount_value || 0);
+    if (!c.offer_enabled || dType === 'none' || dVal <= 0) {
+        return c.offer_enabled === false ? 'Offer OFF (₹0 Tracking)' : '₹0 Tracking Only';
+    }
+    if (dType === 'flat') return `Flat ₹${dVal} OFF`;
+    const capTxt = Number(c.max_discount || 0) > 0 ? ` (Max ₹${c.max_discount})` : '';
+    return `${dVal}% OFF${capTxt}`;
+};
+
+window.renderAdminPartnerCodesList = function() {
+    const listEl = document.getElementById('adminPartnerCodesList');
+    if (!listEl) return;
+    const rows = window._adminPartnerCodesCache || [];
+    if (rows.length === 0) {
+        listEl.innerHTML = '<div style="padding:16px; text-align:center; background:#F8FAFC; border:1px dashed #CBD5E1; border-radius:12px; color:#64748B; font-size:0.85rem;">No local shopkeeper codes yet. Add a local Kirana / Medical / Mobile shop above!</div>';
+        return;
+    }
+
+    listEl.innerHTML = rows.map(c => {
+        const vCount = Number(c.verified_count || 0);
+        const pCount = Number(c.pending_count || 0);
+        const target = Math.max(1, Number(c.progress_target || c.milestone_target || 20));
+        const curProg = Number(c.progress_current !== undefined ? c.progress_current : (c.repeat_milestone ? (vCount % target) : Math.min(vCount, target)));
+        const pct = Math.min(100, Math.round((curProg / target) * 100));
+        const rewardRs = Number(c.milestone_reward_rupees || 500);
+        const earned = Number(c.total_earned_rupees || 0);
+        const paid = Number(c.total_paid_rupees || 0);
+        const bal = Number(c.wallet_balance_rupees || 0);
+        const offerOn = c.offer_enabled !== false;
+        const offerLabel = window._formatPartnerOfferText(c);
+        const minOrderTxt = Number(c.min_order || 0) > 0 ? `Min ₹${c.min_order}` : 'Any Order';
+        const safeCode = String(c.code || '').replace(/'/g, "\\'");
+
+        return `
+        <div class="partner-code-card">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
+                <div>
+                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                        <span style="background:#ECFDF5; color:#065F46; border:1.5px solid #6EE7B7; padding:3px 10px; border-radius:8px; font-weight:900; font-size:0.95rem; letter-spacing:0.5px;">${c.code}</span>
+                        <strong style="font-size:0.95rem; color:#0F172A;">${c.partner_shop_name || 'Local Shop'}</strong>
+                        <span style="font-size:0.78rem; color:#64748B;">• ${c.partner_name || ''}${c.partner_city ? ` (${c.partner_city})` : ''}</span>
+                    </div>
+                    <div style="font-size:0.75rem; color:#475569; margin-top:4px; display:flex; gap:8px; flex-wrap:wrap;">
+                        ${c.partner_phone ? `<span><i class="fa-solid fa-phone text-primary"></i> ${c.partner_phone}</span>` : ''}
+                        ${c.partner_upi ? `<span><i class="fa-solid fa-indian-rupee-sign text-warning"></i> ${c.partner_upi}</span>` : ''}
+                        <span><i class="fa-solid fa-cart-shopping"></i> ${minOrderTxt}</span>
+                        <span>${c.usage_limit === 'once_per_user' ? '🔒 1-Time/Cust' : '🔄 Unlimited Uses'}</span>
+                    </div>
+                </div>
+                <span class="partner-offer-pill ${offerOn ? 'is-on' : 'is-off'}">
+                    <i class="fa-solid ${offerOn ? 'fa-circle-check' : 'fa-pause-circle'}"></i> ${offerLabel}
+                </span>
+            </div>
+
+            <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:9px 11px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:0.78rem; font-weight:700; margin-bottom:5px; flex-wrap:wrap;">
+                    <span style="color:#0F172A;">Verified Delivered: <strong style="color:#059669;">${vCount}</strong> (Milestone: ${curProg}/${target} for ₹${rewardRs})</span>
+                    <span style="color:#B45309;">Pending Orders: ${pCount} • ${c.repeat_milestone ? 'Repeat' : 'One-Time'}</span>
+                </div>
+                <div class="partner-progress-track"><div class="partner-progress-fill" style="width:${pct}%;"></div></div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; background:#ECFDF5; border:1px solid #A7F3D0; border-radius:10px; padding:8px 11px;">
+                <div style="font-size:0.8rem; color:#065F46; font-weight:700;">
+                    Wallet Balance: <strong style="font-size:0.96rem;">₹${bal}</strong>
+                    <span style="font-size:0.74rem; color:#047857;">(Earned ₹${earned} • Paid ₹${paid})</span>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm" onclick="togglePartnerOfferLive('${safeCode}', ${!offerOn})" style="background:${offerOn ? '#FEF2F2' : '#059669'}; color:${offerOn ? '#B91C1C' : '#FFFFFF'}; border:1px solid ${offerOn ? '#FECACA' : '#059669'}; padding:5px 9px; border-radius:7px; font-size:0.74rem; font-weight:700;">
+                        ${offerOn ? '⏸ Offer OFF' : '▶ Offer ON'}
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="editPartnerCode('${safeCode}')" style="padding:5px 9px; font-size:0.74rem; font-weight:700;">
+                        <i class="fa-solid fa-pen"></i> Edit ₹/%
+                    </button>
+                    ${bal > 0 ? `<button type="button" class="btn btn-sm" onclick="openPartnerPayoutPrompt('${safeCode}', ${bal})" style="background:#D97706; color:#FFFFFF; border:none; padding:5px 9px; border-radius:7px; font-size:0.74rem; font-weight:700;">₹ Mark Paid</button>` : ''}
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="copyPartnerInviteLink('${safeCode}')" title="Copy Share Link" style="padding:5px 8px; font-size:0.74rem;">
+                        <i class="fa-solid fa-share-nodes"></i>
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm text-danger" onclick="deletePartnerCode('${safeCode}')" title="Delete" style="padding:5px 8px; font-size:0.74rem;">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+        </div>`;
+    }).join('');
+};
+
+window.handleSavePartnerCodeSubmit = async function(e) {
+    if (e) e.preventDefault();
+    const editCode = (document.getElementById('partnerEditModeCode') || {}).value || '';
+    const isEdit = Boolean(editCode.trim());
+
+    const pName = ((document.getElementById('partnerNameInput') || {}).value || '').trim();
+    const pShop = ((document.getElementById('partnerShopInput') || {}).value || '').trim();
+    const pPhone = ((document.getElementById('partnerPhoneInput') || {}).value || '').replace(/\D/g, '').slice(-10);
+    const pCity = ((document.getElementById('partnerCityInput') || {}).value || '').trim();
+    const pUpi = ((document.getElementById('partnerUpiInput') || {}).value || '').trim();
+    const pCode = (((document.getElementById('partnerCodeInput') || {}).value || '').trim().toUpperCase()).replace(/[^A-Z0-9_-]/g, '');
+
+    const dType = ((document.getElementById('partnerDiscountTypeSelect') || {}).value || 'flat').toLowerCase();
+    const dVal = dType === 'none' ? 0 : (parseFloat((document.getElementById('partnerDiscountValueInput') || {}).value || '0') || 0);
+    const maxDisc = dType === 'percent' ? (parseFloat((document.getElementById('partnerMaxDiscountInput') || {}).value || '0') || 0) : 0;
+    const minOrd = parseFloat((document.getElementById('partnerMinOrderInput') || {}).value || '0') || 0;
+    const offerOn = Boolean((document.getElementById('partnerOfferEnabledChk') || {}).checked);
+    const usageLimit = (document.getElementById('partnerUsageLimitSelect') || {}).value || 'once_per_user';
+    const targetCnt = parseInt((document.getElementById('partnerMilestoneTargetInput') || {}).value || '20', 10) || 20;
+    const rewardRs = parseFloat((document.getElementById('partnerMilestoneRewardInput') || {}).value || '500') || 500;
+    const repeatMile = Boolean((document.getElementById('partnerRepeatMilestoneChk') || {}).checked);
+
+    if (!pName || !pShop || (!isEdit && pCode.length < 2)) {
+        showToast('Please enter Shopkeeper Name, Local Shop Name, and Code.', 'info');
+        return;
+    }
+    if (dType === 'percent' && dVal > 100) {
+        showToast('Percentage discount cannot exceed 100%.', 'info');
+        return;
+    }
+
+    const payload = {
+        partner_name: pName,
+        partner_shop_name: pShop,
+        partner_phone: pPhone,
+        partner_city: pCity,
+        partner_upi: pUpi,
+        discount_type: dType,
+        discount_value: dVal,
+        max_discount: maxDisc,
+        min_order: minOrd,
+        offer_enabled: offerOn,
+        usage_limit: usageLimit,
+        milestone_target: targetCnt,
+        milestone_reward_rupees: rewardRs,
+        repeat_milestone: repeatMile,
+        is_active: true
+    };
+    if (!isEdit) payload.code = pCode;
+
+    const btn = document.getElementById('partnerSaveSubmitBtn');
+    if (btn) btn.disabled = true;
+    try {
+        const url = isEdit ? `${API_BASE_URL}/partner-codes/${encodeURIComponent(editCode)}` : `${API_BASE_URL}/partner-codes`;
+        const res = await fetchWithTimeout(url, {
+            method: isEdit ? 'PUT' : 'POST',
+            headers: window._getWalletAuthHeaders ? window._getWalletAuthHeaders() : { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }, 12000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (res && res.ok) {
+            showToast(isEdit ? `✅ Updated code ${editCode}!` : `✅ Created shopkeeper code ${data.code}!`, 'success');
+            window.cancelPartnerCodeEdit();
+            await Promise.all([window.fetchAdminPartnerCodes(), fetchCouponsFromAPI()]);
+        } else {
+            showToast(data.detail || 'Could not save shopkeeper code.', 'error');
+        }
+    } catch (err) {
+        showToast('Connection error saving shopkeeper code.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
+window.editPartnerCode = function(code) {
+    const c = (window._adminPartnerCodesCache || []).find(x => String(x.code).toUpperCase() === String(code).toUpperCase());
+    if (!c) return;
+    const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+    setV('partnerEditModeCode', c.code);
+    setV('partnerNameInput', c.partner_name || '');
+    setV('partnerShopInput', c.partner_shop_name || '');
+    setV('partnerPhoneInput', c.partner_phone || '');
+    setV('partnerCityInput', c.partner_city || '');
+    setV('partnerUpiInput', c.partner_upi || '');
+    setV('partnerCodeInput', c.code || '');
+    const codeInp = document.getElementById('partnerCodeInput');
+    if (codeInp) codeInp.disabled = true;
+    const dType = (c.discount_type || 'flat').toLowerCase();
+    setV('partnerDiscountTypeSelect', dType);
+    window.togglePartnerDiscountFields(dType);
+    setV('partnerDiscountValueInput', c.discount_value ?? 0);
+    setV('partnerMaxDiscountInput', c.max_discount ?? 0);
+    setV('partnerMinOrderInput', c.min_order ?? 0);
+    setV('partnerUsageLimitSelect', c.usage_limit || 'once_per_user');
+    setV('partnerMilestoneTargetInput', c.milestone_target || 20);
+    setV('partnerMilestoneRewardInput', c.milestone_reward_rupees || 500);
+    const offerChk = document.getElementById('partnerOfferEnabledChk');
+    if (offerChk) offerChk.checked = c.offer_enabled !== false;
+    const repChk = document.getElementById('partnerRepeatMilestoneChk');
+    if (repChk) repChk.checked = c.repeat_milestone !== false;
+
+    const titleEl = document.getElementById('partnerFormTitle');
+    if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-pen text-primary"></i> Editing Code: <strong>${c.code}</strong>`;
+    const cancelBtn = document.getElementById('partnerCancelEditBtn');
+    if (cancelBtn) cancelBtn.classList.remove('hidden');
+    const saveBtn = document.getElementById('partnerSaveSubmitBtn');
+    if (saveBtn) saveBtn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i> Update ${c.code}`;
+    const formEl = document.getElementById('adminPartnerCodeForm');
+    if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
+
+window.cancelPartnerCodeEdit = function() {
+    const formEl = document.getElementById('adminPartnerCodeForm');
+    if (formEl) formEl.reset();
+    const editEl = document.getElementById('partnerEditModeCode');
+    if (editEl) editEl.value = '';
+    const codeInp = document.getElementById('partnerCodeInput');
+    if (codeInp) codeInp.disabled = false;
+    const titleEl = document.getElementById('partnerFormTitle');
+    if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-user-plus text-primary"></i> Add Local Shopkeeper &amp; Custom Offer Code';
+    const cancelBtn = document.getElementById('partnerCancelEditBtn');
+    if (cancelBtn) cancelBtn.classList.add('hidden');
+    const saveBtn = document.getElementById('partnerSaveSubmitBtn');
+    if (saveBtn) saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Local Shopkeeper Code';
+    const offerChk = document.getElementById('partnerOfferEnabledChk');
+    if (offerChk) offerChk.checked = true;
+    const repChk = document.getElementById('partnerRepeatMilestoneChk');
+    if (repChk) repChk.checked = true;
+    window.togglePartnerDiscountFields('flat');
+};
+
+window.togglePartnerOfferLive = async function(code, nextState) {
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/partner-codes/${encodeURIComponent(code)}`, {
+            method: 'PUT',
+            headers: window._getWalletAuthHeaders ? window._getWalletAuthHeaders() : { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ offer_enabled: Boolean(nextState) })
+        }, 9000);
+        if (res && res.ok) {
+            showToast(`Offer ${nextState ? 'turned ON' : 'turned OFF'} for ${code}!`, 'success');
+            await Promise.all([window.fetchAdminPartnerCodes(), fetchCouponsFromAPI()]);
+        } else {
+            showToast('Could not toggle offer.', 'error');
+        }
+    } catch (e) {
+        showToast('Connection error toggling offer.', 'error');
+    }
+};
+
+window.openPartnerPayoutPrompt = async function(code, availBal) {
+    const amtStr = window.prompt(`Settle Wallet Payout for ${code}\nAvailable Balance: ₹${availBal}\n\nEnter payout amount in ₹:`, String(availBal));
+    if (amtStr === null) return;
+    const amt = parseFloat(amtStr);
+    if (!Number.isFinite(amt) || amt <= 0) {
+        showToast('Please enter a valid payout amount.', 'info');
+        return;
+    }
+    const note = window.prompt(`Optional UPI / Cash reference note for ₹${amt}:`, `Settled ₹${amt} via UPI`) || '';
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/partner-codes/${encodeURIComponent(code)}/payout`, {
+            method: 'POST',
+            headers: window._getWalletAuthHeaders ? window._getWalletAuthHeaders() : { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ amount_rupees: amt, action_type: 'payout', note })
+        }, 9000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (res && res.ok) {
+            showToast(`✅ Settled ₹${amt} for ${code}! Remaining Balance: ₹${data.wallet_balance_rupees}`, 'success');
+            window.fetchAdminPartnerCodes();
+        } else {
+            showToast(data.detail || 'Could not settle payout.', 'error');
+        }
+    } catch (e) {
+        showToast('Connection error recording payout.', 'error');
+    }
+};
+
+window.deletePartnerCode = async function(code) {
+    if (!window.confirm(`Delete shopkeeper code ${code}?`)) return;
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/partner-codes/${encodeURIComponent(code)}`, {
+            method: 'DELETE',
+            headers: window._getWalletAuthHeaders ? window._getWalletAuthHeaders() : {}
+        }, 9000);
+        if (res && res.ok) {
+            showToast(`Deleted shopkeeper code ${code}.`, 'info');
+            await Promise.all([window.fetchAdminPartnerCodes(), fetchCouponsFromAPI()]);
+        }
+    } catch (e) {}
+};
+
+window.copyPartnerInviteLink = function(code) {
+    const link = `https://www.dropzyy.in/?ref=${encodeURIComponent(code)}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(() => {
+            showToast(`📋 Copied invite link for <strong>${code}</strong>!`, 'success');
+        }).catch(() => showToast(link, 'info'));
+    } else {
+        showToast(link, 'info');
+    }
 };
 
 window.toggleCouponTargetUserField = function(val) {
@@ -6341,12 +6775,13 @@ function renderAdminCouponsList() {
     const container = document.getElementById('adminCouponsListContainer');
     if (!container) return;
 
-    if (!state.coupons || state.coupons.length === 0) {
-        container.innerHTML = '<p style="text-align: center; color: var(--text-muted); padding: 16px;">No discount coupons created yet.</p>';
+    const stdCoupons = (state.coupons || []).filter(c => !c.is_partner_code);
+    if (stdCoupons.length === 0) {
+        container.innerHTML = '<p style="text-align: center; color: var(--text-muted); padding: 16px;">No customer discount coupons created yet.</p>';
         return;
     }
 
-    container.innerHTML = state.coupons.map(c => {
+    container.innerHTML = stdCoupons.map(c => {
         const isFlat = (c.discount_type || 'flat') === 'flat';
         const dVal = c.discount_value !== undefined ? c.discount_value : (c.discount || 0);
         const discountBadge = isFlat 
@@ -7602,7 +8037,7 @@ window.deleteLocationByAdmin = async function(locIdOrArea) {
     }
 };
 
-async function registerUser(email, otp, password, fullName, role, supplierCompany = '', phone = '', city = '') {
+async function registerUser(email, otp, password, fullName, role, supplierCompany = '', phone = '', city = '', referralCode = '') {
     if (!email || !password || !fullName) {
         showToast('Please fill in all required fields!', 'info');
         return;
@@ -7620,18 +8055,25 @@ async function registerUser(email, otp, password, fullName, role, supplierCompan
     }
 
     const finalCity = (city || '').trim() || (role === 'supplier' ? 'Savda' : '');
+    const cleanRefCode = (referralCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
 
     try {
+        const regPayload = {
+            email, otp: otp || '', password, full_name: fullName, phone, role, supplier_company_name: supplierCompany, city: finalCity
+        };
+        if (cleanRefCode) regPayload.referred_by_code = cleanRefCode;
         const response = await fetchWithTimeout(`${API_BASE_URL}/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                email, otp: otp || '', password, full_name: fullName, phone, role, supplier_company_name: supplierCompany, city: finalCity
-            })
+            body: JSON.stringify(regPayload)
         }, 15000);
 
         if (response && response.ok) {
             const user = await response.json();
+            try { sessionStorage.removeItem('dropzyy_pending_ref_code'); } catch (e) {}
+            if (user && user.referred_by_code && typeof window._autoApplySavedReferralCouponIfReady === 'function') {
+                setTimeout(() => window._autoApplySavedReferralCouponIfReady(user.referred_by_code), 250);
+            }
             
             // Sync locally only AFTER verified successful backend creation
             const existingIdx = registeredUsers.findIndex(u => 
@@ -12595,11 +13037,15 @@ window.selectAdminCreateStoreType = function(val) {
             state.promoDiscount = 0; // Handled dynamically in calculateCouponDiscount
 
             const discountAmt = window.calculateCouponDiscount(subtotal);
-            const isFlat = (matchedCoupon.discount_type || 'flat') === 'flat';
-            const dVal = matchedCoupon.discount_value !== undefined ? matchedCoupon.discount_value : (matchedCoupon.discount || 0);
-            const discountLabel = isFlat ? `₹${dVal} OFF` : `${dVal}% OFF`;
-
-            showToast(`🎉 Coupon <strong>${code}</strong> Applied! (${discountLabel} - ₹${discountAmt} discount saved)`, 'success');
+            if (matchedCoupon.is_partner_code && (matchedCoupon.offer_enabled === false || matchedCoupon.discount_type === 'none' || discountAmt <= 0)) {
+                const sLabel = matchedCoupon.partner_shop_name ? ` (${matchedCoupon.partner_shop_name})` : '';
+                showToast(`🤝 Partner code <strong>${code}</strong>${sLabel} linked to your order!`, 'success');
+            } else {
+                const isFlat = (matchedCoupon.discount_type || 'flat') === 'flat';
+                const dVal = matchedCoupon.discount_value !== undefined ? matchedCoupon.discount_value : (matchedCoupon.discount || 0);
+                const discountLabel = isFlat ? `₹${dVal} OFF` : `${dVal}% OFF`;
+                showToast(`🎉 Coupon <strong>${code}</strong> Applied! (${discountLabel} - ₹${discountAmt} discount saved)`, 'success');
+            }
             updateCartUI();
         });
     }
@@ -21851,7 +22297,7 @@ window._routeNotificationDeepLink = function(targetOrData) {
         const modeParam = (params.get('mode') || '').trim().toLowerCase();
         const categoryParam = (params.get('category') || '').trim();
         const productParam = (params.get('product') || '').trim();
-        const couponParam = (params.get('coupon') || '').trim().toUpperCase();
+        const couponParam = (params.get('coupon') || params.get('ref') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
         const openLiveOrderParam = (params.get('open_live_order') || '').trim();
         const openWalletParam = (params.get('open_wallet') || '').trim();
         const isOrderIdReal = rawOrderId && !rawOrderId.startsWith('ADMIN-ALERT') && !rawOrderId.startsWith('TEST-');
@@ -21866,9 +22312,17 @@ window._routeNotificationDeepLink = function(targetOrData) {
         }
 
         if (couponParam) {
-            try { sessionStorage.setItem('dropzyy_pending_coupon', couponParam); } catch (e) {}
-            const promoInput = document.getElementById('promoCodeInput');
+            try {
+                sessionStorage.setItem('dropzyy_pending_coupon', couponParam);
+                sessionStorage.setItem('dropzyy_pending_ref_code', couponParam);
+            } catch (e) {}
+            const promoInput = document.getElementById('promoInput') || document.getElementById('promoCodeInput');
             if (promoInput) promoInput.value = couponParam;
+            const regRefEl = document.getElementById('regReferralCode');
+            if (regRefEl) regRefEl.value = couponParam;
+            if (typeof window._autoApplySavedReferralCouponIfReady === 'function') {
+                window._autoApplySavedReferralCouponIfReady(couponParam);
+            }
             if (typeof showToast === 'function') {
                 showToast(`🎟️ Offer code <strong>${couponParam}</strong> ready at checkout!`, 'success');
             }
@@ -23159,6 +23613,9 @@ window.submitParchiUploadOrder = async function(e) {
         state.cart = state.cart.filter(i => i.id !== 'kirana_parchi');
         state.cart.push(parchiCartItem);
         updateCartUI();
+        if (!window._userManuallyRemovedCoupon && typeof window._autoApplySavedReferralCouponIfReady === 'function') {
+            window._autoApplySavedReferralCouponIfReady();
+        }
         window.clearParchiPhoto();
         const noteEl = document.getElementById('parchiNoteInput');
         if (noteEl) noteEl.value = '';
@@ -23212,9 +23669,17 @@ window.fetchMyWalletSummary = async function(force = false) {
         return window._walletSummaryCache;
     }
     try {
-        const res = await fetchWithTimeout(`${API_BASE_URL}/wallet/me`, {
-            headers: window._getWalletAuthHeaders()
-        }, 8000);
+        const [res, pRes] = await Promise.all([
+            fetchWithTimeout(`${API_BASE_URL}/wallet/me`, {
+                headers: window._getWalletAuthHeaders()
+            }, 8000),
+            fetchWithTimeout(`${API_BASE_URL}/partner-wallet/my-summary`, {
+                headers: window._getWalletAuthHeaders()
+            }, 8000).catch(() => null)
+        ]);
+        if (pRes && pRes.ok) {
+            window._partnerWalletSummaryCache = await pRes.json();
+        }
         if (res && res.ok) {
             const data = await res.json();
             window._walletSummaryCache = data;
@@ -23274,8 +23739,10 @@ window._syncFrontWalletVisibilityAndBadges = function() {
 
     if (hideAll) return;
 
-    const rs = (state && state.currentUser && summ) ? Number(summ.spendable_rupees || 0) : 0;
-    const rsText = window._formatRupeeCompact(rs);
+    const rsCoins = (state && state.currentUser && summ) ? Number(summ.spendable_rupees || 0) : 0;
+    const pSumm = window._partnerWalletSummaryCache;
+    const rsPartner = (state && state.currentUser && pSumm && pSumm.has_partner_codes) ? Number(pSumm.total_balance_rupees || 0) : 0;
+    const rsText = window._formatRupeeCompact(rsCoins + rsPartner);
 
     // Top Header: Show Balance Only
     const hLbl = document.getElementById('headerWalletCoinLabel');
@@ -23513,14 +23980,47 @@ window.toggleCheckoutWalletUsage = function(checked) {
     if (typeof updateCartUI === 'function') updateCartUI();
 };
 
+window._autoApplySavedReferralCouponIfReady = function(explicitCode = '') {
+    if (typeof state === 'undefined' || state.appliedCoupon) return;
+    let cand = (explicitCode || '').trim().toUpperCase();
+    if (!cand) {
+        try { cand = (sessionStorage.getItem('dropzyy_pending_ref_code') || '').trim().toUpperCase(); } catch (e) {}
+    }
+    if (!cand && state.currentUser && state.currentUser.referred_by_code) {
+        cand = String(state.currentUser.referred_by_code).trim().toUpperCase();
+    }
+    if (!cand || !Array.isArray(state.coupons)) return;
+    const match = state.coupons.find(c => String(c.code).toUpperCase() === cand);
+    if (!match) return;
+    const pInp = document.getElementById('promoInput');
+    if (pInp && !pInp.value) pInp.value = match.code;
+    if (state.cart && state.cart.length > 0) {
+        const sub = state.cart.reduce((s, it) => s + (Number(it.price || 0) * Number(it.qty || 1)), 0);
+        const minO = parseFloat(match.min_order || 0);
+        if (sub > 0 && (minO <= 0 || sub >= minO)) {
+            state.appliedCoupon = match;
+            if (typeof updateCartUI === 'function') updateCartUI();
+        }
+    }
+};
+
 window.openWalletModal = async function() {
     if (!state || !state.currentUser) {
         showToast('Please Sign In to open your Dropzyy Wallet!', 'info');
         if (typeof openAuthModal === 'function') openAuthModal();
         return;
     }
-    if (state.currentUser.role === 'supplier') {
-        showToast('Wallet rewards are for customer accounts.', 'info');
+    const isSupplier = String(state.currentUser.role || '').toLowerCase() === 'supplier';
+    let partnerSumm = null;
+    try {
+        const pRes = await fetchWithTimeout(`${API_BASE_URL}/partner-wallet/my-summary`, {
+            headers: window._getWalletAuthHeaders ? window._getWalletAuthHeaders() : {}
+        }, 8000);
+        if (pRes && pRes.ok) partnerSumm = await pRes.json();
+    } catch (e) {}
+
+    if (isSupplier && !(partnerSumm && partnerSumm.has_partner_codes)) {
+        showToast('Wallet rewards are for customer & partner code accounts.', 'info');
         return;
     }
     closeModals();
@@ -23529,6 +24029,78 @@ window.openWalletModal = async function() {
     if (overlay) overlay.classList.add('active');
     if (modal) modal.classList.add('active');
     document.body.classList.add('modal-open');
+
+    const custCoinsWrap = document.getElementById('walletCustomerCoinsWrap');
+    if (custCoinsWrap) custCoinsWrap.classList.toggle('hidden', isSupplier);
+
+    const partnerWrap = document.getElementById('walletPartnerRewardsWrap');
+    if (partnerWrap) {
+        if (partnerSumm && partnerSumm.has_partner_codes) {
+            partnerWrap.classList.remove('hidden');
+            partnerWrap.innerHTML = `
+                <div class="partner-wallet-hero">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
+                        <div>
+                            <div style="font-size:0.72rem; font-weight:700; color:#A7F3D0; text-transform:uppercase;">🤝 Local Shopkeeper Partner Wallet</div>
+                            <div style="font-size:1.65rem; font-weight:900; line-height:1.2;">₹${Number(partnerSumm.total_balance_rupees || 0).toFixed(2)}</div>
+                        </div>
+                        <div style="text-align:right; background:rgba(255,255,255,0.14); border-radius:10px; padding:6px 10px; font-size:0.74rem;">
+                            <div>Total Earned: <strong>₹${partnerSumm.total_earned_rupees || 0}</strong></div>
+                            <div>Settled Paid: <strong>₹${partnerSumm.total_paid_rupees || 0}</strong></div>
+                        </div>
+                    </div>
+                </div>
+                ${(partnerSumm.codes || []).map(pc => {
+                    const vCnt = Number(pc.verified_count || 0);
+                    const target = Math.max(1, Number(pc.progress_target || pc.milestone_target || 20));
+                    const curP = Number(pc.progress_current !== undefined ? pc.progress_current : vCnt);
+                    const pct = Math.min(100, Math.round((curP / target) * 100));
+                    const offerTxt = window._formatPartnerOfferText ? window._formatPartnerOfferText(pc) : (pc.description || '');
+                    const shareLink = `https://www.dropzyy.in/?ref=${encodeURIComponent(pc.code)}`;
+                    const waText = encodeURIComponent(`Order food & groceries on Dropzyy using my shop code *${pc.code}* (${offerTxt})! ${shareLink}`);
+                    return `
+                    <div class="partner-code-card" style="margin-bottom:8px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <div>
+                                <div style="font-weight:900; font-size:0.98rem; color:#065F46;">Code: ${pc.code} <span style="font-weight:700; color:#334155; font-size:0.84rem;">• ${pc.partner_shop_name || ''}</span></div>
+                                <div style="font-size:0.75rem; color:#047857; font-weight:700;">Customer Offer: ${offerTxt}</div>
+                            </div>
+                            <div style="display:flex; gap:6px;">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="copyPartnerInviteLink('${String(pc.code).replace(/'/g, "\\'")}')"><i class="fa-solid fa-copy"></i> Copy Link</button>
+                                <a href="https://wa.me/?text=${waText}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="background:#16A34A; border:none;"><i class="fa-brands fa-whatsapp"></i> Share</a>
+                            </div>
+                        </div>
+                        <div>
+                            <div style="display:flex; justify-content:space-between; font-size:0.78rem; font-weight:700; margin-bottom:4px;">
+                                <span>Verified Customers: <strong>${vCnt}</strong> (${curP}/${target} toward next <strong>₹${pc.milestone_reward_rupees || 500}</strong>)</span>
+                                <span style="color:#B45309;">Pending: ${pc.pending_count || 0}</span>
+                            </div>
+                            <div class="partner-progress-track"><div class="partner-progress-fill" style="width:${pct}%;"></div></div>
+                        </div>
+                        ${(pc.ledger && pc.ledger.length) ? `
+                            <div style="font-size:0.74rem; color:#334155; display:flex; flex-direction:column; gap:4px; border-top:1px dashed #E2E8F0; padding-top:7px;">
+                                ${pc.ledger.slice(0, 5).map(tx => `
+                                    <div style="display:flex; justify-content:space-between; gap:8px;">
+                                        <span>${tx.note || tx.txn_type}</span>
+                                        <strong style="color:${Number(tx.amount_rupees) >= 0 ? '#059669' : '#B45309'};">${Number(tx.amount_rupees) >= 0 ? '+' : ''}₹${tx.amount_rupees}</strong>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                    </div>`;
+                }).join('')}
+            `;
+        } else {
+            partnerWrap.classList.add('hidden');
+            partnerWrap.innerHTML = '';
+        }
+    }
+
+    if (isSupplier) {
+        const subEl = document.getElementById('walletModalSubtitle');
+        if (subEl) subEl.textContent = 'Track your Shopkeeper Referral code progress & Partner Wallet rewards';
+        return;
+    }
 
     const summ = await window.fetchMyWalletSummary(true);
     if (!summ) return;

@@ -32,6 +32,7 @@ class User(Base):
 
     menu_card_image = Column(String, nullable=True) # Full Restaurant Menu Card Image
     max_devices = Column(Integer, default=1) # Maximum concurrent login devices allowed (Admin configurable, default 1)
+    referred_by_code = Column(String, nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     products = relationship("Product", back_populates="supplier_user")
@@ -163,8 +164,9 @@ class Coupon(Base):
     id = Column(Integer, primary_key=True, index=True)
     code = Column(String, unique=True, index=True, nullable=False)
     discount_percent = Column(Float, default=0.0)
-    discount_type = Column(String, default="percent")  # 'flat' (direct price e.g. ₹20, ₹30) or 'percent' (%)
-    discount_value = Column(Float, default=0.0)        # ₹ amount or %
+    discount_type = Column(String, default="percent")  # 'none', 'flat' (direct Rs), or 'percent' (%)
+    discount_value = Column(Float, default=0.0)        # Rs amount or %
+    max_discount = Column(Float, default=0.0)          # Optional max Rs cap for percent discounts
     min_order = Column(Float, default=0.0)             # 0 for every order, or 300, 400 etc.
     usage_limit = Column(String, default="unlimited")  # 'once_per_user' or 'unlimited'
     used_by = Column(Text, default="[]")               # JSON list of usernames who redeemed it
@@ -172,6 +174,16 @@ class Coupon(Base):
     target_user = Column(String, nullable=True)        # username if target == 'user'
     description = Column(String, nullable=True)
     is_active = Column(Boolean, default=True)
+    is_partner_code = Column(Boolean, default=False)
+    partner_name = Column(String, default="")
+    partner_shop_name = Column(String, default="")
+    partner_phone = Column(String, default="")
+    partner_city = Column(String, default="")
+    partner_upi = Column(String, default="")
+    offer_enabled = Column(Boolean, default=True)
+    milestone_target = Column(Integer, default=20)
+    milestone_reward_rupees = Column(Float, default=500.0)
+    repeat_milestone = Column(Boolean, default=True)
 
 class Location(Base):
     __tablename__ = "locations"
@@ -354,4 +366,35 @@ class WalletTransaction(Base):
     bucket_uid = Column(String, nullable=True)
     note = Column(Text, default="")
     actor = Column(String, nullable=True)
+    created_at = Column(String, nullable=False)
+
+
+class PartnerReferralClaim(Base):
+    __tablename__ = "partner_referral_claims"
+
+    id = Column(Integer, primary_key=True, index=True)
+    claim_uid = Column(String, unique=True, index=True, nullable=False)
+    partner_code = Column(String, index=True, nullable=False)
+    customer_key = Column(String, index=True, nullable=False)
+    customer_phone = Column(String, default="")
+    customer_name = Column(String, default="")
+    order_id = Column(String, index=True, nullable=False)
+    status = Column(String, index=True, default="pending")  # pending, qualified, void
+    created_at = Column(String, nullable=False)
+    qualified_at = Column(String, nullable=True)
+
+
+class PartnerWalletLedger(Base):
+    __tablename__ = "partner_wallet_ledger"
+
+    id = Column(Integer, primary_key=True, index=True)
+    txn_id = Column(String, unique=True, index=True, nullable=False)
+    partner_code = Column(String, index=True, nullable=False)
+    partner_phone = Column(String, index=True, default="")
+    txn_type = Column(String, index=True, nullable=False)  # MILESTONE_CREDIT, ADMIN_PAYOUT, ADMIN_CREDIT, ADMIN_DEBIT
+    amount_rupees = Column(Float, nullable=False, default=0.0)
+    milestone_number = Column(Integer, default=0)
+    verified_count_at_txn = Column(Integer, default=0)
+    note = Column(Text, default="")
+    actor = Column(String, default="system")
     created_at = Column(String, nullable=False)

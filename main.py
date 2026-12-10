@@ -46,6 +46,7 @@ import auth
 import mongo_db
 import ai_engine
 import wallet_engine
+import partner_referral_engine
 from database import engine, Base, get_db
 
 _PUBLIC_READ_CACHE_LOCK = threading.RLock()
@@ -350,6 +351,7 @@ def auto_migrate_db():
             ("menu_card_image", "VARCHAR"),
             ("telegram_chat_id", "VARCHAR"),
             ("max_devices", "INTEGER DEFAULT 1"),
+            ("referred_by_code", "VARCHAR"),
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {col_type}"))
@@ -424,6 +426,24 @@ def auto_migrate_db():
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE delivery_settings ADD COLUMN {col} {col_type}"))
+                conn.commit()
+            except Exception:
+                pass
+        for col, col_type in [
+            ("max_discount", "FLOAT DEFAULT 0.0"),
+            ("is_partner_code", "BOOLEAN DEFAULT 0"),
+            ("partner_name", "VARCHAR DEFAULT ''"),
+            ("partner_shop_name", "VARCHAR DEFAULT ''"),
+            ("partner_phone", "VARCHAR DEFAULT ''"),
+            ("partner_city", "VARCHAR DEFAULT ''"),
+            ("partner_upi", "VARCHAR DEFAULT ''"),
+            ("offer_enabled", "BOOLEAN DEFAULT 1"),
+            ("milestone_target", "INTEGER DEFAULT 20"),
+            ("milestone_reward_rupees", "FLOAT DEFAULT 500.0"),
+            ("repeat_milestone", "BOOLEAN DEFAULT 1"),
+        ]:
+            try:
+                conn.execute(text(f"ALTER TABLE coupons ADD COLUMN {col} {col_type}"))
                 conn.commit()
             except Exception:
                 pass
@@ -3622,6 +3642,14 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
     max_dev_val = int(user_data.max_devices or 1) if user_data.max_devices else 1
     eff_store_type = _normalize_store_type(getattr(user_data, "store_type", None), supplier_comp or "") if assigned_role == "supplier" else None
 
+    clean_ref_code = None
+    raw_ref_input = partner_referral_engine.normalize_code(getattr(user_data, "referred_by_code", None))
+    if raw_ref_input:
+        matched_ref = partner_referral_engine.get_coupon_by_code(raw_ref_input, db, active_only=True)
+        if not matched_ref or not matched_ref.get("is_partner_code"):
+            raise HTTPException(status_code=400, detail=f"Shopkeeper referral code '{raw_ref_input}' is invalid or inactive.")
+        clean_ref_code = matched_ref["code"]
+
     new_user = models.User(
         username=derived_username,
         email=email_clean,
@@ -3634,7 +3662,8 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
         store_type=eff_store_type or "restaurant",
         role=assigned_role,
         is_verified=True,
-        max_devices=max_dev_val
+        max_devices=max_dev_val,
+        referred_by_code=clean_ref_code
     )
     db.add(new_user)
     db.commit()
@@ -3665,7 +3694,8 @@ def register_user(user_data: schemas.UserRegister, request: Request, db: Session
                 "region": new_user.region,
                 "store_type": new_user.store_type,
                 "is_verified": True,
-                "max_devices": max_dev_val
+                "max_devices": max_dev_val,
+                "referred_by_code": clean_ref_code
             })
             print(f"[MONGODB USER SUCCESS] Account @{derived_username} ({email_clean}) saved to MongoDB Atlas!")
         except Exception as m_err:
@@ -3863,7 +3893,8 @@ def login_user(credentials: schemas.UserLogin, request: Request, db: Session = D
                         is_verified=m_user.get("is_verified", True),
                         open_time=m_user.get("open_time") or "08:00 AM",
                         close_time=m_user.get("close_time") or "10:00 PM",
-                        store_open=m_user.get("store_open") if m_user.get("store_open") is not None else True
+                        store_open=m_user.get("store_open") if m_user.get("store_open") is not None else True,
+                        referred_by_code=m_user.get("referred_by_code")
                     )
                     cached_user.max_devices = int(m_user.get("max_devices", 1) or 1)
                     db.add(cached_user)
@@ -3894,7 +3925,8 @@ def login_user(credentials: schemas.UserLogin, request: Request, db: Session = D
                         is_verified=m_user.get("is_verified", True),
                         open_time=m_user.get("open_time") or "08:00 AM",
                         close_time=m_user.get("close_time") or "10:00 PM",
-                        store_open=m_user.get("store_open") if m_user.get("store_open") is not None else True
+                        store_open=m_user.get("store_open") if m_user.get("store_open") is not None else True,
+                        referred_by_code=m_user.get("referred_by_code")
                     )
                     fallback_user.max_devices = int(m_user.get("max_devices", 1) or 1)
                     check_and_register_supplier_device(fallback_user, credentials, request, db)
@@ -6343,6 +6375,7 @@ def cancel_order(
     if prev_status != "cancelled":
         try:
             wallet_engine.handle_order_cancellation_wallet(str_order_id, o_deliv, order_owner_uid, db)
+            partner_referral_engine.handle_order_cancelled(str_order_id, db)
         except Exception as w_canc_err:
             print(f"[WALLET CANCEL HANDLE ERR]: {w_canc_err}")
         try:
@@ -6519,6 +6552,7 @@ def update_order_status(order_id: str, payload: dict, db: Session = Depends(get_
             )
             try:
                 wallet_engine.handle_order_cancellation_wallet(str(order_id), delivery_info, o_owner, db)
+                partner_referral_engine.handle_order_cancelled(str(order_id), db)
             except Exception as w_sc_err:
                 print(f"[WALLET STATUS CANCEL ERR]: {w_sc_err}")
             caller_role = str((_caller or {}).get("role", "")).lower()
@@ -6565,6 +6599,30 @@ def update_order_status(order_id: str, payload: dict, db: Session = Depends(get_
                     )
             except Exception as w_del_err:
                 print(f"[WALLET DELIVERY UNLOCK ERR]: {w_del_err}")
+            try:
+                d_deliv, _, _ = _extract_order_alert_data(order, m_order)
+                p_coupon, new_milestones = partner_referral_engine.handle_order_delivered(str(order_id), d_deliv, db)
+                if new_milestones and p_coupon and p_coupon.get("partner_phone"):
+                    p_phone_10 = partner_referral_engine.normalize_phone_10(p_coupon.get("partner_phone"))
+                    matched_p_users = []
+                    if p_phone_10:
+                        for su in db.query(models.User).all():
+                            if partner_referral_engine.normalize_phone_10(getattr(su, "phone", "")) == p_phone_10 and su.username:
+                                matched_p_users.append(su.username)
+                        if not matched_p_users and mongo_db.is_mongo_active():
+                            for mu in (mongo_db.mongo_get_all_users() or []):
+                                if partner_referral_engine.normalize_phone_10(mu.get("phone")) == p_phone_10 and mu.get("username"):
+                                    matched_p_users.append(mu.get("username"))
+                    if matched_p_users:
+                        m_last = new_milestones[-1]
+                        _send_wallet_push_to_usernames(
+                            list(dict.fromkeys(matched_p_users)),
+                            f"🎉 ₹{int(m_last['amount_rupees'])} Partner Wallet Credited!",
+                            f"Milestone reached on code {p_coupon['code']} ({m_last['verified_count_at_txn']} customers delivered). ₹{int(m_last['amount_rupees'])} added to your Partner Wallet!",
+                            db,
+                        )
+            except Exception as p_del_err:
+                print(f"[PARTNER REFERRAL DELIVERY ERR]: {p_del_err}")
         target_email = ""
         c_name = "Valued Customer"
         items_list = []
@@ -7175,40 +7233,13 @@ def create_order(
             detail=f"Minimum order amount for {matched_loc.get('city')} is ₹{int(eff_min_order)}."
         )
 
-    # 5. Validate coupon and calculate discount strictly server-side
-    raw_coupon_code = str(del_dict.get("coupon_code") or del_dict.get("couponCode") or "").strip().upper()
+    # 5. Validate coupon / partner code and calculate discount strictly server-side
+    raw_coupon_code = partner_referral_engine.normalize_code(del_dict.get("coupon_code") or del_dict.get("couponCode"))
     computed_discount = 0.0
     validated_coupon_code: Optional[str] = None
+    matched_coupon: Optional[Dict[str, Any]] = None
     if raw_coupon_code:
-        matched_coupon: Optional[Dict[str, Any]] = None
-        if mongo_db.is_mongo_active():
-            for mc in (mongo_db.mongo_get_all_coupons() or []):
-                if str(mc.get("code") or "").strip().upper() == raw_coupon_code and mc.get("is_active") is not False:
-                    matched_coupon = mc
-                    break
-        if not matched_coupon:
-            sc = db.query(models.Coupon).filter(
-                models.Coupon.code == raw_coupon_code,
-                models.Coupon.is_active == True
-            ).first()
-            if sc:
-                used_l = []
-                if getattr(sc, "used_by", None):
-                    try:
-                        used_l = json.loads(sc.used_by)
-                    except Exception:
-                        used_l = []
-                matched_coupon = {
-                    "code": sc.code,
-                    "discount_type": getattr(sc, "discount_type", "percent") or "percent",
-                    "discount_value": getattr(sc, "discount_value", sc.discount_percent) or 0.0,
-                    "min_order": float(sc.min_order or 0.0),
-                    "usage_limit": getattr(sc, "usage_limit", "unlimited") or "unlimited",
-                    "used_by": used_l,
-                    "target": getattr(sc, "target", "everyone") or "everyone",
-                    "target_user": getattr(sc, "target_user", "") or "",
-                }
-
+        matched_coupon = partner_referral_engine.get_coupon_by_code(raw_coupon_code, db, active_only=True)
         if not matched_coupon:
             raise HTTPException(status_code=400, detail="Invalid or inactive coupon code.")
 
@@ -7233,15 +7264,26 @@ def create_order(
             if used_set & caller_redeem_keys:
                 raise HTTPException(status_code=400, detail=f"Coupon {raw_coupon_code} has already been used.")
 
-        d_type = str(matched_coupon.get("discount_type") or "flat").strip().lower()
-        d_val = float(matched_coupon.get("discount_value") or 0.0)
         coupon_base = regular_subtotal if deal_items_claimed else computed_subtotal
-        if d_type == "flat":
-            computed_discount = float(min(coupon_base, round(d_val)))
-        else:
-            computed_discount = float(min(coupon_base, round(coupon_base * (d_val / 100.0))))
-        computed_discount = max(0.0, computed_discount)
+        computed_discount = partner_referral_engine.compute_coupon_discount_amount(matched_coupon, coupon_base)
         validated_coupon_code = raw_coupon_code
+
+    partner_ref_code = ""
+    if matched_coupon and matched_coupon.get("is_partner_code"):
+        partner_ref_code = matched_coupon["code"]
+    elif resolved_user_id:
+        ref_candidate = ""
+        sq_ref_u = db.query(models.User).filter(models.User.username == resolved_user_id).first()
+        if sq_ref_u and getattr(sq_ref_u, "referred_by_code", None):
+            ref_candidate = sq_ref_u.referred_by_code
+        elif mongo_db.is_mongo_active():
+            m_ref_u = mongo_db.mongo_find_user(resolved_user_id)
+            if m_ref_u and m_ref_u.get("referred_by_code"):
+                ref_candidate = m_ref_u.get("referred_by_code")
+        if ref_candidate:
+            ref_cpn = partner_referral_engine.get_coupon_by_code(ref_candidate, db, active_only=True)
+            if ref_cpn and ref_cpn.get("is_partner_code"):
+                partner_ref_code = ref_cpn["code"]
 
     # 5b. Validate Dropzyy Coins Wallet redemption strictly server-side
     use_wallet_coins = _parse_bool_flag(del_dict.get("use_wallet_coins") if "use_wallet_coins" in del_dict else del_dict.get("useWalletCoins"), False)
@@ -7255,7 +7297,7 @@ def create_order(
             user_key=resolved_user_id,
             subtotal=computed_subtotal,
             regular_subtotal=regular_subtotal,
-            has_coupon=bool(validated_coupon_code),
+            has_coupon=bool(validated_coupon_code and computed_discount > 0),
             use_wallet_coins=True,
             items=sanitized_items,
             db=db,
@@ -7294,6 +7336,7 @@ def create_order(
         "shipping": computed_shipping,
         "coupon_code": validated_coupon_code,
         "couponCode": validated_coupon_code,
+        **({"partner_referral_code": partner_ref_code} if partner_ref_code else {}),
         **({"parchi_note": resolved_parchi_note, "parchi_image": resolved_parchi_image} if has_parchi_order else {}),
     }
 
@@ -7345,6 +7388,19 @@ def create_order(
     db.add(new_order)
     db.commit()
     db.refresh(new_order)
+
+    if partner_ref_code:
+        try:
+            partner_referral_engine.record_referral_claim_on_order(
+                partner_code=partner_ref_code,
+                order_id=new_order.id,
+                customer_phone=req_phone,
+                customer_name=str(del_dict.get("name") or ""),
+                user_id=resolved_user_id,
+                db=db,
+            )
+        except Exception as p_claim_err:
+            print(f"[PARTNER CLAIM CREATE ERR]: {p_claim_err}")
 
     # Record pending COD cashback / 1st-order bonus rewards
     if resolved_user_id:
@@ -7638,13 +7694,17 @@ def get_coupons(db: Session = Depends(get_db), token_user: Optional[dict] = Depe
                     discount_type=d_type,
                     discount_value=d_val,
                     discount_percent=d_pct,
+                    max_discount=float(c.get("max_discount") or 0.0),
                     min_order=float(c.get("min_order") or 0.0),
                     usage_limit=str(c.get("usage_limit") or "unlimited"),
                     used_by=safe_used,
                     target=t_val,
                     target_user=tu_val if is_admin else "",
                     description=str(c.get("description", "")),
-                    is_active=bool(c.get("is_active", True))
+                    is_active=bool(c.get("is_active", True)),
+                    is_partner_code=bool(c.get("is_partner_code", False)),
+                    partner_shop_name=str(c.get("partner_shop_name") or ""),
+                    offer_enabled=bool(c.get("offer_enabled", True))
                 ))
             return res
 
@@ -7668,13 +7728,17 @@ def get_coupons(db: Session = Depends(get_db), token_user: Optional[dict] = Depe
             discount_type=getattr(c, "discount_type", "percent") or "percent",
             discount_value=getattr(c, "discount_value", c.discount_percent) or 0.0,
             discount_percent=c.discount_percent,
+            max_discount=float(getattr(c, "max_discount", 0.0) or 0.0),
             min_order=c.min_order or 0.0,
             usage_limit=getattr(c, "usage_limit", "unlimited") or "unlimited",
             used_by=safe_used,
             target=t_val,
             target_user=tu_val if is_admin else "",
             description=c.description or "",
-            is_active=c.is_active
+            is_active=c.is_active,
+            is_partner_code=bool(getattr(c, "is_partner_code", False)),
+            partner_shop_name=str(getattr(c, "partner_shop_name", "") or ""),
+            offer_enabled=bool(getattr(c, "offer_enabled", True))
         ))
     return res
 
@@ -10913,3 +10977,94 @@ def admin_send_or_adjust_wallet(
         )
     res["push_sent_count"] = push_sent
     return res
+
+
+# ==============================================================================
+# LOCAL SHOPKEEPER PARTNER CODES, OFFER ENGINE & WALLET ROUTES
+# ==============================================================================
+@app.get("/api/partner-codes/validate/{code}")
+def validate_partner_referral_code(code: str, db: Session = Depends(get_db)):
+    clean = partner_referral_engine.normalize_code(code)
+    matched = partner_referral_engine.get_coupon_by_code(clean, db, active_only=True) if clean else None
+    if not matched or not matched.get("is_partner_code"):
+        raise HTTPException(status_code=404, detail="Invalid or inactive shopkeeper code.")
+    return {
+        "valid": True,
+        "code": matched["code"],
+        "partner_shop_name": matched.get("partner_shop_name") or "",
+        "offer_enabled": bool(matched.get("offer_enabled", True)),
+        "discount_type": matched.get("discount_type") or "none",
+        "discount_value": float(matched.get("discount_value") or 0.0),
+        "max_discount": float(matched.get("max_discount") or 0.0),
+        "min_order": float(matched.get("min_order") or 0.0),
+        "description": matched.get("description") or "",
+    }
+
+
+@app.get("/api/partner-codes")
+def admin_list_partner_codes(db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
+    return partner_referral_engine.list_partner_codes_summary(db)
+
+
+@app.post("/api/partner-codes")
+def admin_create_partner_code(
+    payload: schemas.PartnerCodeCreate,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin)
+):
+    return partner_referral_engine.create_partner_code(payload.model_dump(), db)
+
+
+@app.put("/api/partner-codes/{code}")
+def admin_update_partner_code(
+    code: str,
+    payload: schemas.PartnerCodeUpdate,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin)
+):
+    return partner_referral_engine.update_partner_code(code, payload.model_dump(exclude_unset=True), db)
+
+
+@app.post("/api/partner-codes/{code}/payout")
+def admin_settle_partner_wallet(
+    code: str,
+    payload: schemas.PartnerWalletPayoutRequest,
+    db: Session = Depends(get_db),
+    admin_user: dict = Depends(require_admin)
+):
+    actor = str(admin_user.get("username") or "admin")
+    return partner_referral_engine.admin_partner_wallet_action(
+        code=code,
+        amount_rupees=payload.amount_rupees,
+        action_type=payload.action_type,
+        note=payload.note or "",
+        actor=actor,
+        db=db,
+    )
+
+
+@app.delete("/api/partner-codes/{code}")
+def admin_delete_partner_code(
+    code: str,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin)
+):
+    partner_referral_engine.delete_partner_code(code, db)
+    return {"ok": True, "deleted": partner_referral_engine.normalize_code(code)}
+
+
+@app.get("/api/partner-wallet/my-summary")
+def get_my_partner_wallet_summary(
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_authenticated_user)
+):
+    uname = str(caller.get("username") or caller.get("sub") or "").strip()
+    user_dict: Dict[str, Any] = {"username": uname, "phone": caller.get("phone")}
+    sq_u = db.query(models.User).filter(models.User.username == uname).first()
+    if sq_u:
+        user_dict["phone"] = sq_u.phone or user_dict.get("phone")
+    elif mongo_db.is_mongo_active():
+        mu = mongo_db.mongo_find_user(uname)
+        if mu:
+            user_dict["phone"] = mu.get("phone") or user_dict.get("phone")
+    return partner_referral_engine.get_partner_wallet_summary_for_user(user_dict, db)

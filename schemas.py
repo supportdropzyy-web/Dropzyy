@@ -33,6 +33,7 @@ class UserRegister(BaseModel):
     region: Optional[str] = None
     store_type: Optional[str] = "restaurant" # 'restaurant', 'kirana', 'both'
     max_devices: Optional[int] = 1
+    referred_by_code: Optional[str] = None
 
 class UserLogin(BaseModel):
     username: Optional[str] = None
@@ -63,6 +64,7 @@ class UserResponse(BaseModel):
     telegram_chat_id: Optional[str] = None
     max_devices: Optional[int] = 1
     active_devices_count: Optional[int] = 0
+    referred_by_code: Optional[str] = None
     access_token: Optional[str] = None
     token_type: Optional[str] = "bearer"
 
@@ -290,9 +292,10 @@ class WishlistResponse(BaseModel):
 # Coupon Schemas
 class CouponCreate(BaseModel):
     code: str
-    discount_type: Optional[str] = "flat"  # "flat" (direct price e.g. ₹20, ₹30) or "percent" (%)
-    discount_value: float = 0.0            # ₹ discount or % discount
+    discount_type: Optional[str] = "flat"  # "none", "flat" (direct Rs), or "percent" (%)
+    discount_value: float = 0.0            # Rs discount or % discount
     discount_percent: Optional[float] = 0.0 # for backward compatibility
+    max_discount: Optional[float] = 0.0    # optional Rs cap for percent discounts
     min_order: Optional[float] = 0.0       # 0 for every order, or 300, 400 etc.
     usage_limit: Optional[str] = "unlimited"  # "once_per_user" or "unlimited"
     target: Optional[str] = "everyone"     # "everyone" or "user"
@@ -306,6 +309,7 @@ class CouponResponse(BaseModel):
     discount_type: Optional[str] = "percent"
     discount_value: Optional[float] = 0.0
     discount_percent: Optional[float] = 0.0
+    max_discount: Optional[float] = 0.0
     min_order: Optional[float] = 0.0
     usage_limit: Optional[str] = "unlimited"
     used_by: Optional[List[str]] = []
@@ -313,9 +317,55 @@ class CouponResponse(BaseModel):
     target_user: Optional[str] = ""
     description: Optional[str] = ""
     is_active: bool = True
+    is_partner_code: Optional[bool] = False
+    partner_shop_name: Optional[str] = ""
+    offer_enabled: Optional[bool] = True
 
     class Config:
         from_attributes = True
+
+
+class PartnerCodeCreate(BaseModel):
+    code: str = Field(..., min_length=2, max_length=32)
+    partner_name: str = Field(..., min_length=2, max_length=120)
+    partner_shop_name: str = Field(..., min_length=2, max_length=150)
+    partner_phone: Optional[str] = ""
+    partner_city: Optional[str] = ""
+    partner_upi: Optional[str] = ""
+    discount_type: Optional[str] = "flat"  # "none", "flat", "percent"
+    discount_value: Optional[float] = Field(0.0, ge=0.0, le=100000.0)
+    max_discount: Optional[float] = Field(0.0, ge=0.0, le=100000.0)
+    min_order: Optional[float] = Field(0.0, ge=0.0, le=100000.0)
+    offer_enabled: Optional[bool] = True
+    usage_limit: Optional[str] = "once_per_user"  # "once_per_user" or "unlimited"
+    milestone_target: Optional[int] = Field(20, ge=1, le=10000)
+    milestone_reward_rupees: Optional[float] = Field(500.0, ge=1.0, le=1000000.0)
+    repeat_milestone: Optional[bool] = True
+    is_active: Optional[bool] = True
+
+
+class PartnerCodeUpdate(BaseModel):
+    partner_name: Optional[str] = None
+    partner_shop_name: Optional[str] = None
+    partner_phone: Optional[str] = None
+    partner_city: Optional[str] = None
+    partner_upi: Optional[str] = None
+    discount_type: Optional[str] = None
+    discount_value: Optional[float] = Field(None, ge=0.0, le=100000.0)
+    max_discount: Optional[float] = Field(None, ge=0.0, le=100000.0)
+    min_order: Optional[float] = Field(None, ge=0.0, le=100000.0)
+    offer_enabled: Optional[bool] = None
+    usage_limit: Optional[str] = None
+    milestone_target: Optional[int] = Field(None, ge=1, le=10000)
+    milestone_reward_rupees: Optional[float] = Field(None, ge=1.0, le=1000000.0)
+    repeat_milestone: Optional[bool] = None
+    is_active: Optional[bool] = None
+
+
+class PartnerWalletPayoutRequest(BaseModel):
+    amount_rupees: float = Field(..., gt=0.0, le=1000000.0)
+    action_type: str = "payout"  # "payout", "credit", "debit"
+    note: Optional[str] = ""
 
 # Location Schemas
 class LocationCreate(BaseModel):

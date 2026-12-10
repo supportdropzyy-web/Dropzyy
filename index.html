@@ -24,7 +24,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=6.6">
+    <link rel="stylesheet" href="style.css?v=6.7">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -1566,6 +1566,14 @@
                     </span>
                 </button>
 
+                <button type="button" class="admin-tool-card" id="adminPartnerCodesBtn" onclick="openAdminCouponsModal('partners')">
+                    <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-handshake"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Shopkeeper Codes</strong>
+                        <small>₹/% offers &amp; ₹500 milestones</small>
+                    </span>
+                </button>
+
                 <button type="button" class="admin-tool-card" id="adminManageCategoriesBtn" onclick="openAdminCategoriesModal()">
                     <span class="admin-tool-icon tool-teal"><i class="fa-solid fa-folder-plus"></i></span>
                     <span class="admin-tool-text">
@@ -1903,7 +1911,7 @@
 
     <!-- Admin Manage Coupons Modal -->
     <div class="modal-overlay" id="adminCouponsOverlay" onclick="closeModals()"></div>
-    <div class="admin-modal" id="adminCouponsModal" style="max-width: 700px; width: 90%;">
+    <div class="admin-modal" id="adminCouponsModal" style="max-width: 840px; width: 94%; max-height: 92vh; overflow-y: auto;">
         <button type="button" class="close-modal-btn" id="closeAdminCouponsBtn" onclick="closeModals()" title="Close"><i class="fa-solid fa-xmark"></i></button>
         
         <div style="margin-bottom: 12px;">
@@ -1913,10 +1921,20 @@
         </div>
 
         <div class="modal-header">
-            <h2><i class="fa-solid fa-ticket text-primary"></i> Admin Coupon Management</h2>
-            <p>Create discount coupons for everyone or targeted specific users</p>
+            <h2><i class="fa-solid fa-ticket text-primary"></i> Coupons &amp; Local Shopkeeper Codes</h2>
+            <p>Manage promo coupons &amp; assign referral/offer codes for local shopkeepers with customizable ₹/% offers and wallet milestones</p>
         </div>
 
+        <div class="admin-subtabs-bar">
+            <button type="button" class="admin-subtab-btn active" id="btnAdminCouponsTab" onclick="switchAdminCouponsTab('coupons')">
+                <i class="fa-solid fa-ticket"></i> Customer Coupons
+            </button>
+            <button type="button" class="admin-subtab-btn" id="btnAdminPartnerCodesTab" onclick="switchAdminCouponsTab('partners')">
+                <i class="fa-solid fa-handshake"></i> Local Shopkeeper Codes (Wallet ₹)
+            </button>
+        </div>
+
+        <div id="adminStandardCouponsTab">
         <form class="admin-form" id="adminCouponForm" onsubmit="handleCreateCouponSubmit(event)" style="margin-bottom: 20px; background: var(--bg-secondary); padding: 16px; border-radius: var(--radius-md); border: 1.5px solid #E2E8F0;">
             <h4 style="margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
                 <i class="fa-solid fa-plus-circle text-primary"></i> Create New Discount Coupon
@@ -2011,6 +2029,135 @@
         <h3>Active Store Coupons</h3>
         <div class="supplier-products-container" id="adminCouponsListContainer" style="max-height: 250px; overflow-y: auto; margin-top: 10px;">
             <!-- Rendered by JS -->
+        </div>
+        </div>
+
+        <div id="adminPartnerCodesTab" class="hidden">
+            <form class="admin-form" id="adminPartnerCodeForm" onsubmit="handleSavePartnerCodeSubmit(event)" style="margin-bottom: 18px; background: #F8FAFC; padding: 16px; border-radius: 14px; border: 1.5px solid #CBD5E1;">
+                <input type="hidden" id="partnerEditModeCode" value="">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+                    <h4 id="partnerFormTitle" style="margin: 0; display: flex; align-items: center; gap: 8px; color: #065F46;">
+                        <i class="fa-solid fa-user-plus text-primary"></i> Add Local Shopkeeper &amp; Custom Offer Code
+                    </h4>
+                    <button type="button" id="partnerCancelEditBtn" class="btn btn-secondary btn-sm hidden" onclick="cancelPartnerCodeEdit()">
+                        Cancel Edit
+                    </button>
+                </div>
+
+                <div class="form-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;">
+                    <div class="form-group">
+                        <label for="partnerNameInput"><strong>Shopkeeper Name</strong></label>
+                        <input type="text" id="partnerNameInput" required placeholder="e.g. Ramesh Patil">
+                    </div>
+                    <div class="form-group">
+                        <label for="partnerShopInput"><strong>Local Shop Name</strong></label>
+                        <input type="text" id="partnerShopInput" required placeholder="e.g. Patil Mobile / Anil Medical">
+                    </div>
+                    <div class="form-group">
+                        <label for="partnerPhoneInput"><strong>Mobile # (Optional App Wallet Link)</strong></label>
+                        <input type="tel" id="partnerPhoneInput" maxlength="10" placeholder="10-digit e.g. 9876543210">
+                    </div>
+                    <div class="form-group">
+                        <label for="partnerCityInput"><strong>Village / City</strong></label>
+                        <input type="text" id="partnerCityInput" placeholder="e.g. Savda">
+                    </div>
+                    <div class="form-group">
+                        <label for="partnerUpiInput"><strong>UPI ID (Optional for Payout)</strong></label>
+                        <input type="text" id="partnerUpiInput" placeholder="e.g. ramesh@upi">
+                    </div>
+                    <div class="form-group">
+                        <label for="partnerCodeInput"><strong>Assigned Code</strong></label>
+                        <input type="text" id="partnerCodeInput" required placeholder="e.g. PATIL20, RAMESH" style="text-transform: uppercase; font-weight: 800; letter-spacing: 0.6px;">
+                    </div>
+                </div>
+
+                <div style="margin-top: 12px; padding: 12px; background: #FFFFFF; border: 1.5px solid #BBF7D0; border-radius: 12px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                        <span style="font-weight: 800; font-size: 0.9rem; color: #065F46;">
+                            <i class="fa-solid fa-tags text-primary"></i> Customer Discount &amp; Admin Offer Switch
+                        </span>
+                        <label style="display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: 0.84rem; color: #047857; cursor: pointer; background: #ECFDF5; padding: 5px 11px; border-radius: 999px; border: 1px solid #6EE7B7;">
+                            <input type="checkbox" id="partnerOfferEnabledChk" checked style="accent-color: #059669; width: 16px; height: 16px;">
+                            <span>Offer Active (Customers Get Discount)</span>
+                        </label>
+                    </div>
+                    <div class="form-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
+                        <div class="form-group">
+                            <label for="partnerDiscountTypeSelect"><strong>Discount Format (₹ or %)</strong></label>
+                            <select id="partnerDiscountTypeSelect" class="sort-dropdown" style="padding: 9px; width: 100%; border-radius: 8px;" onchange="togglePartnerDiscountFields(this.value)">
+                                <option value="flat">💵 Custom Flat ₹ OFF (Rupees)</option>
+                                <option value="percent">🏷️ Custom Percentage % OFF</option>
+                                <option value="none">🚫 None (₹0 — Referral Tracking Only)</option>
+                            </select>
+                        </div>
+                        <div class="form-group" id="partnerDiscountValueGroup">
+                            <label for="partnerDiscountValueInput" id="partnerDiscountValueLabel"><strong>Offer Discount (₹)</strong></label>
+                            <input type="number" min="0" step="any" id="partnerDiscountValueInput" value="20" placeholder="Enter any ₹ or % (e.g. 15, 20, 35, 50)">
+                            <div id="partnerDiscountPresets" style="display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap;"></div>
+                        </div>
+                        <div class="form-group hidden" id="partnerMaxDiscountGroup">
+                            <label for="partnerMaxDiscountInput"><strong>Max Cap ₹ for % (0 = No Cap)</strong></label>
+                            <input type="number" min="0" step="any" id="partnerMaxDiscountInput" value="0" placeholder="e.g. 50 or 0">
+                        </div>
+                        <div class="form-group">
+                            <label for="partnerMinOrderInput"><strong>Min Order ₹ (0 = Any Order)</strong></label>
+                            <input type="number" min="0" step="any" id="partnerMinOrderInput" value="0" placeholder="e.g. 0 or 199">
+                        </div>
+                        <div class="form-group">
+                            <label for="partnerUsageLimitSelect"><strong>Offer Usage / Customer</strong></label>
+                            <select id="partnerUsageLimitSelect" class="sort-dropdown" style="padding: 9px; width: 100%; border-radius: 8px;">
+                                <option value="once_per_user">🔒 1-Time Offer / Customer</option>
+                                <option value="unlimited">🔄 Every Order (Still Counts Customer Once)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="margin-top: 12px; padding: 12px; background: #FFFBEB; border: 1.5px solid #FDE68A; border-radius: 12px;">
+                    <div style="font-weight: 800; font-size: 0.9rem; color: #92400E; margin-bottom: 10px;">
+                        <i class="fa-solid fa-trophy text-warning"></i> Shopkeeper Milestone &amp; Wallet Reward
+                    </div>
+                    <div class="form-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; align-items: end;">
+                        <div class="form-group">
+                            <label for="partnerMilestoneTargetInput"><strong>Target Delivered Customers</strong></label>
+                            <input type="number" min="1" step="1" id="partnerMilestoneTargetInput" value="20" required placeholder="e.g. 20 or 30">
+                            <div style="display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap;">
+                                <button type="button" class="btn-preset-pill" onclick="setPartnerTargetPreset(10)">10</button>
+                                <button type="button" class="btn-preset-pill" onclick="setPartnerTargetPreset(20)">20</button>
+                                <button type="button" class="btn-preset-pill" onclick="setPartnerTargetPreset(30)">30</button>
+                                <button type="button" class="btn-preset-pill" onclick="setPartnerTargetPreset(50)">50</button>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="partnerMilestoneRewardInput"><strong>Wallet Reward Amount (₹)</strong></label>
+                            <input type="number" min="1" step="any" id="partnerMilestoneRewardInput" value="500" required placeholder="e.g. 500">
+                            <div style="display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap;">
+                                <button type="button" class="btn-preset-pill" onclick="setPartnerRewardPreset(250)">₹250</button>
+                                <button type="button" class="btn-preset-pill" onclick="setPartnerRewardPreset(500)">₹500</button>
+                                <button type="button" class="btn-preset-pill" onclick="setPartnerRewardPreset(1000)">₹1000</button>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; color: #78350F; background: #FFFFFF; padding: 9px 11px; border: 1px solid #FCD34D; border-radius: 8px; width: 100%;">
+                                <input type="checkbox" id="partnerRepeatMilestoneChk" checked style="accent-color: #D97706; width: 16px; height: 16px;">
+                                <span>Repeat Every Milestone</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" id="partnerSaveSubmitBtn" class="btn btn-primary btn-block" style="margin-top: 14px; padding: 11px; font-weight: 800; font-size: 0.94rem;">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Local Shopkeeper Code
+                </button>
+            </form>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                <h3 style="margin: 0;">Local Shopkeeper Codes &amp; Progress</h3>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="fetchAdminPartnerCodes()">
+                    <i class="fa-solid fa-rotate"></i> Refresh
+                </button>
+            </div>
+            <div id="adminPartnerCodesList" style="display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto;"></div>
         </div>
     </div>
 
@@ -2525,6 +2672,15 @@
                             <i class="fa-regular fa-eye"></i>
                         </button>
                     </div>
+                </div>
+            </div>
+
+            <!-- Optional Local Shopkeeper Referral Code -->
+            <div class="form-group" style="margin-top: 6px; margin-bottom: 6px;">
+                <label for="regReferralCode" style="font-size: 0.78rem; color: #047857;">Shopkeeper / Referral Code (Optional)</label>
+                <div style="position: relative;">
+                    <i class="fa-solid fa-ticket input-icon-left"></i>
+                    <input type="text" id="regReferralCode" maxlength="32" placeholder="Optional code from local shop (e.g. PATIL20)" style="text-transform: uppercase; font-weight: 700;">
                 </div>
             </div>
 
@@ -4404,7 +4560,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.25"></script>
+    <script src="app.js?v=8.26"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>
@@ -4972,10 +5128,14 @@
     <div class="admin-modal" id="walletModal" style="max-width: 640px; width: 94%; max-height: 90vh; overflow-y: auto;">
         <button type="button" class="close-modal-btn" onclick="closeModals()" title="Close Wallet"><i class="fa-solid fa-xmark"></i></button>
         <div class="modal-header" style="margin-bottom: 12px;">
-            <h2><i class="fa-solid fa-wallet" style="color:#D97706;"></i> Dropzyy Coins Wallet</h2>
+            <h2><i class="fa-solid fa-wallet" style="color:#D97706;"></i> Dropzyy Wallet</h2>
             <p id="walletModalSubtitle">10 Coins = ₹1 • Earned cashback unlocks automatically on COD delivery</p>
         </div>
 
+        <!-- Local Shopkeeper Partner Referral Wallet (Auto-shown if user's phone matches an active shopkeeper code) -->
+        <div id="walletPartnerRewardsWrap" class="hidden" style="margin-bottom: 16px;"></div>
+
+        <div id="walletCustomerCoinsWrap">
         <!-- Balance Hero Card -->
         <div style="background: linear-gradient(135deg, #065F46, #047857); color: #FFFFFF; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px;">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
@@ -5028,6 +5188,7 @@
         <div>
             <h4 style="margin: 0 0 8px 0; font-size: 0.9rem; color: #0F172A;"><i class="fa-solid fa-clock-rotate-left text-primary"></i> Recent Coin Ledger</h4>
             <div id="walletTransactionsList" style="display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto;"></div>
+        </div>
         </div>
     </div>
 

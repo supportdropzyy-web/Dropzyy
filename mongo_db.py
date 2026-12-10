@@ -712,6 +712,17 @@ def mongo_get_all_coupons() -> List[Dict[str, Any]]:
             c["used_by"] = []
         c["target"] = str(c.get("target") or "everyone")
         c["target_user"] = str(c.get("target_user") or c.get("targetUser") or "")
+        c["max_discount"] = float(c.get("max_discount") or 0.0)
+        c["is_partner_code"] = bool(c.get("is_partner_code", False))
+        c["partner_name"] = str(c.get("partner_name") or "")
+        c["partner_shop_name"] = str(c.get("partner_shop_name") or "")
+        c["partner_phone"] = str(c.get("partner_phone") or "")
+        c["partner_city"] = str(c.get("partner_city") or "")
+        c["partner_upi"] = str(c.get("partner_upi") or "")
+        c["offer_enabled"] = bool(c.get("offer_enabled", True))
+        c["milestone_target"] = max(1, int(c.get("milestone_target") or 20))
+        c["milestone_reward_rupees"] = float(c.get("milestone_reward_rupees") if c.get("milestone_reward_rupees") is not None else 500.0)
+        c["repeat_milestone"] = bool(c.get("repeat_milestone", True))
     return coupons
 
 def mongo_save_coupon(coupon_dict: dict) -> Dict[str, Any]:
