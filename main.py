@@ -11098,3 +11098,181 @@ def get_my_partner_wallet_summary(
         if mu:
             user_dict["phone"] = mu.get("phone") or user_dict.get("phone")
     return partner_referral_engine.get_partner_wallet_summary_for_user(user_dict, db)
+
+
+# ==============================================================================
+# BIG-BILLION STYLE TIMED FLASH SALE CONFIG & SERVER-SYNCED COUNTDOWN
+# ==============================================================================
+_FLASH_SALE_FLAG_KEY = "flash_sale_config"
+_FLASH_SALE_THEMES = ("royal_gold", "emerald_festive", "crimson_flash")
+_DEFAULT_FLASH_SALE_CFG: Dict[str, Any] = {
+    "enabled": False,
+    "title": "DROPZYY BIG KIRANA SALE",
+    "badge_text": "LIMITED TIME FLASH SALE",
+    "subtitle": "Up to 60% OFF on daily essentials — grab before timer ends!",
+    "cta_label": "Shop Flash Deals",
+    "discount_highlight": "UP TO 60% OFF",
+    "target_shelf": "grab_or_gone",
+    "theme": "royal_gold",
+    "start_at": None,
+    "end_at": None,
+    "show_in_ticker": True,
+    "show_on_hero": True,
+    "show_on_grab_shelf": True,
+    "updated_at": None,
+}
+
+
+def _parse_utc_iso_dt(raw: Optional[str]) -> Optional[datetime.datetime]:
+    """Parse an ISO-8601 timestamp into a naive UTC datetime, returning None if blank."""
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    dt = datetime.datetime.fromisoformat(s)
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+def _normalize_flash_sale_dict(raw: Any) -> Dict[str, Any]:
+    src = raw if isinstance(raw, dict) else {}
+    out = dict(_DEFAULT_FLASH_SALE_CFG)
+    out["enabled"] = bool(src.get("enabled", False))
+    out["title"] = str(src.get("title") or _DEFAULT_FLASH_SALE_CFG["title"]).strip()[:100] or _DEFAULT_FLASH_SALE_CFG["title"]
+    out["badge_text"] = str(src.get("badge_text") or _DEFAULT_FLASH_SALE_CFG["badge_text"]).strip()[:60] or _DEFAULT_FLASH_SALE_CFG["badge_text"]
+    out["subtitle"] = str(src.get("subtitle") or _DEFAULT_FLASH_SALE_CFG["subtitle"]).strip()[:220]
+    out["cta_label"] = str(src.get("cta_label") or _DEFAULT_FLASH_SALE_CFG["cta_label"]).strip()[:40] or "Shop Flash Deals"
+    out["discount_highlight"] = str(src.get("discount_highlight") or _DEFAULT_FLASH_SALE_CFG["discount_highlight"]).strip()[:32]
+    out["target_shelf"] = str(src.get("target_shelf") or "grab_or_gone").strip()[:60] or "grab_or_gone"
+    th = str(src.get("theme") or "royal_gold").strip().lower()
+    out["theme"] = th if th in _FLASH_SALE_THEMES else "royal_gold"
+    out["start_at"] = src.get("start_at") or None
+    out["end_at"] = src.get("end_at") or None
+    out["show_in_ticker"] = bool(src.get("show_in_ticker", True))
+    out["show_on_hero"] = bool(src.get("show_on_hero", True))
+    out["show_on_grab_shelf"] = bool(src.get("show_on_grab_shelf", True))
+    out["updated_at"] = src.get("updated_at") or None
+    return out
+
+
+def _load_flash_sale_config(db: Session) -> Dict[str, Any]:
+    if mongo_db.is_mongo_active():
+        try:
+            m_db = mongo_db.get_mongo_db()
+            if m_db is not None:
+                doc = m_db.platform_settings.find_one({"_id": _FLASH_SALE_FLAG_KEY}, {"_id": 0})
+                if isinstance(doc, dict):
+                    return _normalize_flash_sale_dict(doc)
+        except Exception as err:
+            print(f"[FLASH SALE MONGO READ NOTICE] {err}")
+    try:
+        db.execute(text("CREATE TABLE IF NOT EXISTS system_flags (flag_key VARCHAR PRIMARY KEY, flag_value VARCHAR)"))
+        row = db.execute(text("SELECT flag_value FROM system_flags WHERE flag_key = :k"), {"k": _FLASH_SALE_FLAG_KEY}).fetchone()
+        if row and row[0]:
+            return _normalize_flash_sale_dict(json.loads(row[0]))
+    except Exception as err:
+        print(f"[FLASH SALE SQLITE READ NOTICE] {err}")
+    return dict(_DEFAULT_FLASH_SALE_CFG)
+
+
+def _save_flash_sale_config(cfg: Dict[str, Any], db: Session) -> Dict[str, Any]:
+    clean = _normalize_flash_sale_dict(cfg)
+    clean["updated_at"] = datetime.datetime.utcnow().isoformat() + "Z"
+    if mongo_db.is_mongo_active():
+        try:
+            m_db = mongo_db.get_mongo_db()
+            if m_db is not None:
+                m_db.platform_settings.update_one(
+                    {"_id": _FLASH_SALE_FLAG_KEY},
+                    {"$set": {**clean, "_id": _FLASH_SALE_FLAG_KEY}},
+                    upsert=True,
+                )
+        except Exception as err:
+            print(f"[FLASH SALE MONGO SAVE WARNING] {err}")
+    try:
+        db.execute(text("CREATE TABLE IF NOT EXISTS system_flags (flag_key VARCHAR PRIMARY KEY, flag_value VARCHAR)"))
+        db.execute(
+            text("INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES (:k, :v)"),
+            {"k": _FLASH_SALE_FLAG_KEY, "v": json.dumps(clean)},
+        )
+        db.commit()
+    except Exception as err:
+        db.rollback()
+        print(f"[FLASH SALE SQLITE SAVE WARNING] {err}")
+    return clean
+
+
+def _build_flash_sale_public_payload(raw_cfg: Dict[str, Any]) -> Dict[str, Any]:
+    cfg = _normalize_flash_sale_dict(raw_cfg)
+    now = datetime.datetime.utcnow()
+    status_val = "off"
+    rem_sec: Optional[int] = None
+    if cfg["enabled"]:
+        start_dt = _parse_utc_iso_dt(cfg.get("start_at"))
+        end_dt = _parse_utc_iso_dt(cfg.get("end_at"))
+        if start_dt and now < start_dt:
+            status_val = "upcoming"
+            rem_sec = max(0, int((start_dt - now).total_seconds()))
+        elif end_dt and now >= end_dt:
+            status_val = "expired"
+            rem_sec = 0
+        else:
+            status_val = "live"
+            rem_sec = max(0, int((end_dt - now).total_seconds())) if end_dt else None
+    return {
+        **cfg,
+        "status": status_val,
+        "is_live": status_val == "live",
+        "server_now": now.isoformat() + "Z",
+        "remaining_seconds": rem_sec,
+    }
+
+
+@app.get("/api/flash-sale")
+def get_flash_sale(response: Response, db: Session = Depends(get_db)):
+    """Public endpoint returning current Big-Billion style timed Flash Sale configuration & live status."""
+    response.headers.update(_NO_CACHE_HEADERS)
+
+    def _build():
+        return _load_flash_sale_config(db)
+
+    cached_raw = _public_cache_json_response(
+        "flash_sale:cfg",
+        5.0,
+        _build,
+        extra_headers=dict(_NO_CACHE_HEADERS),
+    )
+    cfg = json.loads(cached_raw.body.decode("utf-8"))
+    return Response(
+        content=json.dumps(_build_flash_sale_public_payload(cfg)),
+        media_type="application/json",
+        headers=dict(_NO_CACHE_HEADERS),
+    )
+
+
+@app.put("/api/admin/flash-sale")
+def admin_update_flash_sale(
+    payload: schemas.FlashSaleConfigUpdate,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    """Create, update, schedule, or stop the timed Grocery Flash Sale (Admin Only)."""
+    data = payload.model_dump()
+    try:
+        start_dt = _parse_utc_iso_dt(data.get("start_at"))
+        end_dt = _parse_utc_iso_dt(data.get("end_at"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid start or end timestamp format.")
+
+    if data.get("enabled") and not end_dt:
+        raise HTTPException(status_code=400, detail="Please choose an End Date & Time for the timed Flash Sale.")
+    if start_dt and end_dt and end_dt <= start_dt:
+        raise HTTPException(status_code=400, detail="End Time must be strictly after Start Time.")
+
+    data["start_at"] = (start_dt.isoformat() + "Z") if start_dt else None
+    data["end_at"] = (end_dt.isoformat() + "Z") if end_dt else None
+    saved = _save_flash_sale_config(data, db)
+    _invalidate_public_cache("flash_sale:")
+    return _build_flash_sale_public_payload(saved)

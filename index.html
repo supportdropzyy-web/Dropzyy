@@ -24,7 +24,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=6.7">
+    <link rel="stylesheet" href="style.css?v=6.8">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -522,6 +522,9 @@
         </div>
     </div>
 
+    <!-- Timed Big-Billion Style Flash Sale Top Ticker -->
+    <div class="flash-sale-ticker-slot container hidden" id="flashSaleTickerSlot"></div>
+
     <!-- Website Broadcast Announcement Notice Ticker (Placed directly above poster) -->
     <div class="website-announcement-wrapper container hidden" id="websiteAnnouncementBanner">
         <div class="announcement-pill-card theme-emerald" id="announcementPillCard">
@@ -546,6 +549,9 @@
 
     <!-- Storefront Main Flow Wrapper (Reordered automatically in Grocery Mode) -->
     <div id="storefrontFlowWrap" class="storefront-flow-wrap">
+    <!-- Big-Billion Style Timed Flash Sale Hero Countdown Card -->
+    <div class="flash-sale-hero-slot container hidden" id="flashSaleHeroSlot"></div>
+
     <!-- Promotional Hero Banner Carousel (Auto-Scrolling, Clickable & Admin Managed) -->
     <div class="promo-banner-wrapper container" id="promoBannerWrapper">
         <div class="promo-banner-card" id="promoBannerCard" onclick="handleBannerCardClick()" title="Click to view & order this special offer">
@@ -1619,6 +1625,14 @@
                     <span class="admin-tool-text">
                         <strong>Banner Poster</strong>
                         <small>Hero slides &amp; promos</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminFlashSaleBtn" onclick="openAdminFlashSaleModal()">
+                    <span class="admin-tool-icon tool-purple"><i class="fa-solid fa-stopwatch"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Flash Sale Timer</strong>
+                        <small>Big Billion countdown &amp; auto-end</small>
                     </span>
                 </button>
 
@@ -4588,7 +4602,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.28"></script>
+    <script src="app.js?v=8.29"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>
@@ -5026,6 +5040,133 @@
                 <button type="submit" class="btn btn-primary btn-lg" id="saveAdminNoticeBtn" style="display: flex; align-items: center; gap: 8px;">
                     <i class="fa-solid fa-floppy-disk"></i> Save & Publish Notice
                 </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Admin Big-Billion Style Timed Flash Sale Scheduler Modal -->
+    <div class="modal-overlay" id="adminFlashSaleOverlay" onclick="closeAdminFlashSaleModal()"></div>
+    <div class="admin-modal" id="adminFlashSaleModal" style="max-width: 720px; width: 94%; max-height: 92vh; overflow-y: auto;">
+        <div style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openAdminControlCenter()">
+                <i class="fa-solid fa-arrow-left"></i> Back to Admin Panel
+            </button>
+            <button type="button" class="close-modal-btn" onclick="closeAdminFlashSaleModal()" title="Close" style="position: static;"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <div class="modal-header" style="margin-bottom: 14px;">
+            <h2><i class="fa-solid fa-stopwatch" style="color: #7C3AED;"></i> Timed Flash Sale &amp; Countdown Manager</h2>
+            <p>Launch a Flipkart Big-Billion style timed Grocery sale with live countdown clocks and automatic shutoff</p>
+        </div>
+
+        <form class="admin-form" id="adminFlashSaleForm" onsubmit="handleSaveFlashSale(event)" style="background: var(--bg-secondary); padding: 16px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 14px;">
+            <div style="background: #FFFFFF; padding: 12px 14px; border-radius: 12px; border: 1.5px solid #E2E8F0; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                <div>
+                    <div style="font-weight: 800; font-size: 0.9rem; color: #0F172A; display: flex; align-items: center; gap: 8px;">
+                        <span>Flash Sale Status:</span>
+                        <span id="fsAdminStatusBadge" class="badge" style="background: #F1F5F9; color: #475569; font-weight: 800; font-size: 0.75rem; padding: 3px 9px; border-radius: 999px;">OFF</span>
+                    </div>
+                    <small style="color: #64748B; font-size: 0.74rem; display: block; margin-top: 2px;">Automatically hides banner &amp; countdown once End Time is reached</small>
+                </div>
+                <label class="switch-veg" style="margin: 0;" title="Enable / Disable Timed Flash Sale">
+                    <input type="checkbox" id="fsEnabledToggle" onchange="updateFlashSalePreview()">
+                    <span class="slider-veg"></span>
+                </label>
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 0.8rem; font-weight: 800; color: #334155; margin-bottom: 6px;">Quick Duration Presets (Starts Now &amp; Sets End Time):</label>
+                <div style="display: flex; flex-wrap: wrap; gap: 7px;">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="applyFlashSalePreset('2h')">⚡ 2 Hours Flash</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="applyFlashSalePreset('4h')">🔥 4 Hours Sale</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="applyFlashSalePreset('tonight10')">🌙 Tonight til 10 PM</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="applyFlashSalePreset('24h')">📅 24 Hours Mega</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="applyFlashSalePreset('48h')">🎉 48 Hours Weekend</button>
+                </div>
+            </div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="fsStartAtInput">Start Date &amp; Time (Optional)</label>
+                    <input type="datetime-local" id="fsStartAtInput" oninput="updateFlashSalePreview()">
+                </div>
+                <div class="form-group">
+                    <label for="fsEndAtInput">End Date &amp; Time (Auto-Expires At)</label>
+                    <input type="datetime-local" id="fsEndAtInput" oninput="updateFlashSalePreview()">
+                </div>
+                <div class="form-group">
+                    <label for="fsTitleInput">Sale Headline</label>
+                    <input type="text" id="fsTitleInput" maxlength="100" placeholder="e.g. DROPZYY BIG KIRANA SALE" oninput="updateFlashSalePreview()" required>
+                </div>
+                <div class="form-group">
+                    <label for="fsDiscountInput">Discount Highlight Badge</label>
+                    <input type="text" id="fsDiscountInput" maxlength="32" placeholder="e.g. UP TO 60% OFF" oninput="updateFlashSalePreview()">
+                </div>
+                <div class="form-group">
+                    <label for="fsBadgeInput">Top Flash Tag</label>
+                    <input type="text" id="fsBadgeInput" maxlength="60" placeholder="e.g. LIMITED TIME FLASH SALE" oninput="updateFlashSalePreview()">
+                </div>
+                <div class="form-group">
+                    <label for="fsCtaInput">Action Button Text</label>
+                    <input type="text" id="fsCtaInput" maxlength="40" placeholder="e.g. Shop Flash Deals" oninput="updateFlashSalePreview()">
+                </div>
+                <div class="form-group">
+                    <label for="fsTargetShelfSelect">Target Section When Tapped</label>
+                    <select id="fsTargetShelfSelect" class="admin-select">
+                        <option value="grab_or_gone">Grab or Gone (Biggest Discounts)</option>
+                        <option value="top_picks">Top Picks for You</option>
+                        <option value="all">All Grocery Items</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="fsThemeSelect">Banner Color Theme</label>
+                    <select id="fsThemeSelect" class="admin-select" onchange="updateFlashSalePreview()">
+                        <option value="royal_gold">Royal Indigo &amp; Gold (Big Billion Style)</option>
+                        <option value="emerald_festive">Dropzyy Emerald &amp; Gold</option>
+                        <option value="crimson_flash">Crimson &amp; Amber Flash</option>
+                    </select>
+                </div>
+                <div class="form-group full-width">
+                    <label for="fsSubtitleInput">Sale Subtitle / Offer Line</label>
+                    <input type="text" id="fsSubtitleInput" maxlength="220" placeholder="e.g. Up to 60% OFF on daily essentials — grab before timer ends!" oninput="updateFlashSalePreview()">
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 8px; background: #FFFFFF; padding: 10px 12px; border-radius: 10px; border: 1px solid #E2E8F0;">
+                <label style="display: flex; align-items: center; gap: 7px; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0;">
+                    <input type="checkbox" id="fsShowHeroChk" checked onchange="updateFlashSalePreview()" style="accent-color: #7C3AED;">
+                    <span>Hero Countdown Banner</span>
+                </label>
+                <label style="display: flex; align-items: center; gap: 7px; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0;">
+                    <input type="checkbox" id="fsShowTickerChk" checked onchange="updateFlashSalePreview()" style="accent-color: #7C3AED;">
+                    <span>Top Scrolling Timer Ticker</span>
+                </label>
+                <label style="display: flex; align-items: center; gap: 7px; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0;">
+                    <input type="checkbox" id="fsShowGrabChk" checked onchange="updateFlashSalePreview()" style="accent-color: #7C3AED;">
+                    <span>Grab or Gone Urgency Pill</span>
+                </label>
+            </div>
+
+            <label style="display: flex; align-items: center; gap: 8px; background: #FEF3C7; border: 1px solid #FDE68A; padding: 9px 12px; border-radius: 10px; font-size: 0.82rem; font-weight: 700; color: #92400E; cursor: pointer; margin: 0;">
+                <input type="checkbox" id="fsSendPushChk" style="accent-color: #D97706;">
+                <span>🔔 Send Push Notification Alert to All App Customers when launching LIVE</span>
+            </label>
+
+            <div>
+                <label style="display: block; font-size: 0.8rem; font-weight: 800; color: #334155; margin-bottom: 6px;"><i class="fa-solid fa-eye text-primary"></i> Live Storefront Preview:</label>
+                <div id="fsAdminPreviewBox"></div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-secondary" onclick="stopFlashSaleNow()" style="color: #DC2626; border-color: #FECACA; background: #FEF2F2;">
+                    <i class="fa-solid fa-power-off"></i> Stop Sale Now
+                </button>
+                <div style="display: flex; gap: 8px;">
+                    <button type="button" class="btn btn-secondary" onclick="closeAdminFlashSaleModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-lg" id="fsSaveBtn">
+                        <i class="fa-solid fa-bolt"></i> Save &amp; Launch Flash Sale
+                    </button>
+                </div>
             </div>
         </form>
     </div>

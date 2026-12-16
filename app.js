@@ -830,6 +830,9 @@ window.syncGroceryModeBanner = function() {
     }
     const addrBar = document.getElementById('groceryModeAddressBar');
     if (addrBar) addrBar.classList.toggle('hidden', !isGrocery);
+    if (typeof window.renderFlashSaleUI === 'function') {
+        window.renderFlashSaleUI();
+    }
     const catTitle = document.querySelector('#categoriesSection .section-title');
     const catSub = document.querySelector('#categoriesSection .section-subtitle');
     if (catTitle) {
@@ -1551,6 +1554,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             const pInputEl = document.getElementById('promoInput');
             if (pInputEl) pInputEl.value = urlCoupon;
         }
+        const urlShelf = (urlParams.get('shelf') || '').trim().toLowerCase();
+        if (urlShelf === 'grab_or_gone' || urlShelf === 'top_picks') {
+            window._pendingUrlShelfFilter = urlShelf;
+        }
     } catch (e) {}
     updateUserAuthUI();
     if (typeof window.syncGroceryModeBanner === 'function') window.syncGroceryModeBanner();
@@ -1558,6 +1565,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const isAdminSession = Boolean(state.currentUser && ['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase()));
     const startupTasks = [
         typeof window.fetchDeliverySettingsFromAPI === 'function' ? window.fetchDeliverySettingsFromAPI() : Promise.resolve(),
+        typeof window.fetchFlashSaleConfig === 'function' ? window.fetchFlashSaleConfig() : Promise.resolve(),
         fetchLocationsFromAPI(),
         fetchProductsFromAPI(),
         fetchRestaurantsFromAPI(),
@@ -1585,6 +1593,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     initPullToRefresh();
     if (typeof window.dismissAppLaunchLoader === 'function') {
         window.dismissAppLaunchLoader();
+    }
+    if (window._pendingUrlShelfFilter && typeof window.filterGroceryShelf === 'function') {
+        const targetS = window._pendingUrlShelfFilter;
+        window._pendingUrlShelfFilter = null;
+        if (typeof window.setStoreMode === 'function') window.setStoreMode('kirana');
+        window.filterGroceryShelf(targetS);
     }
 });
 
@@ -4226,11 +4240,18 @@ window.renderGroceryShowcases = function() {
     });
 
     slot.classList.remove('hidden');
-    slot.innerHTML = shelves.map(s => `
+    slot.innerHTML = shelves.map(s => {
+        const fsUrgency = (s.key === 'grab_or_gone' && typeof window.getFlashSaleUrgencyBadgeHtml === 'function')
+            ? window.getFlashSaleUrgencyBadgeHtml()
+            : '';
+        return `
         <div class="grocery-shelf-block" data-shelf="${s.key}">
             <div class="grocery-shelf-head">
                 <div>
-                    <h3 class="grocery-shelf-title">${s.title}</h3>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <h3 class="grocery-shelf-title">${s.title}</h3>
+                        ${fsUrgency}
+                    </div>
                     <p class="grocery-shelf-sub">${s.subtitle}</p>
                 </div>
                 <button type="button" class="grocery-shelf-arrow-btn" onclick="window.filterGroceryShelf('${s.key}')" title="See all ${s.title}">
@@ -4241,7 +4262,8 @@ window.renderGroceryShowcases = function() {
                 ${s.items.map(window._renderGroceryShelfCardHtml).join('')}
             </div>
         </div>
-    `).join('');
+    `;
+    }).join('');
 
     slot.querySelectorAll('.grocery-shelf-block').forEach(blk => {
         const key = blk.dataset.shelf;
@@ -24706,5 +24728,436 @@ window.handleDeleteMyAccountSubmit = async function(e) {
         showErr('Network error while deleting account. Please try again.');
     } finally {
         if (btn) btn.disabled = false;
+    }
+};
+
+// ==============================================================================
+// BIG-BILLION STYLE TIMED FLASH SALE & LIVE COUNTDOWN ENGINE
+// ==============================================================================
+window._flashSaleConfig = null;
+window._flashSaleClockOffsetMs = 0;
+window._flashSaleTimerHandle = null;
+
+function _fsEsc(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function _fsPad2(n) {
+    return String(Math.max(0, Math.floor(n))).padStart(2, '0');
+}
+
+function _fsSplitSeconds(totalSec) {
+    const s = Math.max(0, Math.floor(Number(totalSec) || 0));
+    const days = Math.floor(s / 86400);
+    const hours = Math.floor((s % 86400) / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    return {
+        days,
+        hours,
+        mins,
+        secs,
+        dStr: _fsPad2(days),
+        hStr: _fsPad2(days > 0 ? hours : Math.floor(s / 3600)),
+        mStr: _fsPad2(mins),
+        sStr: _fsPad2(secs),
+        compact: days > 0
+            ? `${days}d ${_fsPad2(hours)}h ${_fsPad2(mins)}m ${_fsPad2(secs)}s`
+            : `${_fsPad2(Math.floor(s / 3600))}h ${_fsPad2(mins)}m ${_fsPad2(secs)}s`,
+        colon: days > 0
+            ? `${days}d ${_fsPad2(hours)}:${_fsPad2(mins)}:${_fsPad2(secs)}`
+            : `${_fsPad2(Math.floor(s / 3600))}:${_fsPad2(mins)}:${_fsPad2(secs)}`,
+    };
+}
+
+function _fsToLocalInputVal(isoStr) {
+    if (!isoStr) return '';
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (x) => String(x).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+window.getEffectiveFlashSaleState = function(cfgOverride = null) {
+    const cfg = cfgOverride || window._flashSaleConfig;
+    if (!cfg || !cfg.enabled) {
+        return { active: false, status: 'off', remainingSeconds: 0, cfg: cfg || null };
+    }
+    const nowMs = Date.now() + (Number(window._flashSaleClockOffsetMs) || 0);
+    const startMs = cfg.start_at ? Date.parse(cfg.start_at) : null;
+    const endMs = cfg.end_at ? Date.parse(cfg.end_at) : null;
+
+    if (startMs && !Number.isNaN(startMs) && nowMs < startMs) {
+        return {
+            active: true,
+            status: 'upcoming',
+            remainingSeconds: Math.max(0, Math.ceil((startMs - nowMs) / 1000)),
+            cfg,
+        };
+    }
+    if (endMs && !Number.isNaN(endMs) && nowMs >= endMs) {
+        return { active: false, status: 'expired', remainingSeconds: 0, cfg };
+    }
+    const remSec = (endMs && !Number.isNaN(endMs)) ? Math.max(0, Math.ceil((endMs - nowMs) / 1000)) : 0;
+    return { active: true, status: 'live', remainingSeconds: remSec, cfg };
+};
+
+window.fetchFlashSaleConfig = async function(forceRefresh = false) {
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/flash-sale${forceRefresh ? `?_t=${Date.now()}` : ''}`, {
+            headers: { 'Cache-Control': 'no-cache' }
+        }, 8000);
+        if (!res || !res.ok) return null;
+        const data = await res.json();
+        if (data && data.server_now) {
+            const srvMs = Date.parse(data.server_now);
+            if (!Number.isNaN(srvMs)) {
+                window._flashSaleClockOffsetMs = srvMs - Date.now();
+            }
+        }
+        window._flashSaleConfig = data;
+        window.renderFlashSaleUI();
+        if (typeof window.renderGroceryShowcases === 'function') window.renderGroceryShowcases();
+        return data;
+    } catch (err) {
+        console.warn('[FLASH SALE FETCH NOTICE]:', err);
+        return null;
+    }
+};
+
+window.getFlashSaleUrgencyBadgeHtml = function() {
+    const st = window.getEffectiveFlashSaleState();
+    if (!st.active || !st.cfg || !st.cfg.show_on_grab_shelf) return '';
+    const t = _fsSplitSeconds(st.remainingSeconds);
+    const isUp = st.status === 'upcoming';
+    return `<span class="fs-urgency-pill ${isUp ? 'is-upcoming' : ''}" data-flash-urgency="1">
+        <i class="fa-solid ${isUp ? 'fa-clock' : 'fa-hourglass-half'}"></i>
+        <span>${isUp ? 'Starts in' : 'Ends in'} <strong data-flash-inline="compact">${t.compact}</strong></span>
+    </span>`;
+};
+
+function _buildFlashSaleHeroCardHtml(st, isPreview = false) {
+    const cfg = st.cfg;
+    const t = _fsSplitSeconds(st.remainingSeconds);
+    const isUp = st.status === 'upcoming';
+    const themeCls = `theme-${cfg.theme || 'royal_gold'}`;
+    const clickAttr = isPreview ? '' : 'onclick="window.handleFlashSaleClick()"';
+    const statusChip = isUp ? '🕒 STARTING SOON' : '● LIVE NOW';
+    const timerLabel = isUp ? 'STARTS IN' : 'SALE ENDS IN';
+    return `
+        <div class="fs-hero-card ${themeCls}" ${clickAttr}>
+            <div class="fs-hero-left">
+                <div class="fs-hero-badge-row">
+                    <span class="fs-hero-tag">${statusChip} • ${_fsEsc(cfg.badge_text || 'FLASH SALE')}</span>
+                    ${cfg.discount_highlight ? `<span class="fs-hero-discount-pill">${_fsEsc(cfg.discount_highlight)}</span>` : ''}
+                </div>
+                <h2 class="fs-hero-title">${_fsEsc(cfg.title || 'DROPZYY BIG KIRANA SALE')}</h2>
+                ${cfg.subtitle ? `<p class="fs-hero-sub">${_fsEsc(cfg.subtitle)}</p>` : ''}
+            </div>
+            <div class="fs-hero-right">
+                <div class="fs-countdown-wrap">
+                    <span class="fs-countdown-label">${timerLabel}</span>
+                    <div class="fs-countdown-boxes">
+                        ${t.days > 0 ? `<div class="fs-digit-box"><span class="fs-digit-num" data-flash-digit="d">${t.dStr}</span><span class="fs-digit-unit">DAYS</span></div><span class="fs-digit-sep">:</span>` : ''}
+                        <div class="fs-digit-box"><span class="fs-digit-num" data-flash-digit="h">${t.hStr}</span><span class="fs-digit-unit">HRS</span></div>
+                        <span class="fs-digit-sep">:</span>
+                        <div class="fs-digit-box"><span class="fs-digit-num" data-flash-digit="m">${t.mStr}</span><span class="fs-digit-unit">MIN</span></div>
+                        <span class="fs-digit-sep">:</span>
+                        <div class="fs-digit-box"><span class="fs-digit-num" data-flash-digit="s">${t.sStr}</span><span class="fs-digit-unit">SEC</span></div>
+                    </div>
+                </div>
+                <button type="button" class="fs-hero-cta" ${isPreview ? 'onclick="event.preventDefault()"' : 'onclick="event.stopPropagation(); window.handleFlashSaleClick();"'}>
+                    <span>${_fsEsc(cfg.cta_label || 'Shop Flash Deals')}</span>
+                    <i class="fa-solid fa-chevron-right"></i>
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+window.renderFlashSaleUI = function() {
+    const heroSlot = document.getElementById('flashSaleHeroSlot');
+    const tickerSlot = document.getElementById('flashSaleTickerSlot');
+    const st = window.getEffectiveFlashSaleState();
+    const isSup = typeof state !== 'undefined' && state.currentUser && state.currentUser.role === 'supplier';
+    const isFoodMode = typeof state !== 'undefined' && state.storeMode === 'food';
+    const kiranaOffHere = typeof state !== 'undefined' && state.storeMode === 'kirana'
+        && typeof window.isDirectMandiOnlineForLocation === 'function'
+        && !window.isDirectMandiOnlineForLocation();
+    const canDisplay = st.active && !isSup && !isFoodMode && !kiranaOffHere;
+
+    if (tickerSlot) {
+        if (canDisplay && st.cfg.show_in_ticker) {
+            const t = _fsSplitSeconds(st.remainingSeconds);
+            const prefix = st.status === 'upcoming' ? 'STARTS IN' : 'ENDS IN';
+            tickerSlot.classList.remove('hidden');
+            tickerSlot.innerHTML = `
+                <div class="flash-sale-ticker-bar" onclick="window.handleFlashSaleClick()">
+                    <div class="flash-sale-ticker-left">
+                        <span class="flash-sale-live-dot"></span>
+                        <span>⚡ ${_fsEsc(st.cfg.title)}${st.cfg.discount_highlight ? ` • ${_fsEsc(st.cfg.discount_highlight)}` : ''}</span>
+                    </div>
+                    <span class="flash-sale-ticker-timer">${prefix} <span data-flash-inline="colon">${t.colon}</span></span>
+                </div>
+            `;
+        } else {
+            tickerSlot.classList.add('hidden');
+            tickerSlot.innerHTML = '';
+        }
+    }
+
+    if (heroSlot) {
+        if (canDisplay && st.cfg.show_on_hero) {
+            heroSlot.classList.remove('hidden');
+            heroSlot.innerHTML = _buildFlashSaleHeroCardHtml(st, false);
+        } else {
+            heroSlot.classList.add('hidden');
+            heroSlot.innerHTML = '';
+        }
+    }
+
+    window._flashSaleLastStatus = st.status;
+    if (canDisplay && !window._flashSaleTimerHandle) {
+        window._flashSaleTimerHandle = setInterval(window.tickFlashSaleCountdowns, 1000);
+    } else if (!canDisplay && window._flashSaleTimerHandle) {
+        clearInterval(window._flashSaleTimerHandle);
+        window._flashSaleTimerHandle = null;
+    }
+};
+
+window.tickFlashSaleCountdowns = function() {
+    const st = window.getEffectiveFlashSaleState();
+    if (!st.active || st.status !== window._flashSaleLastStatus) {
+        window.renderFlashSaleUI();
+        if (typeof window.renderGroceryShowcases === 'function') window.renderGroceryShowcases();
+        return;
+    }
+    const t = _fsSplitSeconds(st.remainingSeconds);
+    document.querySelectorAll('[data-flash-digit="d"]').forEach(el => { el.textContent = t.dStr; });
+    document.querySelectorAll('[data-flash-digit="h"]').forEach(el => { el.textContent = t.hStr; });
+    document.querySelectorAll('[data-flash-digit="m"]').forEach(el => { el.textContent = t.mStr; });
+    document.querySelectorAll('[data-flash-digit="s"]').forEach(el => { el.textContent = t.sStr; });
+    document.querySelectorAll('[data-flash-inline="compact"]').forEach(el => { el.textContent = t.compact; });
+    document.querySelectorAll('[data-flash-inline="colon"]').forEach(el => { el.textContent = t.colon; });
+};
+
+window.handleFlashSaleClick = function() {
+    const st = window.getEffectiveFlashSaleState();
+    const target = (st.cfg && st.cfg.target_shelf) ? st.cfg.target_shelf : 'grab_or_gone';
+    if (typeof window.setStoreMode === 'function' && typeof state !== 'undefined' && state.storeMode !== 'kirana') {
+        window.setStoreMode('kirana');
+    }
+    if ((target === 'grab_or_gone' || target === 'top_picks') && typeof window.filterGroceryShelf === 'function') {
+        window.filterGroceryShelf(target);
+        return;
+    }
+    if (typeof state !== 'undefined') {
+        state.activeCategory = 'all';
+        state.activeShelfFilter = null;
+        state.activeSubcategoryFilter = null;
+        state.searchQuery = '';
+        if (typeof renderCategoryPills === 'function') renderCategoryPills();
+        if (typeof renderProducts === 'function') renderProducts();
+    }
+    const sec = document.getElementById('productsSection');
+    if (sec) sec.scrollIntoView({ behavior: 'smooth' });
+};
+
+window.openAdminFlashSaleModal = async function() {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        showToast('Only administrators can configure Flash Sales.', 'info');
+        return;
+    }
+    if (typeof closeModals === 'function') closeModals();
+    const overlay = document.getElementById('adminFlashSaleOverlay');
+    const modal = document.getElementById('adminFlashSaleModal');
+    if (overlay) overlay.classList.add('active');
+    if (modal) modal.classList.add('active');
+
+    await window.fetchFlashSaleConfig(true);
+    const cfg = window._flashSaleConfig || {};
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+    const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+
+    setChk('fsEnabledToggle', cfg.enabled);
+    setVal('fsStartAtInput', _fsToLocalInputVal(cfg.start_at));
+    setVal('fsEndAtInput', _fsToLocalInputVal(cfg.end_at) || _fsToLocalInputVal(new Date(Date.now() + 4 * 3600 * 1000).toISOString()));
+    setVal('fsTitleInput', cfg.title || 'DROPZYY BIG KIRANA SALE');
+    setVal('fsDiscountInput', cfg.discount_highlight || 'UP TO 60% OFF');
+    setVal('fsBadgeInput', cfg.badge_text || 'LIMITED TIME FLASH SALE');
+    setVal('fsCtaInput', cfg.cta_label || 'Shop Flash Deals');
+    setVal('fsTargetShelfSelect', cfg.target_shelf || 'grab_or_gone');
+    setVal('fsThemeSelect', cfg.theme || 'royal_gold');
+    setVal('fsSubtitleInput', cfg.subtitle || 'Up to 60% OFF on daily essentials — grab before timer ends!');
+    setChk('fsShowHeroChk', cfg.show_on_hero !== false);
+    setChk('fsShowTickerChk', cfg.show_in_ticker !== false);
+    setChk('fsShowGrabChk', cfg.show_on_grab_shelf !== false);
+    setChk('fsSendPushChk', false);
+    window.updateFlashSalePreview();
+};
+
+window.closeAdminFlashSaleModal = function() {
+    const overlay = document.getElementById('adminFlashSaleOverlay');
+    const modal = document.getElementById('adminFlashSaleModal');
+    if (overlay) overlay.classList.remove('active');
+    if (modal) modal.classList.remove('active');
+};
+
+window.applyFlashSalePreset = function(preset) {
+    const now = new Date();
+    let end = new Date(now.getTime() + 2 * 3600 * 1000);
+    if (preset === '4h') {
+        end = new Date(now.getTime() + 4 * 3600 * 1000);
+    } else if (preset === 'tonight10') {
+        end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 22, 0, 0, 0);
+        if (end.getTime() <= now.getTime() + 15 * 60 * 1000) {
+            end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 22, 0, 0, 0);
+        }
+    } else if (preset === '24h') {
+        end = new Date(now.getTime() + 24 * 3600 * 1000);
+    } else if (preset === '48h') {
+        end = new Date(now.getTime() + 48 * 3600 * 1000);
+    }
+    const enEl = document.getElementById('fsEnabledToggle');
+    if (enEl) enEl.checked = true;
+    const sEl = document.getElementById('fsStartAtInput');
+    const eEl = document.getElementById('fsEndAtInput');
+    if (sEl) sEl.value = _fsToLocalInputVal(now.toISOString());
+    if (eEl) eEl.value = _fsToLocalInputVal(end.toISOString());
+    window.updateFlashSalePreview();
+};
+
+function _collectFlashSaleFormPayload(forceEnabled = null) {
+    const startRaw = document.getElementById('fsStartAtInput')?.value || '';
+    const endRaw = document.getElementById('fsEndAtInput')?.value || '';
+    return {
+        enabled: forceEnabled !== null ? forceEnabled : Boolean(document.getElementById('fsEnabledToggle')?.checked),
+        title: (document.getElementById('fsTitleInput')?.value || '').trim() || 'DROPZYY BIG KIRANA SALE',
+        discount_highlight: (document.getElementById('fsDiscountInput')?.value || '').trim(),
+        badge_text: (document.getElementById('fsBadgeInput')?.value || '').trim() || 'LIMITED TIME FLASH SALE',
+        cta_label: (document.getElementById('fsCtaInput')?.value || '').trim() || 'Shop Flash Deals',
+        target_shelf: document.getElementById('fsTargetShelfSelect')?.value || 'grab_or_gone',
+        theme: document.getElementById('fsThemeSelect')?.value || 'royal_gold',
+        subtitle: (document.getElementById('fsSubtitleInput')?.value || '').trim(),
+        start_at: startRaw ? new Date(startRaw).toISOString() : null,
+        end_at: endRaw ? new Date(endRaw).toISOString() : null,
+        show_on_hero: Boolean(document.getElementById('fsShowHeroChk')?.checked),
+        show_in_ticker: Boolean(document.getElementById('fsShowTickerChk')?.checked),
+        show_on_grab_shelf: Boolean(document.getElementById('fsShowGrabChk')?.checked),
+    };
+}
+
+window.updateFlashSalePreview = function() {
+    const draft = _collectFlashSaleFormPayload();
+    const st = window.getEffectiveFlashSaleState(draft);
+    const badge = document.getElementById('fsAdminStatusBadge');
+    if (badge) {
+        if (st.status === 'live') {
+            badge.textContent = 'LIVE NOW';
+            badge.style.background = '#DCFCE7';
+            badge.style.color = '#065F46';
+        } else if (st.status === 'upcoming') {
+            badge.textContent = 'SCHEDULED';
+            badge.style.background = '#DBEAFE';
+            badge.style.color = '#1E40AF';
+        } else if (st.status === 'expired') {
+            badge.textContent = 'EXPIRED';
+            badge.style.background = '#FEE2E2';
+            badge.style.color = '#991B1B';
+        } else {
+            badge.textContent = 'OFF';
+            badge.style.background = '#F1F5F9';
+            badge.style.color = '#475569';
+        }
+    }
+    const prevBox = document.getElementById('fsAdminPreviewBox');
+    if (prevBox) {
+        const previewSt = st.active ? st : { active: true, status: 'live', remainingSeconds: 9918, cfg: draft };
+        prevBox.innerHTML = _buildFlashSaleHeroCardHtml(previewSt, true);
+    }
+};
+
+window.handleSaveFlashSale = async function(e) {
+    if (e) e.preventDefault();
+    const payload = _collectFlashSaleFormPayload();
+    if (payload.enabled && !payload.end_at) {
+        showToast('Please set an End Date & Time for the Flash Sale.', 'warning');
+        return;
+    }
+    const btn = document.getElementById('fsSaveBtn');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/flash-sale`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        }, 12000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (!res || !res.ok) {
+            showToast(data.detail || 'Could not save Flash Sale config.', 'error');
+            return;
+        }
+        window._flashSaleConfig = data;
+        if (data.server_now) {
+            const srvMs = Date.parse(data.server_now);
+            if (!Number.isNaN(srvMs)) window._flashSaleClockOffsetMs = srvMs - Date.now();
+        }
+        window.renderFlashSaleUI();
+        if (typeof window.renderGroceryShowcases === 'function') window.renderGroceryShowcases();
+
+        const sendPush = Boolean(document.getElementById('fsSendPushChk')?.checked);
+        if (sendPush && data.status === 'live') {
+            fetchWithTimeout(`${API_BASE_URL}/push/broadcast`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title: `⚡ ${data.title} IS LIVE!`,
+                    body: `${data.discount_highlight ? data.discount_highlight + ' — ' : ''}${data.subtitle || 'Shop before the countdown ends!'}`,
+                    target_role: 'customer',
+                    url: `/?shelf=${encodeURIComponent(data.target_shelf || 'grab_or_gone')}`,
+                }),
+            }, 12000).catch(() => {});
+        }
+        window.closeAdminFlashSaleModal();
+        showToast(
+            data.status === 'live'
+                ? '⚡ <strong>Flash Sale is LIVE!</strong> Countdown timer active on Dropzyy.'
+                : (data.status === 'upcoming'
+                    ? '🕒 <strong>Flash Sale Scheduled!</strong> Countdown teaser is active.'
+                    : '✅ Flash Sale settings saved.'),
+            'success'
+        );
+    } catch (err) {
+        showToast('Network error saving Flash Sale.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
+window.stopFlashSaleNow = async function() {
+    const payload = _collectFlashSaleFormPayload(false);
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/flash-sale`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        }, 12000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (res && res.ok) {
+            window._flashSaleConfig = data;
+            window.renderFlashSaleUI();
+            if (typeof window.renderGroceryShowcases === 'function') window.renderGroceryShowcases();
+            window.closeAdminFlashSaleModal();
+            showToast('⏹️ Flash Sale stopped immediately.', 'info');
+        } else {
+            showToast(data.detail || 'Could not stop Flash Sale.', 'error');
+        }
+    } catch (err) {
+        showToast('Network error stopping Flash Sale.', 'error');
     }
 };

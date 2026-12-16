@@ -653,3 +653,20 @@ class SelfDeleteAccountRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=128)
     identifier: Optional[str] = Field(None, max_length=128)
     reason: Optional[str] = Field("", max_length=240)
+
+
+class FlashSaleConfigUpdate(BaseModel):
+    enabled: bool = False
+    title: str = Field("DROPZYY BIG KIRANA SALE", max_length=100)
+    badge_text: str = Field("LIMITED TIME FLASH SALE", max_length=60)
+    subtitle: str = Field("Up to 60% OFF on daily essentials — grab before timer ends!", max_length=220)
+    cta_label: str = Field("Shop Flash Deals", max_length=40)
+    discount_highlight: str = Field("UP TO 60% OFF", max_length=32)
+    target_shelf: str = Field("grab_or_gone", max_length=60)
+    theme: str = Field("royal_gold", max_length=32)
+    start_at: Optional[str] = None
+    end_at: Optional[str] = None
+    show_in_ticker: bool = True
+    show_on_hero: bool = True
+    show_on_grab_shelf: bool = True
+
