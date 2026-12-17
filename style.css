@@ -8701,4 +8701,270 @@ body.grocery-mode-active .card-qty-stepper span {
     }
 }
 
+/* ==========================================================================
+   3-TIMING-SLOT GROCERY DELIVERY SCHEDULER (HOME, ADMIN & CHECKOUT)
+   ========================================================================== */
+.grocery-slots-home-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    color: #065F46;
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.grocery-slots-home-hint.hidden {
+    display: none !important;
+}
+.grocery-slots-master-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 10px;
+}
+.slot-master-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    background: #F8FAFC;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.84rem;
+    color: #0F172A;
+    cursor: pointer;
+}
+.slot-master-toggle input {
+    margin-top: 3px;
+    width: 17px;
+    height: 17px;
+    accent-color: #059669;
+    flex-shrink: 0;
+}
+.slot-master-toggle small {
+    display: block;
+    color: #64748B;
+    font-size: 0.73rem;
+    font-weight: 600;
+    margin-top: 2px;
+}
+.grocery-slots-live-banner {
+    background: #EFF6FF;
+    border: 1px solid #BFDBFE;
+    color: #1E3A8A;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.admin-slots-editor-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.admin-slot-card {
+    background: #FFFFFF;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 12px;
+    padding: 12px 14px;
+    transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+.admin-slot-card.is-paused {
+    background: #F8FAFC;
+    border-color: #E2E8F0;
+    opacity: 0.82;
+}
+.admin-slot-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+.admin-slot-fields-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 0.9fr 0.9fr 0.85fr 0.85fr;
+    gap: 10px;
+}
+.admin-slot-fields-grid .form-group {
+    margin: 0;
+}
+.admin-slot-fields-grid label {
+    display: block;
+    font-size: 0.73rem;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 4px;
+}
+.admin-slot-fields-grid input {
+    width: 100%;
+    padding: 7px 8px;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #0F172A;
+    background: #FFFFFF;
+}
+.admin-slot-cutoff-hint {
+    font-size: 0.71rem;
+    color: #047857;
+    font-weight: 700;
+    margin-top: 6px;
+}
+.checkout-slot-section {
+    background: #F8FAFC;
+    border: 1.5px solid #D1FAE5;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin: 12px 0;
+}
+.checkout-slot-badge-pill {
+    font-size: 0.72rem;
+    font-weight: 800;
+    background: #ECFDF5;
+    color: #047857;
+    border: 1px solid #A7F3D0;
+    padding: 3px 9px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.checkout-slot-day-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+}
+.checkout-slot-day-btn {
+    flex: 1;
+    min-width: 125px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #334155;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.16s ease;
+}
+.checkout-slot-day-btn.active {
+    background: #065F46;
+    border-color: #065F46;
+    color: #FFFFFF;
+    box-shadow: 0 2px 8px rgba(6, 95, 70, 0.22);
+}
+.checkout-slot-day-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+.checkout-slot-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+.checkout-slot-card {
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    border-radius: 10px;
+    padding: 9px 10px;
+    cursor: pointer;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    transition: all 0.16s ease;
+}
+.checkout-slot-card:hover:not(.is-disabled) {
+    border-color: #10B981;
+}
+.checkout-slot-card.is-selected {
+    border: 2px solid #059669;
+    background: #ECFDF5;
+    box-shadow: 0 2px 8px rgba(5, 150, 105, 0.16);
+}
+.checkout-slot-card.is-disabled {
+    background: #F1F5F9;
+    border-color: #E2E8F0;
+    color: #94A3B8;
+    cursor: not-allowed;
+    opacity: 0.7;
+}
+.checkout-slot-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: #0F172A;
+}
+.checkout-slot-card.is-disabled .checkout-slot-card-top {
+    color: #64748B;
+}
+.checkout-slot-card-window {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #047857;
+}
+.checkout-slot-card.is-disabled .checkout-slot-card-window {
+    color: #94A3B8;
+}
+.checkout-slot-card-status {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #64748B;
+}
+.checkout-slot-card.is-disabled .checkout-slot-card-status {
+    color: #DC2626;
+}
+.checkout-slot-selected-notice {
+    margin-top: 8px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: #DCFCE7;
+    border: 1px solid #86EFAC;
+    color: #065F46;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+.order-slot-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 3px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #EEF2FF;
+    border: 1px solid #C7D2FE;
+    color: #3730A3;
+    font-size: 0.74rem;
+    font-weight: 800;
+}
+@media (max-width: 720px) {
+    .admin-slot-fields-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .admin-slot-fields-grid .form-group:first-child {
+        grid-column: 1 / -1;
+    }
+    .checkout-slot-cards-grid {
+        grid-template-columns: 1fr;
+    }
+}
 

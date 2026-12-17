@@ -202,6 +202,7 @@ class Location(Base):
     is_active = Column(Boolean, default=True)                     # True = Online for delivery, False = Temporarily Offline
     kirana_enabled = Column(Boolean, default=True)                # True = Dropzyy Direct / Kirana Mart active in this city
     parchi_enabled = Column(Boolean, default=True)                # True = Kirana Parchi uploads & orders active in this city
+    grocery_slot_ids = Column(String, default="")                 # Empty = all enabled slots; or comma-separated 'morning,evening'
 
 class Category(Base):
     __tablename__ = "categories"
@@ -250,6 +251,9 @@ class DeliverySetting(Base):
     base_delivery_fee = Column(Float, default=20.0)          # Base fee for first base_km (e.g. 20)
     direct_mandi_open = Column(Boolean, default=True)        # Platform Dropzyy Direct Mandi Online/Offline
     parchi_enabled = Column(Boolean, default=True)           # Kirana Parchi Upload Online/Offline
+    grocery_slots_enabled = Column(Boolean, default=True)    # Whether 3-slot checkout picker is active for Grocery/Parchi
+    grocery_slots_allow_next_day = Column(Boolean, default=True) # Whether Tomorrow slots can be pre-booked
+    grocery_slots_json = Column(Text, nullable=True)         # JSON array of 3 configurable grocery timing slots
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
 class BlockedContact(Base):

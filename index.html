@@ -24,7 +24,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=6.8">
+    <link rel="stylesheet" href="style.css?v=6.9">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -504,6 +504,7 @@
                     <button type="button" class="grocery-jump-chip" onclick="window.filterGroceryShelf('grab_or_gone')"><i class="fa-solid fa-fire"></i> Grab or Gone</button>
                     <button type="button" class="grocery-jump-chip" onclick="window.openFlipkartCategoriesView()"><i class="fa-solid fa-grip"></i> Categories</button>
                 </div>
+                <div id="grocerySlotsHomeHint" class="grocery-slots-home-hint hidden"></div>
             </div>
         </div>
         <div class="container">
@@ -1346,6 +1347,9 @@
         </div>
         <!-- ===== END AVAILABILITY CALENDAR CARD ===== -->
 
+        <!-- Dropzyy Mandi Dispatch Slot Summary (Visible to Dropzyy Kirana Panel) -->
+        <div id="mandiSlotsOverviewCard" class="hidden" style="background: linear-gradient(135deg, #ECFDF5, #F0F9FF); border: 1.5px solid #A7F3D0; border-radius: 14px; padding: 14px 16px; margin-bottom: 18px;"></div>
+
         <!-- Supplier Products List -->
         <div class="supplier-products-list-header" style="flex-wrap: wrap; gap: 8px;">
             <h3>Uploaded Kirana Products</h3>
@@ -1561,6 +1565,14 @@
                     <span class="admin-tool-text">
                         <strong>Delivery Settings</strong>
                         <small>Fees, minimums &amp; rules</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminGrocerySlotsBtn" onclick="openAdminGrocerySlotsModal()">
+                    <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-clock"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Grocery Timing Slots</strong>
+                        <small>3 shifts, cutoffs &amp; caps</small>
                     </span>
                 </button>
 
@@ -1935,6 +1947,73 @@
                     <i class="fa-solid fa-floppy-disk"></i> Save Delivery Settings
                 </button>
                 <div id="modalDeliverySaveStatus" style="font-size: 0.84rem; font-weight: 700;"></div>
+            </div>
+        </form>
+
+        <div style="margin-top: 12px; padding: 12px 14px; background: #ECFDF5; border: 1.5px solid #A7F3D0; border-radius: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <div style="font-weight: 800; font-size: 0.86rem; color: #065F46;">
+                    <i class="fa-solid fa-clock"></i> Grocery 3-Timing-Slot Schedule
+                </div>
+                <div id="deliveryModalSlotSummary" style="font-size: 0.76rem; color: #047857; font-weight: 600;">
+                    Configure Morning, Afternoon &amp; Evening grocery slots and cutoffs.
+                </div>
+            </div>
+            <button type="button" class="btn btn-sm" onclick="openAdminGrocerySlotsModal()" style="background: #059669; color: #FFFFFF; border: none; font-weight: 700; padding: 7px 14px; border-radius: 8px; cursor: pointer;">
+                <i class="fa-solid fa-sliders"></i> Configure 3 Slots
+            </button>
+        </div>
+    </div>
+
+    <!-- Admin 3-Timing-Slot Grocery Delivery Manager Modal -->
+    <div class="modal-overlay" id="adminGrocerySlotsOverlay" onclick="closeModals()"></div>
+    <div class="admin-modal" id="adminGrocerySlotsModal" style="max-width: 760px; width: 94%; max-height: 92vh; overflow-y: auto;">
+        <button type="button" class="close-modal-btn" id="closeAdminGrocerySlotsBtn" onclick="closeModals()" title="Close"><i class="fa-solid fa-xmark"></i></button>
+
+        <div style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openAdminControlCenter()">
+                <i class="fa-solid fa-arrow-left"></i> Back to Admin Panel
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openAdminLocationsModal()">
+                <i class="fa-solid fa-map-location-dot text-primary"></i> Village Slot Rules
+            </button>
+        </div>
+
+        <div class="modal-header">
+            <h2><i class="fa-solid fa-clock text-primary"></i> Grocery 3-Timing-Slot Manager</h2>
+            <p>Set Morning, Afternoon &amp; Evening delivery windows, booking cutoffs, and daily caps for Grocery &amp; Parchi orders (Food orders remain instant).</p>
+        </div>
+
+        <form id="adminGrocerySlotsForm" onsubmit="saveAdminGrocerySlotsConfig(event)" style="display: flex; flex-direction: column; gap: 12px;">
+            <div class="grocery-slots-master-bar">
+                <label class="slot-master-toggle">
+                    <input type="checkbox" id="adminGrocerySlotsEnabled" checked onchange="syncAdminSlotMasterToggleUI()">
+                    <span><strong>Enable 3-Slot Grocery Delivery</strong> <small>(Shown at Checkout for Grocery &amp; Parchi)</small></span>
+                </label>
+                <label class="slot-master-toggle">
+                    <input type="checkbox" id="adminGrocerySlotsAllowNextDay" checked>
+                    <span><strong>Allow Tomorrow Pre-Booking</strong> <small>(Auto-opens next-day slots after Evening cutoff)</small></span>
+                </label>
+            </div>
+
+            <div id="adminGrocerySlotsLiveSummary" class="grocery-slots-live-banner">
+                <i class="fa-solid fa-circle-info"></i> Loading live IST slot status...
+            </div>
+
+            <div id="adminGrocerySlotsEditorList" class="admin-slots-editor-list">
+                <!-- Populated dynamically by renderAdminGrocerySlotsEditor() -->
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-top: 8px; border-top: 1px solid #E2E8F0;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="resetAdminGrocerySlotsDefaults()">
+                    <i class="fa-solid fa-rotate-left"></i> Reset Recommended Defaults
+                </button>
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span id="adminGrocerySlotsSaveStatus" style="font-size: 0.82rem; font-weight: 700;"></span>
+                    <button type="submit" id="adminGrocerySlotsSaveBtn" class="btn btn-primary" style="font-weight: 700; padding: 10px 22px; border-radius: 8px;">
+                        <i class="fa-solid fa-floppy-disk"></i> Save Grocery Timing Slots
+                    </button>
+                </div>
             </div>
         </form>
     </div>
@@ -2314,6 +2393,14 @@
                     <i class="fa-solid fa-location-crosshairs text-primary"></i> Auto-Fetch GPS
                 </button>
             </div>
+            <div id="createLocSlotsGroup" style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 9px 12px; margin-bottom: 10px;">
+                <div style="font-size: 0.78rem; font-weight: 800; color: #0F172A; margin-bottom: 6px;"><i class="fa-solid fa-clock text-primary"></i> Allowed Grocery Timing Slots for this Village</div>
+                <div style="display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.8rem; font-weight: 700; color: #334155;">
+                    <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;"><input type="checkbox" name="createLocGrocerySlot" value="morning" checked style="accent-color: #059669;"> <span class="loc-slot-lbl-morning">Morning</span></label>
+                    <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;"><input type="checkbox" name="createLocGrocerySlot" value="afternoon" checked style="accent-color: #059669;"> <span class="loc-slot-lbl-afternoon">Afternoon</span></label>
+                    <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;"><input type="checkbox" name="createLocGrocerySlot" value="evening" checked style="accent-color: #059669;"> <span class="loc-slot-lbl-evening">Evening</span></label>
+                </div>
+            </div>
             <button type="submit" class="btn btn-primary btn-block" style="margin-top: 6px;">
                 <i class="fa-solid fa-floppy-disk"></i> Save Village Location
             </button>
@@ -2400,7 +2487,7 @@
                     <option value="false">🔴 Offline (Hidden &amp; Orders Paused)</option>
                 </select>
             </div>
-            <div style="display: flex; gap: 16px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px;">
+            <div style="display: flex; gap: 16px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px;">
                 <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 700; color: #065F46; cursor: pointer;">
                     <input type="checkbox" id="editLocationKiranaInput" checked style="accent-color: #10B981;">
                     <span>🛒 Dropzyy Kirana Active</span>
@@ -2409,6 +2496,15 @@
                     <input type="checkbox" id="editLocationParchiInput" checked style="accent-color: #0284C7;">
                     <span>📸 Kirana Parchi Upload Active</span>
                 </label>
+            </div>
+            <div id="editLocationSlotsGroup" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px;">
+                <div style="font-size: 0.8rem; font-weight: 800; color: #0F172A; margin-bottom: 6px;"><i class="fa-solid fa-clock text-primary"></i> Allowed Grocery Delivery Slots</div>
+                <div style="display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.82rem; font-weight: 700; color: #334155;">
+                    <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;"><input type="checkbox" id="editLocSlot_morning" value="morning" checked style="accent-color: #059669;"> <span class="loc-slot-lbl-morning">Morning</span></label>
+                    <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;"><input type="checkbox" id="editLocSlot_afternoon" value="afternoon" checked style="accent-color: #059669;"> <span class="loc-slot-lbl-afternoon">Afternoon</span></label>
+                    <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;"><input type="checkbox" id="editLocSlot_evening" value="evening" checked style="accent-color: #059669;"> <span class="loc-slot-lbl-evening">Evening</span></label>
+                </div>
+                <small style="display: block; margin-top: 4px; font-size: 0.72rem; color: #64748B;">Uncheck any shift to hide it for this village at Checkout.</small>
             </div>
             <div style="display: flex; gap: 10px;">
                 <button type="submit" class="btn btn-primary" style="flex: 1;"><i class="fa-solid fa-floppy-disk"></i> Save Pricing</button>
@@ -3393,8 +3489,24 @@
                     </div>
                 </div>
 
+                <!-- Grocery Delivery Time Slot Picker (Visible for Grocery / Parchi orders when enabled) -->
+                <div class="form-section checkout-slot-section hidden" id="checkoutGrocerySlotSection">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
+                        <h3 style="margin: 0;">2. Grocery Delivery Time Slot</h3>
+                        <span id="checkoutSlotBadgePill" class="checkout-slot-badge-pill">
+                            <i class="fa-solid fa-clock"></i> Choose Shift
+                        </span>
+                    </div>
+                    <p id="checkoutSlotSubHint" style="margin: 0 0 10px 0; font-size: 0.78rem; color: #475569; font-weight: 600;">
+                        Pick one delivery slot for your Grocery / Kirana items.
+                    </p>
+                    <div id="checkoutSlotDayTabs" class="checkout-slot-day-tabs"></div>
+                    <div id="checkoutSlotCardsGrid" class="checkout-slot-cards-grid"></div>
+                    <div id="checkoutSlotSelectedNotice" class="checkout-slot-selected-notice hidden"></div>
+                </div>
+
                 <div class="form-section">
-                    <h3>2. Select Payment Mode</h3>
+                    <h3 id="checkoutPaymentSectionHeading">2. Select Payment Mode</h3>
                     <div class="payment-options">
                         <label class="payment-card active" style="border: 2px solid #10B981; background: #ECFDF5;">
                             <input type="radio" name="paymentMethod" value="cod" checked style="accent-color: #10B981;">
@@ -3452,6 +3564,7 @@
         </div>
         <h2>Aapka Order Confirm Ho Gaya!</h2>
         <p class="order-id">Order ID: <span id="successOrderId">FK-894721</span></p>
+        <div id="successSlotBanner" class="hidden" style="margin: 6px auto 10px; padding: 7px 14px; border-radius: 999px; background: #ECFDF5; border: 1.5px solid #6EE7B7; color: #065F46; font-size: 0.84rem; font-weight: 800; display: inline-flex; align-items: center; gap: 6px;"></div>
         <p class="success-desc">Dropzyy delivery partner has started packing your order. Delivery arriving soon to your doorstep.</p>
 
         <div class="delivery-tracker">
@@ -3516,6 +3629,14 @@
             <!-- Track Order ID Search Box & Refund Claims Switcher -->
             <div style="background: #F8FAFC; padding: 12px; border-radius: 10px; margin-bottom: 1rem; border: 1px solid #E2E8F0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                 <input type="text" id="adminTrackSearchInput" placeholder="🔍 Enter Order ID (e.g. FK-123456) or Customer Name..." style="flex: 1; min-width: 200px; padding: 10px 14px; border-radius: 8px; border: 1px solid #CBD5E1; font-size: 0.9rem; background: #FFF;">
+                <select id="trackingSlotFilterSelect" onchange="renderBookingTracking(document.getElementById('adminTrackSearchInput')?.value || '')" style="display: none; padding: 9px 10px; border-radius: 8px; border: 1.5px solid #CBD5E1; font-size: 0.84rem; font-weight: 700; color: #0F172A; background: #FFF; cursor: pointer;">
+                    <option value="all">🕒 All Delivery Slots</option>
+                    <option value="morning">🌅 Morning Slot</option>
+                    <option value="afternoon">☀️ Afternoon Slot</option>
+                    <option value="evening">🌆 Evening Slot</option>
+                    <option value="tomorrow">📅 Tomorrow Bookings</option>
+                    <option value="instant">⚡ Instant / Food Only</option>
+                </select>
                 <button type="button" class="btn btn-primary btn-sm" id="adminTrackSearchBtn">
                     <i class="fa-solid fa-magnifying-glass"></i> Track Order
                 </button>
@@ -4602,7 +4723,7 @@
     <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
     <script src="menu_card_data.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.29"></script>
+    <script src="app.js?v=8.30"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

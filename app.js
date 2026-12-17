@@ -830,6 +830,9 @@ window.syncGroceryModeBanner = function() {
     }
     const addrBar = document.getElementById('groceryModeAddressBar');
     if (addrBar) addrBar.classList.toggle('hidden', !isGrocery);
+    if (typeof window.renderHomeGrocerySlotsHint === 'function') {
+        window.renderHomeGrocerySlotsHint();
+    }
     if (typeof window.renderFlashSaleUI === 'function') {
         window.renderFlashSaleUI();
     }
@@ -1373,7 +1376,14 @@ let state = {
         charge_type: 'threshold', // 'threshold' (waived above), 'fixed' (mandatory for all), 'free' (always 0)
         min_order_value: 50,
         direct_mandi_open: false,
-        parchi_enabled: true
+        parchi_enabled: true,
+        grocery_slots_enabled: true,
+        grocery_slots_allow_next_day: true,
+        grocery_slots: [
+            { id: 'morning', label: 'Morning', start_time: '08:00', end_time: '11:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '8:00 AM - 11:00 AM' },
+            { id: 'afternoon', label: 'Afternoon', start_time: '13:00', end_time: '16:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '1:00 PM - 4:00 PM' },
+            { id: 'evening', label: 'Evening', start_time: '17:00', end_time: '20:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '5:00 PM - 8:00 PM' }
+        ]
     },
     analyticsDateRange: '7d',
     analyticsCustomStartDate: null,
@@ -1894,7 +1904,8 @@ async function fetchLocationsFromAPI() {
                         min_order_value: (l.min_order_value !== undefined && l.min_order_value !== null && l.min_order_value !== '') ? parseFloat(l.min_order_value) : null,
                         is_active: l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false',
                         kirana_enabled: l.kirana_enabled !== false && l.kirana_enabled !== 0 && l.kirana_enabled !== 'false',
-                        parchi_enabled: l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false'
+                        parchi_enabled: l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false',
+                        grocery_slot_ids: String(l.grocery_slot_ids || '').trim()
                     };
                 });
                 if (typeof state !== 'undefined') state._locationsFetchedFromApi = true;
@@ -7188,6 +7199,7 @@ function renderAdminLocationsList() {
 
         const isKiranaCityOn = l.kirana_enabled !== false && l.kirana_enabled !== 0 && l.kirana_enabled !== 'false';
         const isParchiCityOn = l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false';
+        const slotSummaryBadge = typeof window.getLocationSlotSummaryHtml === 'function' ? window.getLocationSlotSummaryHtml(l) : '';
         const safeEditId = String(l.id || areaName).replace(/'/g, "\\'");
         return `
             <div class="supplier-item-row" style="padding: 10px 14px; background: ${isLocActive ? '#FFF' : '#FFF5F5'}; border-radius: 10px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid ${isLocActive ? '#E2E8F0' : '#FCA5A5'}; box-shadow: 0 1px 3px rgba(0,0,0,0.03); opacity: ${isLocActive ? '1' : '0.92'};">
@@ -7203,6 +7215,7 @@ function renderAdminLocationsList() {
                         ${distanceBadge}
                         ${minOrderBadge}
                         ${gpsBadge}
+                        ${slotSummaryBadge}
                         <button type="button" onclick="toggleLocationFeatureStatus('${safeEditId}', 'kirana', ${isKiranaCityOn ? 'false' : 'true'})" style="border: 1px solid ${isKiranaCityOn ? '#A7F3D0' : '#FECACA'}; background: ${isKiranaCityOn ? '#ECFDF5' : '#FEF2F2'}; color: ${isKiranaCityOn ? '#047857' : '#DC2626'}; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; cursor: pointer;" title="Toggle Kirana Mart (Direct Mandi) for this city">
                             🛒 Kirana: ${isKiranaCityOn ? 'ON' : 'OFF'}
                         </button>
@@ -7394,6 +7407,13 @@ window.openEditLocationModal = function(locIdOrArea) {
     const parchiChk = document.getElementById('editLocationParchiInput');
     if (kiranaChk) kiranaChk.checked = loc.kirana_enabled !== false && loc.kirana_enabled !== 0 && loc.kirana_enabled !== 'false';
     if (parchiChk) parchiChk.checked = loc.parchi_enabled !== false && loc.parchi_enabled !== 0 && loc.parchi_enabled !== 'false';
+    if (typeof window.syncLocationSlotCheckboxLabels === 'function') window.syncLocationSlotCheckboxLabels();
+    const rawSlotIds = String(loc.grocery_slot_ids || '').trim();
+    const allowedLocSlots = rawSlotIds ? rawSlotIds.split(',').map(s => s.trim().toLowerCase()).filter(Boolean) : [];
+    ['morning', 'afternoon', 'evening'].forEach(sid => {
+        const el = document.getElementById(`editLocSlot_${sid}`);
+        if (el) el.checked = allowedLocSlots.length === 0 || allowedLocSlots.includes(sid);
+    });
 
     const modal = document.getElementById('adminEditLocationModal');
     const overlay = document.getElementById('adminEditLocationOverlay');
@@ -7430,6 +7450,8 @@ window.handleUpdateLocationSubmit = async function(e) {
     const parchiChk = document.getElementById('editLocationParchiInput');
     const kirana_enabled = kiranaChk ? Boolean(kiranaChk.checked) : true;
     const parchi_enabled = parchiChk ? Boolean(parchiChk.checked) : true;
+    const checkedSlots = ['morning', 'afternoon', 'evening'].filter(sid => Boolean(document.getElementById(`editLocSlot_${sid}`)?.checked));
+    const grocery_slot_ids = (checkedSlots.length === 0 || checkedSlots.length === 3) ? '' : checkedSlots.join(',');
 
     if (!area || !pincode) {
         showToast('Please provide location area name and pincode', 'error');
@@ -7455,7 +7477,8 @@ window.handleUpdateLocationSubmit = async function(e) {
         min_order_value: min_order_value,
         is_active: is_active,
         kirana_enabled: kirana_enabled,
-        parchi_enabled: parchi_enabled
+        parchi_enabled: parchi_enabled,
+        grocery_slot_ids: grocery_slot_ids
     };
 
     try {
@@ -7486,6 +7509,7 @@ window.handleUpdateLocationSubmit = async function(e) {
                     is_active: is_active,
                     kirana_enabled: kirana_enabled,
                     parchi_enabled: parchi_enabled,
+                    grocery_slot_ids: grocery_slot_ids,
                     delivery_time: delivery_time
                 };
             }
@@ -7727,6 +7751,9 @@ window.selectCitySuggestion = function(city, pincode, mode, locId) {
             } catch(e) {}
             if (typeof window.renderHeaderLocationSelector === 'function') window.renderHeaderLocationSelector();
         }
+        if (typeof window.refreshCheckoutGrocerySlots === 'function') {
+            window.refreshCheckoutGrocerySlots(true);
+        }
         if (typeof updateCartUI === 'function') {
             updateCartUI();
         }
@@ -7911,6 +7938,7 @@ window.populateCheckoutAddress = function(forceMode = 'saved') {
         if (noticeEl) noticeEl.classList.add('hidden');
         showToast('Please type your delivery city & address', 'info');
     }
+    if (typeof window.refreshCheckoutGrocerySlots === 'function') window.refreshCheckoutGrocerySlots(true);
     if (typeof updateCartUI === 'function') updateCartUI();
 };
 
@@ -7963,6 +7991,8 @@ window.handleCreateLocationSubmit = async function(e) {
     const latitude = latVal !== '' ? parseFloat(latVal) : null;
     const longitude = lngVal !== '' ? parseFloat(lngVal) : null;
     const delivery_time = timeVal || 'Standard Delivery';
+    const createSlotChks = Array.from(document.querySelectorAll('input[name="createLocGrocerySlot"]:checked')).map(c => c.value);
+    const grocery_slot_ids = (createSlotChks.length === 0 || createSlotChks.length === 3) ? '' : createSlotChks.join(',');
 
     const newLoc = {
         id: 'l_' + Date.now(),
@@ -7976,7 +8006,8 @@ window.handleCreateLocationSubmit = async function(e) {
         delivery_charge,
         distance_km,
         min_order_value,
-        is_active: true
+        is_active: true,
+        grocery_slot_ids
     };
 
     try {
@@ -7997,7 +8028,8 @@ window.handleCreateLocationSubmit = async function(e) {
                 delivery_charge: delivery_charge,
                 distance_km: distance_km,
                 min_order_value: min_order_value,
-                is_active: true
+                is_active: true,
+                grocery_slot_ids: grocery_slot_ids
             })
         }, 15000);
 
@@ -9361,6 +9393,9 @@ function renderSupplierDashboard() {
     if (dangerCard) dangerCard.style.display = isMandiMgr ? 'none' : '';
     const storeImgCard = document.getElementById('supplierStoreImagesCard');
     if (storeImgCard) storeImgCard.style.display = isMandiMgr ? 'none' : '';
+    if (typeof window.renderMandiSlotsOverviewCard === 'function') {
+        window.renderMandiSlotsOverviewCard(isMandiMgr);
+    }
 
     supplierCompanyTitle.textContent = isSystemAdmin 
         ? `Logged in as System Admin: Viewing All Supplier Products` 
@@ -13102,6 +13137,9 @@ window.selectAdminCreateStoreType = function(val) {
             if (typeof window.populateCheckoutAddress === 'function') {
                 window.populateCheckoutAddress('saved');
             }
+            if (typeof window.refreshCheckoutGrocerySlots === 'function') {
+                window.refreshCheckoutGrocerySlots(true);
+            }
 
             document.body.classList.add('checkout-active');
             const mFloatBar = document.getElementById('mobileFloatingCartBar');
@@ -13228,6 +13266,22 @@ window.selectAdminCreateStoreType = function(val) {
                 return;
             }
 
+            const requiresSlot = typeof window.isCheckoutGrocerySlotRequired === 'function' && window.isCheckoutGrocerySlotRequired();
+            const chosenSlot = requiresSlot && typeof window.getSelectedCheckoutSlotPayload === 'function'
+                ? window.getSelectedCheckoutSlotPayload()
+                : null;
+            if (requiresSlot && !chosenSlot) {
+                showToast('Please select an available Grocery delivery time slot before placing your order.', 'warning');
+                const slotSec = document.getElementById('checkoutGrocerySlotSection');
+                if (slotSec && typeof slotSec.scrollIntoView === 'function') {
+                    slotSec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                if (typeof window.refreshCheckoutGrocerySlots === 'function') {
+                    window.refreshCheckoutGrocerySlots(true);
+                }
+                return;
+            }
+
             const discountAmount = window.calculateCouponDiscount(subtotal);
             const wState = (typeof window._computeCartWalletState === 'function')
                 ? window._computeCartWalletState(subtotal, discountAmount)
@@ -13285,6 +13339,7 @@ window.selectAdminCreateStoreType = function(val) {
                     couponCode: appliedCouponCode,
                     coupon_code: appliedCouponCode,
                     shipping: shipping,
+                    ...(chosenSlot ? chosenSlot : {}),
                     ...( (() => {
                         const pItem = state.cart.find(i => i && (i.id === 'kirana_parchi' || String(i.id || '').startsWith('kirana_parchi__')));
                         return pItem ? { parchi_note: pItem.parchi_note || '', parchi_image: pItem.parchi_image || '' } : {};
@@ -15427,6 +15482,7 @@ function renderLiveNotificationsList() {
                         </div>
 
                         <div style="font-size: 0.82rem; color: #334155; margin-bottom: 8px; display: flex; flex-direction: column; gap: 4px;">
+                            ${(o.delivery && o.delivery.grocery_slot_display) ? `<div><span class="order-slot-pill"><i class="fa-solid fa-clock"></i> Slot: ${window._escapeSlotHtml ? window._escapeSlotHtml(o.delivery.grocery_slot_display) : o.delivery.grocery_slot_display}</span></div>` : ''}
                             ${isMandiView ? '' : `
                                 <div><i class="fa-solid fa-user text-primary"></i> <strong>Customer:</strong> ${cName} (${cPhone})</div>
                                 <div><i class="fa-solid fa-location-dot text-danger"></i> <strong>Address:</strong> ${cAddr}</div>
@@ -15799,7 +15855,14 @@ window.formatOrderDateTime = function(dateStr) {
     }
 };
 
-window.calculateExpectedDeliveryTime = function(dateStr) {
+window.calculateExpectedDeliveryTime = function(dateStr, deliveryObj = null) {
+    if (deliveryObj && typeof deliveryObj === 'object') {
+        const slotDisp = String(deliveryObj.grocery_slot_display || '').trim();
+        if (slotDisp) return `Slot: ${slotDisp}`;
+        if (deliveryObj.grocery_slot_label && deliveryObj.grocery_slot_window) {
+            return `Slot: ${deliveryObj.grocery_slot_label} (${deliveryObj.grocery_slot_window})`;
+        }
+    }
     if (!dateStr) return 'Standard Delivery (Arriving soon)';
     try {
         const d = new Date(dateStr);
@@ -15818,6 +15881,20 @@ window.renderSuccessOrderModal = function(orderObj) {
     // 1. Order ID
     const sOrderId = document.getElementById('successOrderId');
     if (sOrderId) sOrderId.textContent = orderObj.id;
+    const sSlotBanner = document.getElementById('successSlotBanner');
+    if (sSlotBanner) {
+        const deliv = orderObj.delivery || {};
+        const slotTxt = String(deliv.grocery_slot_display || '').trim()
+            || (deliv.grocery_slot_label ? `${deliv.grocery_slot_label} (${deliv.grocery_slot_window || ''})` : '');
+        if (slotTxt) {
+            sSlotBanner.innerHTML = `<i class="fa-solid fa-clock"></i> Delivery Slot: ${window._escapeSlotHtml ? window._escapeSlotHtml(slotTxt) : slotTxt}`;
+            sSlotBanner.classList.remove('hidden');
+            sSlotBanner.style.display = 'inline-flex';
+        } else {
+            sSlotBanner.classList.add('hidden');
+            sSlotBanner.style.display = 'none';
+        }
+    }
 
     // 2. Timing
     const sPlacedTime = document.getElementById('successPlacedTime');
@@ -16026,8 +16103,11 @@ function renderMyOrders() {
                             <i class="fa-regular fa-clock text-primary"></i> ${typeof window.formatOrderDateTime === 'function' ? window.formatOrderDateTime(order.date) : new Date(order.date).toLocaleString()}
                         </div>
                         <div style="font-size: 0.75rem; color: #059669; font-weight: 700; margin-top: 1px;">
-                            <i class="fa-solid fa-truck-fast"></i> Expected: ${typeof window.calculateExpectedDeliveryTime === 'function' ? window.calculateExpectedDeliveryTime(order.date) : 'Standard Delivery'}
+                            <i class="fa-solid fa-truck-fast"></i> ${typeof window.calculateExpectedDeliveryTime === 'function' ? window.calculateExpectedDeliveryTime(order.date, order.delivery) : 'Standard Delivery'}
                         </div>
+                        ${(order.delivery && order.delivery.grocery_slot_display) ? `
+                            <span class="order-slot-pill"><i class="fa-solid fa-clock"></i> ${window._escapeSlotHtml ? window._escapeSlotHtml(order.delivery.grocery_slot_display) : order.delivery.grocery_slot_display}</span>
+                        ` : ''}
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                         <div class="cancelHeaderBadge_${order.id}">
@@ -16783,6 +16863,24 @@ function renderBookingTracking(searchQuery = '') {
         adminClearOrdersBtn.style.display = isSystemAdmin ? 'inline-flex' : 'none';
     }
 
+    const trackingSlotSel = document.getElementById('trackingSlotFilterSelect');
+    if (trackingSlotSel) {
+        trackingSlotSel.style.display = (isSystemAdmin || isSupplierRole) ? 'inline-block' : 'none';
+    }
+    const activeSlotFilter = (trackingSlotSel && (isSystemAdmin || isSupplierRole)) ? String(trackingSlotSel.value || 'all') : 'all';
+    if (activeSlotFilter && activeSlotFilter !== 'all') {
+        const nowIstDay = new Date(Date.now() + 5.5 * 3600 * 1000);
+        const tmrwStr = new Date(nowIstDay.getTime() + 86400000).toISOString().slice(0, 10);
+        bookingsToDisplay = bookingsToDisplay.filter(o => {
+            const d = o.delivery || {};
+            const sid = String(d.grocery_slot_id || '').toLowerCase();
+            const sdate = String(d.grocery_slot_date || '');
+            if (activeSlotFilter === 'instant') return !sid;
+            if (activeSlotFilter === 'tomorrow') return sdate === tmrwStr;
+            return sid === activeSlotFilter;
+        });
+    }
+
     if (searchQuery && searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
         bookingsToDisplay = bookingsToDisplay.filter(o => 
@@ -16863,8 +16961,11 @@ function renderBookingTracking(searchQuery = '') {
                         <i class="fa-regular fa-clock text-primary"></i> ${typeof window.formatOrderDateTime === 'function' ? window.formatOrderDateTime(order.date) : new Date(order.date).toLocaleString()}
                     </div>
                     <div style="font-size: 0.76rem; color: #059669; font-weight: 700; margin-top: 1px;">
-                        <i class="fa-solid fa-truck-fast"></i> Expected: ${typeof window.calculateExpectedDeliveryTime === 'function' ? window.calculateExpectedDeliveryTime(order.date) : 'Standard Delivery'}
+                        <i class="fa-solid fa-truck-fast"></i> ${typeof window.calculateExpectedDeliveryTime === 'function' ? window.calculateExpectedDeliveryTime(order.date, order.delivery) : 'Standard Delivery'}
                     </div>
+                    ${(order.delivery && order.delivery.grocery_slot_display) ? `
+                        <span class="order-slot-pill"><i class="fa-solid fa-clock"></i> ${window._escapeSlotHtml ? window._escapeSlotHtml(order.delivery.grocery_slot_display) : order.delivery.grocery_slot_display}</span>
+                    ` : ''}
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     <div class="cancelHeaderBadge_${order.id}">
@@ -17887,7 +17988,10 @@ window.fetchDeliverySettingsFromAPI = async function() {
                     base_km: parseFloat(data.base_km !== undefined ? data.base_km : 2),
                     base_delivery_fee: parseFloat(data.base_delivery_fee !== undefined ? data.base_delivery_fee : 20),
                     direct_mandi_open: data.direct_mandi_open !== false,
-                    parchi_enabled: data.parchi_enabled !== false
+                    parchi_enabled: data.parchi_enabled !== false,
+                    grocery_slots_enabled: data.grocery_slots_enabled !== false,
+                    grocery_slots_allow_next_day: data.grocery_slots_allow_next_day !== false,
+                    grocery_slots: Array.isArray(data.grocery_slots) && data.grocery_slots.length ? data.grocery_slots : (state.deliverySettings?.grocery_slots || [])
                 };
                 window._hasCachedDeliverySettings = true;
                 try {
@@ -17895,6 +17999,8 @@ window.fetchDeliverySettingsFromAPI = async function() {
                 } catch (_) {}
                 window._deliverySettingsLoadedFromApi = true;
                 if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
+                if (typeof window.renderHomeGrocerySlotsHint === 'function') window.renderHomeGrocerySlotsHint();
+                if (typeof window.syncLocationSlotCheckboxLabels === 'function') window.syncLocationSlotCheckboxLabels();
                 if (typeof window.renderAdminPlatformControls === 'function') window.renderAdminPlatformControls();
                 if (window._startupBootstrapDone || window._locationsLoadedFromApi) {
                     if (typeof renderRestaurants === 'function') renderRestaurants();
@@ -18131,6 +18237,7 @@ function populateDeliveryConfigForms() {
     const bannerText2 = document.getElementById('modalDeliveryActiveRuleText');
     if (bannerText1) bannerText1.textContent = summaryText;
     if (bannerText2) bannerText2.textContent = summaryText;
+    if (typeof window.syncDeliveryModalSlotSummary === 'function') window.syncDeliveryModalSlotSummary();
 }
 
 window.saveDeliverySettings = async function(event) {
@@ -18169,6 +18276,9 @@ window.saveDeliverySettings = async function(event) {
         per_km_rate: perKmRateVal,
         direct_mandi_open: (typeof window.isDirectMandiOnline === 'function') ? window.isDirectMandiOnline() : true,
         parchi_enabled: (typeof window.isParchiFeatureEnabled === 'function') ? window.isParchiFeatureEnabled() : true,
+        grocery_slots_enabled: state.deliverySettings?.grocery_slots_enabled !== false,
+        grocery_slots_allow_next_day: state.deliverySettings?.grocery_slots_allow_next_day !== false,
+        grocery_slots: state.deliverySettings?.grocery_slots || [],
         description: `Configured: ${cType} mode (Threshold: ${thresholdVal}, Fee: ${feeVal}, PerKM: ${perKmRateVal}/km)`
     };
 
@@ -25160,4 +25270,722 @@ window.stopFlashSaleNow = async function() {
     } catch (err) {
         showToast('Network error stopping Flash Sale.', 'error');
     }
+};
+
+
+// ==============================================================================
+// 🕒 3-TIMING-SLOT GROCERY DELIVERY SCHEDULER (ADMIN, LOCATIONS & CHECKOUT)
+// ==============================================================================
+const DEFAULT_GROCERY_SLOTS_UI = [
+    { id: 'morning', label: 'Morning', start_time: '08:00', end_time: '11:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '8:00 AM - 11:00 AM' },
+    { id: 'afternoon', label: 'Afternoon', start_time: '13:00', end_time: '16:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '1:00 PM - 4:00 PM' },
+    { id: 'evening', label: 'Evening', start_time: '17:00', end_time: '20:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '5:00 PM - 8:00 PM' }
+];
+
+window._escapeSlotHtml = function(val) {
+    if (val === undefined || val === null) return '';
+    return String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+};
+
+function _getSlotIconEmoji(slotId) {
+    if (slotId === 'morning') return '🌅';
+    if (slotId === 'afternoon') return '☀️';
+    if (slotId === 'evening') return '🌆';
+    return '🕒';
+}
+
+function _formatSlot12h(hhmm) {
+    const m = String(hhmm || '08:00').trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return String(hhmm || '');
+    let hh = parseInt(m[1], 10);
+    const mm = m[2];
+    const ampm = hh < 12 ? 'AM' : 'PM';
+    hh = hh % 12;
+    if (hh === 0) hh = 12;
+    return `${hh}:${mm} ${ampm}`;
+}
+
+function _computeCutoffTime12h(startHhmm, cutoffMins) {
+    const m = String(startHhmm || '08:00').trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return '';
+    const startMins = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    const cMins = Math.max(0, startMins - Math.max(0, parseInt(cutoffMins || 0, 10) || 0));
+    const ch = Math.floor(cMins / 60) % 24;
+    const cm = String(cMins % 60).padStart(2, '0');
+    return _formatSlot12h(`${ch}:${cm}`);
+}
+
+function _getNormalizedConfiguredSlots() {
+    const raw = state.deliverySettings && Array.isArray(state.deliverySettings.grocery_slots) && state.deliverySettings.grocery_slots.length
+        ? state.deliverySettings.grocery_slots
+        : DEFAULT_GROCERY_SLOTS_UI;
+    return DEFAULT_GROCERY_SLOTS_UI.map((def, idx) => {
+        const match = raw.find(s => s && String(s.id || '').toLowerCase() === def.id) || raw[idx] || {};
+        const st = String(match.start_time || def.start_time);
+        const et = String(match.end_time || def.end_time);
+        return {
+            id: def.id,
+            label: String(match.label || def.label),
+            start_time: st,
+            end_time: et,
+            display_window: match.display_window || `${_formatSlot12h(st)} - ${_formatSlot12h(et)}`,
+            cutoff_mins: match.cutoff_mins !== undefined ? Number(match.cutoff_mins) : def.cutoff_mins,
+            enabled: match.enabled !== false,
+            max_orders: match.max_orders !== undefined ? Number(match.max_orders) : 0
+        };
+    });
+}
+
+function _buildLocalSlotsFallback(cityName) {
+    const nowUtc = Date.now();
+    const istNow = new Date(nowUtc + 5.5 * 3600 * 1000);
+    const todayIso = istNow.toISOString().slice(0, 10);
+    const tmrwIso = new Date(istNow.getTime() + 86400000).toISOString().slice(0, 10);
+    const istMinsNow = istNow.getUTCHours() * 60 + istNow.getUTCMinutes();
+    const slotsEnabled = state.deliverySettings?.grocery_slots_enabled !== false;
+    const allowNextDay = state.deliverySettings?.grocery_slots_allow_next_day !== false;
+    const cfg = _getNormalizedConfiguredSlots();
+
+    const locMatch = typeof window.findMatchingLocation === 'function'
+        ? window.findMatchingLocation(state.serviceableLocations, cityName || '', '', null)
+        : (typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null);
+    const rawLocIds = String(locMatch?.grocery_slot_ids || '').trim();
+    const locAllowed = rawLocIds ? rawLocIds.split(',').map(x => x.trim().toLowerCase()).filter(Boolean) : [];
+
+    const daySpecs = [{ day_key: 'today', date: todayIso, label: 'Today' }];
+    if (allowNextDay) daySpecs.push({ day_key: 'tomorrow', date: tmrwIso, label: 'Tomorrow' });
+
+    let recommended = null;
+    const days = daySpecs.map(ds => {
+        const daySlots = [];
+        cfg.forEach(sl => {
+            if (!sl.enabled) return;
+            if (locAllowed.length && !locAllowed.includes(sl.id)) return;
+            const m = String(sl.start_time || '08:00').match(/^(\d{1,2}):(\d{2})$/);
+            const sMins = m ? (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) : 480;
+            const cutMins = Math.max(0, sMins - (Number(sl.cutoff_mins) || 0));
+            const isClosed = ds.day_key === 'today' && istMinsNow >= cutMins;
+            const cutLbl = _computeCutoffTime12h(sl.start_time, sl.cutoff_mins);
+            const entry = {
+                ...sl,
+                day_key: ds.day_key,
+                slot_date: ds.date,
+                day_label: ds.label,
+                cutoff_time_label: cutLbl,
+                booked_count: 0,
+                remaining_count: sl.max_orders > 0 ? sl.max_orders : null,
+                status: !slotsEnabled ? 'disabled' : (isClosed ? 'closed' : 'open'),
+                status_note: !slotsEnabled ? 'Slots paused' : (isClosed ? `Closed at ${cutLbl}` : (ds.day_key === 'today' ? `Book before ${cutLbl}` : 'Open for booking')),
+                is_selectable: Boolean(slotsEnabled && !isClosed),
+                full_label: `${ds.label} • ${sl.label} (${sl.display_window})`
+            };
+            daySlots.push(entry);
+            if (entry.is_selectable && !recommended) recommended = { ...entry };
+        });
+        return {
+            day_key: ds.day_key,
+            date: ds.date,
+            label: ds.label,
+            has_open_slots: daySlots.some(s => s.is_selectable),
+            slots: daySlots
+        };
+    });
+
+    return {
+        enabled: slotsEnabled,
+        allow_next_day: allowNextDay,
+        today_date: todayIso,
+        tomorrow_date: tmrwIso,
+        location_city: cityName || locMatch?.city || '',
+        days,
+        recommended_slot: recommended
+    };
+}
+
+window.cartHasGroceryOrParchi = function() {
+    if (!state || !Array.isArray(state.cart) || state.cart.length === 0) return false;
+    return state.cart.some(item => {
+        if (!item) return false;
+        const pid = String(item.id || item.baseProductId || '').trim();
+        if (pid === 'kirana_parchi' || pid.startsWith('kirana_parchi__')) return true;
+        if (pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid)) return true;
+        if (typeof window.getProductStoreSegment === 'function' && window.getProductStoreSegment(item) === 'kirana') {
+            return true;
+        }
+        return false;
+    });
+};
+
+window.cartHasFoodItems = function() {
+    if (!state || !Array.isArray(state.cart) || state.cart.length === 0) return false;
+    return state.cart.some(item => {
+        if (!item) return false;
+        const pid = String(item.id || item.baseProductId || '').trim();
+        if (pid === 'kirana_parchi' || pid.startsWith('kirana_parchi__')) return false;
+        if (typeof window.getProductStoreSegment === 'function') {
+            return window.getProductStoreSegment(item) === 'food';
+        }
+        return false;
+    });
+};
+
+window.isCheckoutGrocerySlotRequired = function() {
+    const slotsEnabled = state.deliverySettings?.grocery_slots_enabled !== false;
+    return Boolean(slotsEnabled && window.cartHasGroceryOrParchi());
+};
+
+window.getLocationSlotSummaryHtml = function(loc) {
+    if (!loc || state.deliverySettings?.grocery_slots_enabled === false) return '';
+    const raw = String(loc.grocery_slot_ids || '').trim();
+    if (!raw) {
+        return `<span style="background: #F5F3FF; color: #5B21B6; font-weight: 700; font-size: 0.7rem; padding: 2px 7px; border-radius: 6px; border: 1px solid #DDD6FE;" title="All enabled grocery delivery slots active">🕒 All 3 Slots</span>`;
+    }
+    const cfg = _getNormalizedConfiguredSlots();
+    const mapLbl = Object.fromEntries(cfg.map(s => [s.id, s.label]));
+    const names = raw.split(',').map(x => mapLbl[x.trim().toLowerCase()] || x.trim()).filter(Boolean);
+    return `<span style="background: #F5F3FF; color: #5B21B6; font-weight: 700; font-size: 0.7rem; padding: 2px 7px; border-radius: 6px; border: 1px solid #DDD6FE;" title="Restricted grocery slots for this village">🕒 Slots: ${window._escapeSlotHtml(names.join(', '))}</span>`;
+};
+
+window.syncLocationSlotCheckboxLabels = function() {
+    const cfg = _getNormalizedConfiguredSlots();
+    cfg.forEach(sl => {
+        document.querySelectorAll(`.loc-slot-lbl-${sl.id}`).forEach(el => {
+            el.textContent = `${_getSlotIconEmoji(sl.id)} ${sl.label} (${sl.display_window})`;
+        });
+    });
+};
+
+window.syncDeliveryModalSlotSummary = function() {
+    const el = document.getElementById('deliveryModalSlotSummary');
+    if (!el) return;
+    if (state.deliverySettings?.grocery_slots_enabled === false) {
+        el.textContent = 'Currently OFF (Grocery orders use instant delivery).';
+        return;
+    }
+    const active = _getNormalizedConfiguredSlots().filter(s => s.enabled);
+    el.textContent = active.length
+        ? active.map(s => `${s.label}: ${s.display_window}`).join(' • ')
+        : 'No active slots configured.';
+};
+
+window.renderHomeGrocerySlotsHint = function() {
+    const el = document.getElementById('grocerySlotsHomeHint');
+    if (!el) return;
+    const slotsOn = state.deliverySettings?.grocery_slots_enabled !== false;
+    const kiranaOnline = typeof window.isDirectMandiOnlineForLocation === 'function'
+        ? window.isDirectMandiOnlineForLocation()
+        : true;
+    if (!slotsOn || state.storeMode !== 'kirana' || !kiranaOnline) {
+        el.classList.add('hidden');
+        return;
+    }
+    const selLoc = typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null;
+    const fb = _buildLocalSlotsFallback(selLoc?.area || selLoc?.city || '');
+    const rec = fb.recommended_slot;
+    if (!rec) {
+        el.classList.add('hidden');
+        return;
+    }
+    el.classList.remove('hidden');
+    el.innerHTML = `<i class="fa-solid fa-clock"></i> Next Grocery Slot: <strong>${window._escapeSlotHtml(rec.day_label)} • ${window._escapeSlotHtml(rec.label)} (${window._escapeSlotHtml(rec.display_window)})</strong>`;
+    el.onclick = () => {
+        const todaySlots = (fb.days[0]?.slots || []).map(s => `${_getSlotIconEmoji(s.id)} ${s.label} (${s.display_window}) — ${s.status_note}`).join('<br>');
+        showToast(`<strong>🕒 Today's Grocery Slots${fb.location_city ? ' (' + window._escapeSlotHtml(fb.location_city) + ')' : ''}:</strong><br>${todaySlots || 'No slots open today'}`, 'info');
+    };
+};
+
+// -------------------- Checkout Slot Picker --------------------
+window._checkoutSlotsData = null;
+window._selectedCheckoutSlot = null; // { day_key, slot_date, slot_id }
+
+function _renderCheckoutGrocerySlotsUI() {
+    const section = document.getElementById('checkoutGrocerySlotSection');
+    const payHeading = document.getElementById('checkoutPaymentSectionHeading');
+    if (!section) return;
+
+    const required = window.isCheckoutGrocerySlotRequired();
+    if (!required) {
+        section.classList.add('hidden');
+        if (payHeading) payHeading.textContent = '2. Select Payment Mode';
+        return;
+    }
+
+    section.classList.remove('hidden');
+    if (payHeading) payHeading.textContent = '3. Select Payment Mode';
+
+    const subHint = document.getElementById('checkoutSlotSubHint');
+    if (subHint) {
+        subHint.textContent = window.cartHasFoodItems()
+            ? '🍽️ Restaurant food arrives immediately; Grocery items deliver in your chosen slot below.'
+            : 'Choose your preferred Morning, Afternoon or Evening Grocery delivery window.';
+    }
+
+    const data = window._checkoutSlotsData || _buildLocalSlotsFallback(document.getElementById('city')?.value || '');
+    const days = Array.isArray(data.days) ? data.days : [];
+    const dayTabsEl = document.getElementById('checkoutSlotDayTabs');
+    const cardsGridEl = document.getElementById('checkoutSlotCardsGrid');
+    const selNoticeEl = document.getElementById('checkoutSlotSelectedNotice');
+    const badgePillEl = document.getElementById('checkoutSlotBadgePill');
+    if (!dayTabsEl || !cardsGridEl) return;
+
+    // Validate or auto-pick currently selected day & slot
+    let sel = window._selectedCheckoutSlot;
+    let selectedSlotObj = null;
+    if (sel && sel.slot_date && sel.slot_id) {
+        const dMatch = days.find(d => d.date === sel.slot_date);
+        const sMatch = dMatch ? (dMatch.slots || []).find(s => s.id === sel.slot_id && s.is_selectable) : null;
+        if (sMatch) selectedSlotObj = sMatch;
+    }
+    if (!selectedSlotObj) {
+        const rec = data.recommended_slot;
+        if (rec) {
+            selectedSlotObj = rec;
+        } else {
+            for (const d of days) {
+                const openSl = (d.slots || []).find(s => s.is_selectable);
+                if (openSl) {
+                    selectedSlotObj = openSl;
+                    break;
+                }
+            }
+        }
+        if (selectedSlotObj) {
+            window._selectedCheckoutSlot = {
+                day_key: selectedSlotObj.day_key,
+                slot_date: selectedSlotObj.slot_date,
+                slot_id: selectedSlotObj.id
+            };
+        } else {
+            const activeDayFallback = (sel && days.find(d => d.date === sel.slot_date)) || days.find(d => d.has_open_slots) || days[0];
+            window._selectedCheckoutSlot = activeDayFallback
+                ? { day_key: activeDayFallback.day_key, slot_date: activeDayFallback.date, slot_id: null }
+                : null;
+        }
+    }
+
+    const activeDayDate = (window._selectedCheckoutSlot && window._selectedCheckoutSlot.slot_date)
+        || (days.find(d => d.has_open_slots) || days[0] || {}).date;
+
+    dayTabsEl.innerHTML = days.map(d => {
+        const isActive = d.date === activeDayDate;
+        const noSlots = !d.has_open_slots;
+        return `
+            <button type="button"
+                class="checkout-slot-day-btn ${isActive ? 'active' : ''}"
+                onclick="window.selectCheckoutSlotDay('${window._escapeSlotHtml(d.day_key)}', '${window._escapeSlotHtml(d.date)}')"
+                ${noSlots && days.length > 1 ? '' : ''}>
+                <i class="fa-regular fa-calendar"></i>
+                <span>${window._escapeSlotHtml(d.label)}</span>
+                ${noSlots ? '<small style="opacity:0.75;">(Closed)</small>' : ''}
+            </button>
+        `;
+    }).join('');
+
+    const curDay = days.find(d => d.date === activeDayDate) || days[0];
+    const slotsList = (curDay && Array.isArray(curDay.slots)) ? curDay.slots : [];
+
+    if (!slotsList.length) {
+        cardsGridEl.innerHTML = `<div style="grid-column: 1 / -1; padding: 12px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 10px; color: #991B1B; font-size: 0.82rem; font-weight: 700; text-align: center;">No delivery slots are currently configured for this village. Please select Tomorrow or contact support.</div>`;
+    } else {
+        cardsGridEl.innerHTML = slotsList.map(sl => {
+            const isSel = Boolean(
+                sl.is_selectable
+                && window._selectedCheckoutSlot
+                && window._selectedCheckoutSlot.slot_date === sl.slot_date
+                && window._selectedCheckoutSlot.slot_id === sl.id
+            );
+            return `
+                <button type="button"
+                    class="checkout-slot-card ${isSel ? 'is-selected' : ''} ${!sl.is_selectable ? 'is-disabled' : ''}"
+                    onclick="window.selectCheckoutSlotCard('${window._escapeSlotHtml(sl.day_key)}', '${window._escapeSlotHtml(sl.slot_date)}', '${window._escapeSlotHtml(sl.id)}', ${sl.is_selectable ? 'true' : 'false'}, '${window._escapeSlotHtml(sl.status_note)}')">
+                    <div class="checkout-slot-card-top">
+                        <span>${_getSlotIconEmoji(sl.id)} ${window._escapeSlotHtml(sl.label)}</span>
+                        ${isSel ? '<i class="fa-solid fa-circle-check" style="color: #059669;"></i>' : ''}
+                    </div>
+                    <div class="checkout-slot-card-window">${window._escapeSlotHtml(sl.display_window)}</div>
+                    <div class="checkout-slot-card-status">${window._escapeSlotHtml(sl.status_note)}</div>
+                </button>
+            `;
+        }).join('');
+    }
+
+    if (selNoticeEl) {
+        if (selectedSlotObj) {
+            selNoticeEl.classList.remove('hidden');
+            selNoticeEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> Selected Slot: <strong>${window._escapeSlotHtml(selectedSlotObj.full_label)}</strong>`;
+            if (badgePillEl) badgePillEl.innerHTML = `<i class="fa-solid fa-check"></i> ${window._escapeSlotHtml(selectedSlotObj.day_label)} • ${window._escapeSlotHtml(selectedSlotObj.label)}`;
+        } else {
+            selNoticeEl.classList.remove('hidden');
+            selNoticeEl.style.background = '#FEF2F2';
+            selNoticeEl.style.borderColor = '#FECACA';
+            selNoticeEl.style.color = '#991B1B';
+            selNoticeEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> No open slot available for this day/village. Please switch day or check village settings.`;
+            if (badgePillEl) badgePillEl.innerHTML = `<i class="fa-solid fa-clock"></i> Unavailable`;
+        }
+    }
+    if (selectedSlotObj && selNoticeEl) {
+        selNoticeEl.style.background = '';
+        selNoticeEl.style.borderColor = '';
+        selNoticeEl.style.color = '';
+    }
+}
+
+window.selectCheckoutSlotDay = function(dayKey, slotDate) {
+    const data = window._checkoutSlotsData;
+    const days = (data && Array.isArray(data.days)) ? data.days : [];
+    const targetDay = days.find(d => d.date === slotDate);
+    const firstOpen = targetDay ? (targetDay.slots || []).find(s => s.is_selectable) : null;
+    window._selectedCheckoutSlot = {
+        day_key: dayKey,
+        slot_date: slotDate,
+        slot_id: firstOpen ? firstOpen.id : null
+    };
+    _renderCheckoutGrocerySlotsUI();
+};
+
+window.selectCheckoutSlotCard = function(dayKey, slotDate, slotId, isSelectable, statusNote) {
+    if (!isSelectable) {
+        showToast(`Slot unavailable: ${statusNote || 'Closed or Full'}`, 'info');
+        return;
+    }
+    window._selectedCheckoutSlot = { day_key: dayKey, slot_date: slotDate, slot_id: slotId };
+    _renderCheckoutGrocerySlotsUI();
+};
+
+window.getSelectedCheckoutSlotPayload = function() {
+    const data = window._checkoutSlotsData;
+    const sel = window._selectedCheckoutSlot;
+    if (!data || !sel || !sel.slot_id || !sel.slot_date) return null;
+    const dayObj = (data.days || []).find(d => d.date === sel.slot_date);
+    const slObj = dayObj ? (dayObj.slots || []).find(s => s.id === sel.slot_id && s.is_selectable) : null;
+    if (!slObj) return null;
+    return {
+        grocery_slot_id: slObj.id,
+        grocery_slot_date: slObj.slot_date,
+        grocery_slot_day: slObj.day_label,
+        grocery_slot_label: slObj.label,
+        grocery_slot_window: slObj.display_window,
+        grocery_slot_display: slObj.full_label
+    };
+};
+
+let _checkoutSlotFetchTimer = null;
+window.refreshCheckoutGrocerySlots = async function(immediate = false) {
+    const required = window.isCheckoutGrocerySlotRequired();
+    if (!required) {
+        window._checkoutSlotsData = null;
+        window._selectedCheckoutSlot = null;
+        _renderCheckoutGrocerySlotsUI();
+        return;
+    }
+    const cityVal = (document.getElementById('city')?.value || '').trim();
+    const pinVal = (document.getElementById('pincode')?.value || '').trim();
+
+    if (!window._checkoutSlotsData) {
+        window._checkoutSlotsData = _buildLocalSlotsFallback(cityVal);
+    }
+    _renderCheckoutGrocerySlotsUI();
+
+    const runFetch = async () => {
+        try {
+            const qs = new URLSearchParams();
+            if (cityVal) qs.set('city', cityVal);
+            if (pinVal) qs.set('pincode', pinVal);
+            qs.set('_t', String(Date.now()));
+            const res = await fetchWithTimeout(`${API_BASE_URL}/grocery-slots/available?${qs.toString()}`, {}, 8000);
+            if (res && res.ok) {
+                const liveData = await res.json();
+                window._checkoutSlotsData = liveData;
+                _renderCheckoutGrocerySlotsUI();
+            }
+        } catch (err) {
+            // Keep local IST fallback intact on offline/timeout
+        }
+    };
+
+    if (immediate) {
+        await runFetch();
+    } else {
+        clearTimeout(_checkoutSlotFetchTimer);
+        _checkoutSlotFetchTimer = setTimeout(runFetch, 260);
+    }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    const cityEl = document.getElementById('city');
+    const pinEl = document.getElementById('pincode');
+    if (cityEl) {
+        cityEl.addEventListener('change', () => window.refreshCheckoutGrocerySlots(false));
+        cityEl.addEventListener('blur', () => window.refreshCheckoutGrocerySlots(false));
+    }
+    if (pinEl) {
+        pinEl.addEventListener('change', () => window.refreshCheckoutGrocerySlots(false));
+    }
+});
+
+// -------------------- Admin 3-Timing-Slot Manager --------------------
+window.openAdminGrocerySlotsModal = async function() {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        showToast('Only administrators can configure Grocery delivery timing slots.', 'error');
+        return;
+    }
+    closeModals();
+    const modal = document.getElementById('adminGrocerySlotsModal');
+    const overlay = document.getElementById('adminGrocerySlotsOverlay');
+    if (modal) modal.classList.add('active');
+    if (overlay) overlay.classList.add('active');
+
+    const enChk = document.getElementById('adminGrocerySlotsEnabled');
+    const nextChk = document.getElementById('adminGrocerySlotsAllowNextDay');
+    if (enChk) enChk.checked = state.deliverySettings?.grocery_slots_enabled !== false;
+    if (nextChk) nextChk.checked = state.deliverySettings?.grocery_slots_allow_next_day !== false;
+    window.syncAdminSlotMasterToggleUI();
+    window.renderAdminGrocerySlotsEditor(_buildLocalSlotsFallback(''));
+
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/grocery-slots/available?_t=${Date.now()}`, {}, 8000);
+        if (res && res.ok) {
+            const avail = await res.json();
+            if (avail && Array.isArray(avail.slots_config)) {
+                state.deliverySettings = {
+                    ...(state.deliverySettings || {}),
+                    grocery_slots_enabled: avail.enabled !== false,
+                    grocery_slots_allow_next_day: avail.allow_next_day !== false,
+                    grocery_slots: avail.slots_config
+                };
+                if (enChk) enChk.checked = avail.enabled !== false;
+                if (nextChk) nextChk.checked = avail.allow_next_day !== false;
+                window.syncAdminSlotMasterToggleUI();
+                window.renderAdminGrocerySlotsEditor(avail);
+            }
+        }
+    } catch (e) {}
+};
+
+window.syncAdminSlotMasterToggleUI = function() {
+    const enabled = Boolean(document.getElementById('adminGrocerySlotsEnabled')?.checked);
+    const list = document.getElementById('adminGrocerySlotsEditorList');
+    if (list) {
+        list.style.opacity = enabled ? '1' : '0.58';
+    }
+};
+
+window.updateAdminSlotCutoffHint = function(slotId) {
+    const st = document.getElementById(`adminSlotStart_${slotId}`)?.value || '08:00';
+    const cut = document.getElementById(`adminSlotCutoff_${slotId}`)?.value || 30;
+    const hintEl = document.getElementById(`adminSlotCutoffHint_${slotId}`);
+    if (hintEl) {
+        hintEl.textContent = `Booking closes ${Math.max(0, parseInt(cut, 10) || 0)} min before start (at ${_computeCutoffTime12h(st, cut)})`;
+    }
+};
+
+window.renderAdminGrocerySlotsEditor = function(availData) {
+    const listEl = document.getElementById('adminGrocerySlotsEditorList');
+    const summaryEl = document.getElementById('adminGrocerySlotsLiveSummary');
+    if (!listEl) return;
+
+    const cfg = (availData && Array.isArray(availData.slots_config) && availData.slots_config.length)
+        ? availData.slots_config
+        : _getNormalizedConfiguredSlots();
+    const todaySlots = (availData && Array.isArray(availData.days) && availData.days[0]?.slots) || [];
+    const todayMap = Object.fromEntries(todaySlots.map(s => [s.id, s]));
+
+    if (summaryEl) {
+        const rec = availData?.recommended_slot;
+        const nowTxt = availData?.now_ist ? `IST Clock: <strong>${window._escapeSlotHtml(availData.now_ist)}</strong>` : 'IST Schedule Active';
+        const recTxt = rec
+            ? ` • Next Customer Slot: <strong style="color:#047857;">${window._escapeSlotHtml(rec.full_label)}</strong>`
+            : ' • No open slot available right now';
+        summaryEl.innerHTML = `<i class="fa-solid fa-clock"></i> ${nowTxt}${recTxt}`;
+    }
+
+    listEl.innerHTML = cfg.map((sl, idx) => {
+        const tInfo = todayMap[sl.id];
+        const bookedToday = tInfo ? Number(tInfo.booked_count || 0) : 0;
+        const todayBadge = !sl.enabled
+            ? `<span style="background:#FEE2E2;color:#991B1B;border:1px solid #FCA5A5;padding:2px 8px;border-radius:999px;font-size:0.72rem;font-weight:800;">Paused</span>`
+            : (tInfo
+                ? `<span style="background:${tInfo.is_selectable ? '#DCFCE7' : '#FEF3C7'};color:${tInfo.is_selectable ? '#065F46' : '#92400E'};border:1px solid ${tInfo.is_selectable ? '#86EFAC' : '#FDE68A'};padding:2px 8px;border-radius:999px;font-size:0.72rem;font-weight:800;">Today: ${bookedToday} booked • ${window._escapeSlotHtml(tInfo.status_note)}</span>`
+                : '');
+        return `
+            <div class="admin-slot-card ${sl.enabled ? '' : 'is-paused'}" id="adminSlotCard_${sl.id}">
+                <div class="admin-slot-card-head">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <span style="font-weight:800;font-size:0.94rem;color:#0F172A;">${_getSlotIconEmoji(sl.id)} Slot ${idx + 1} (${window._escapeSlotHtml(sl.label)})</span>
+                        ${todayBadge}
+                    </div>
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.8rem;font-weight:800;color:#047857;cursor:pointer;margin:0;">
+                        <input type="checkbox" id="adminSlotEnabled_${sl.id}" ${sl.enabled ? 'checked' : ''} onchange="document.getElementById('adminSlotCard_${sl.id}')?.classList.toggle('is-paused', !this.checked)" style="accent-color:#059669;width:16px;height:16px;">
+                        <span>Active</span>
+                    </label>
+                </div>
+                <div class="admin-slot-fields-grid">
+                    <div class="form-group">
+                        <label for="adminSlotLabel_${sl.id}">Slot Name</label>
+                        <input type="text" id="adminSlotLabel_${sl.id}" value="${window._escapeSlotHtml(sl.label)}" maxlength="32" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="adminSlotStart_${sl.id}">Start Time</label>
+                        <input type="time" id="adminSlotStart_${sl.id}" value="${window._escapeSlotHtml(sl.start_time)}" oninput="window.updateAdminSlotCutoffHint('${sl.id}')" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="adminSlotEnd_${sl.id}">End Time</label>
+                        <input type="time" id="adminSlotEnd_${sl.id}" value="${window._escapeSlotHtml(sl.end_time)}" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="adminSlotCutoff_${sl.id}">Cutoff (mins)</label>
+                        <input type="number" id="adminSlotCutoff_${sl.id}" value="${Number(sl.cutoff_mins ?? 30)}" min="0" max="360" step="5" oninput="window.updateAdminSlotCutoffHint('${sl.id}')" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="adminSlotMax_${sl.id}">Max Orders/Day</label>
+                        <input type="number" id="adminSlotMax_${sl.id}" value="${Number(sl.max_orders ?? 0)}" min="0" max="10000" step="1" title="0 = Unlimited">
+                    </div>
+                </div>
+                <div class="admin-slot-cutoff-hint" id="adminSlotCutoffHint_${sl.id}">
+                    Booking closes ${Number(sl.cutoff_mins ?? 30)} min before start (at ${_computeCutoffTime12h(sl.start_time, sl.cutoff_mins)})
+                </div>
+            </div>
+        `;
+    }).join('');
+};
+
+window.resetAdminGrocerySlotsDefaults = function() {
+    const enChk = document.getElementById('adminGrocerySlotsEnabled');
+    const nextChk = document.getElementById('adminGrocerySlotsAllowNextDay');
+    if (enChk) enChk.checked = true;
+    if (nextChk) nextChk.checked = true;
+    window.syncAdminSlotMasterToggleUI();
+    window.renderAdminGrocerySlotsEditor({
+        enabled: true,
+        allow_next_day: true,
+        slots_config: DEFAULT_GROCERY_SLOTS_UI
+    });
+    showToast('Reset form to 8-11 AM / 1-4 PM / 5-8 PM defaults. Click Save to apply.', 'info');
+};
+
+window.saveAdminGrocerySlotsConfig = async function(event) {
+    if (event) event.preventDefault();
+    const enabled = Boolean(document.getElementById('adminGrocerySlotsEnabled')?.checked);
+    const allowNextDay = Boolean(document.getElementById('adminGrocerySlotsAllowNextDay')?.checked);
+    const statusEl = document.getElementById('adminGrocerySlotsSaveStatus');
+    const saveBtn = document.getElementById('adminGrocerySlotsSaveBtn');
+
+    const slotsPayload = ['morning', 'afternoon', 'evening'].map(sid => ({
+        id: sid,
+        label: (document.getElementById(`adminSlotLabel_${sid}`)?.value || sid).trim(),
+        start_time: document.getElementById(`adminSlotStart_${sid}`)?.value || '08:00',
+        end_time: document.getElementById(`adminSlotEnd_${sid}`)?.value || '11:00',
+        cutoff_mins: parseInt(document.getElementById(`adminSlotCutoff_${sid}`)?.value || '30', 10) || 0,
+        max_orders: parseInt(document.getElementById(`adminSlotMax_${sid}`)?.value || '0', 10) || 0,
+        enabled: Boolean(document.getElementById(`adminSlotEnabled_${sid}`)?.checked)
+    }));
+
+    for (const sl of slotsPayload) {
+        if (!sl.label) {
+            showToast('Please enter a name for all 3 slots.', 'warning');
+            return;
+        }
+        if (sl.end_time <= sl.start_time) {
+            showToast(`Slot '${sl.label}': End time must be after Start time.`, 'warning');
+            return;
+        }
+    }
+    if (enabled && !slotsPayload.some(s => s.enabled)) {
+        showToast('Keep at least 1 slot active while 3-Slot Grocery Delivery is enabled.', 'warning');
+        return;
+    }
+
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+        const token = localStorage.getItem('dropzyy_auth_token') || (state.currentUser ? (state.currentUser.access_token || state.currentUser.token) : null);
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/grocery-slots`, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify({
+                grocery_slots_enabled: enabled,
+                grocery_slots_allow_next_day: allowNextDay,
+                grocery_slots: slotsPayload
+            })
+        }, 15000);
+
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (!res || !res.ok) {
+            showToast(data.detail || 'Could not save Grocery timing slots.', 'error');
+            return;
+        }
+
+        state.deliverySettings = {
+            ...(state.deliverySettings || {}),
+            grocery_slots_enabled: data.grocery_slots_enabled !== false,
+            grocery_slots_allow_next_day: data.grocery_slots_allow_next_day !== false,
+            grocery_slots: Array.isArray(data.grocery_slots) ? data.grocery_slots : slotsPayload
+        };
+        try {
+            localStorage.setItem('dropzyy_delivery_settings', JSON.stringify(state.deliverySettings));
+        } catch (_) {}
+
+        window.renderHomeGrocerySlotsHint();
+        window.syncDeliveryModalSlotSummary();
+        window.syncLocationSlotCheckboxLabels();
+        if (typeof renderAdminLocationsList === 'function') renderAdminLocationsList();
+
+        if (statusEl) {
+            statusEl.innerHTML = `<span style="color:#059669;"><i class="fa-solid fa-circle-check"></i> Saved!</span>`;
+        }
+        showToast('🕒 <strong>3-Timing-Slot Grocery schedule saved!</strong>', 'success');
+
+        const availRes = await fetchWithTimeout(`${API_BASE_URL}/grocery-slots/available?_t=${Date.now()}`, {}, 8000).catch(() => null);
+        if (availRes && availRes.ok) {
+            window.renderAdminGrocerySlotsEditor(await availRes.json());
+        }
+    } catch (err) {
+        showToast('Network error saving Grocery timing slots.', 'error');
+    } finally {
+        if (saveBtn) saveBtn.disabled = false;
+    }
+};
+
+window.renderMandiSlotsOverviewCard = async function(isMandiMgr) {
+    const card = document.getElementById('mandiSlotsOverviewCard');
+    if (!card) return;
+    if (!isMandiMgr || state.deliverySettings?.grocery_slots_enabled === false) {
+        card.classList.add('hidden');
+        card.innerHTML = '';
+        return;
+    }
+    card.classList.remove('hidden');
+    const paint = (avail) => {
+        const todaySlots = (avail && Array.isArray(avail.days) && avail.days[0]?.slots) || [];
+        const chips = todaySlots.map(s => {
+            const bg = s.is_selectable ? '#FFFFFF' : '#F8FAFC';
+            const bd = s.is_selectable ? '#6EE7B7' : '#CBD5E1';
+            return `
+                <div style="flex:1;min-width:170px;background:${bg};border:1.5px solid ${bd};border-radius:10px;padding:8px 10px;">
+                    <div style="font-weight:800;font-size:0.84rem;color:#0F172A;">${_getSlotIconEmoji(s.id)} ${window._escapeSlotHtml(s.label)}</div>
+                    <div style="font-size:0.75rem;font-weight:700;color:#047857;">${window._escapeSlotHtml(s.display_window)}</div>
+                    <div style="font-size:0.72rem;color:#475569;margin-top:2px;">Today: <strong>${Number(s.booked_count || 0)}</strong> booked • ${window._escapeSlotHtml(s.status_note)}</div>
+                </div>
+            `;
+        }).join('');
+        card.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                <span style="font-weight:800;font-size:0.9rem;color:#065F46;"><i class="fa-solid fa-clock"></i> Today's 3 Dispatch Shifts (Admin Configured)</span>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openBookingTrackingModal()" style="font-size:0.76rem;font-weight:700;">Filter Orders by Slot <i class="fa-solid fa-arrow-right"></i></button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">${chips || '<span style="font-size:0.8rem;color:#64748B;">No slots active today.</span>'}</div>
+        `;
+    };
+    paint(_buildLocalSlotsFallback(''));
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/grocery-slots/available?_t=${Date.now()}`, {}, 8000);
+        if (res && res.ok) paint(await res.json());
+    } catch (e) {}
 };

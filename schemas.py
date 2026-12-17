@@ -381,6 +381,7 @@ class LocationCreate(BaseModel):
     is_active: Optional[bool] = True
     kirana_enabled: Optional[bool] = True
     parchi_enabled: Optional[bool] = True
+    grocery_slot_ids: Optional[str] = ""
 
 class LocationUpdate(BaseModel):
     city: Optional[str] = None
@@ -395,6 +396,7 @@ class LocationUpdate(BaseModel):
     is_active: Optional[bool] = None
     kirana_enabled: Optional[bool] = None
     parchi_enabled: Optional[bool] = None
+    grocery_slot_ids: Optional[str] = None
 
 class RegionServiceTogglesUpdate(BaseModel):
     region: str
@@ -415,6 +417,7 @@ class LocationResponse(BaseModel):
     is_active: bool = True
     kirana_enabled: bool = True
     parchi_enabled: bool = True
+    grocery_slot_ids: str = ""
 
     class Config:
         from_attributes = True
@@ -501,6 +504,21 @@ class PlatformTogglesUpdate(BaseModel):
     direct_mandi_open: Optional[bool] = None
     parchi_enabled: Optional[bool] = None
 
+class GrocerySlotConfigItem(BaseModel):
+    id: str
+    label: str
+    start_time: str
+    end_time: str
+    cutoff_mins: int = 30
+    enabled: bool = True
+    max_orders: int = 0
+    display_window: Optional[str] = None
+
+class GrocerySlotsConfigUpdate(BaseModel):
+    grocery_slots_enabled: bool = True
+    grocery_slots_allow_next_day: bool = True
+    grocery_slots: List[GrocerySlotConfigItem]
+
 class DeliverySettingsResponse(BaseModel):
     id: Optional[int] = 1
     free_delivery_threshold: float = 300.0
@@ -514,6 +532,9 @@ class DeliverySettingsResponse(BaseModel):
     base_delivery_fee: Optional[float] = 20.0
     direct_mandi_open: bool = True
     parchi_enabled: bool = True
+    grocery_slots_enabled: bool = True
+    grocery_slots_allow_next_day: bool = True
+    grocery_slots: Optional[List[Dict[str, Any]]] = None
     updated_at: Optional[str] = None
 
     class Config:

@@ -47,6 +47,7 @@ import mongo_db
 import ai_engine
 import wallet_engine
 import partner_referral_engine
+import grocery_slots_engine
 from database import engine, Base, get_db
 
 _PUBLIC_READ_CACHE_LOCK = threading.RLock()
@@ -413,7 +414,8 @@ def auto_migrate_db():
             ("latitude", "FLOAT DEFAULT NULL"),
             ("longitude", "FLOAT DEFAULT NULL"),
             ("kirana_enabled", "BOOLEAN DEFAULT 1"),
-            ("parchi_enabled", "BOOLEAN DEFAULT 1")
+            ("parchi_enabled", "BOOLEAN DEFAULT 1"),
+            ("grocery_slot_ids", "VARCHAR DEFAULT ''")
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE locations ADD COLUMN {col} {col_type}"))
@@ -422,7 +424,10 @@ def auto_migrate_db():
                 pass
         for col, col_type in [
             ("direct_mandi_open", "BOOLEAN DEFAULT 1"),
-            ("parchi_enabled", "BOOLEAN DEFAULT 1")
+            ("parchi_enabled", "BOOLEAN DEFAULT 1"),
+            ("grocery_slots_enabled", "BOOLEAN DEFAULT 1"),
+            ("grocery_slots_allow_next_day", "BOOLEAN DEFAULT 1"),
+            ("grocery_slots_json", "TEXT DEFAULT ''")
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE delivery_settings ADD COLUMN {col} {col_type}"))
@@ -1873,11 +1878,12 @@ def generate_order_pdf_invoice(order_id: str, date_str: str, customer_info: dict
     c_phone = customer_info.get("phone") or "N/A"
     c_addr = customer_info.get("address") or "Delivery Address"
     c_pay = customer_info.get("payment") or "Cash / Online"
+    c_slot = customer_info.get("grocery_slot_display") or customer_info.get("grocery_slot_window") or "Fast Delivery"
 
     meta_data = [
         [Paragraph(f"<b>Invoice ID:</b> #{order_id}", styles['Normal']), Paragraph(f"<b>Order Date:</b> {date_str[:10]}", styles['Normal'])],
         [Paragraph(f"<b>Customer Name:</b> {c_name}", styles['Normal']), Paragraph(f"<b>Payment Mode:</b> {c_pay}", styles['Normal'])],
-        [Paragraph(f"<b>Email Address:</b> {c_email}", styles['Normal']), Paragraph(f"<b>Delivery Mode:</b> Fast Delivery", styles['Normal'])],
+        [Paragraph(f"<b>Email Address:</b> {c_email}", styles['Normal']), Paragraph(f"<b>Delivery Slot:</b> {c_slot}", styles['Normal'])],
         [Paragraph(f"<b>Phone Number:</b> {c_phone}", styles['Normal']), Paragraph(f"<b>Delivery Address:</b> {c_addr}", styles['Normal'])]
     ]
     meta_table = Table(meta_data, colWidths=[270, 270])
@@ -2499,6 +2505,8 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
             admin_items_str += f"\n• ...and {len(admin_item_lines) - 10} more item(s)"
 
         region_line = f"🌐 <b>Region:</b> {c_region}\n" if c_region else ""
+        slot_disp = str(customer_info.get("grocery_slot_display") or "").strip()
+        slot_line = f"🕒 <b>Delivery Slot:</b> <b>{html_lib.escape(slot_disp)}</b>\n" if slot_disp else ""
         gps_line = f'🗺️ <b>Live GPS Pin:</b> <a href="{gps_url}">Open in Google Maps</a>\n' if gps_url else ""
         parchi_block = ""
         if parchi_note or parchi_images:
@@ -2512,7 +2520,8 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
             f"👑 <b>DROPZYY MASTER ORDER ALERT (ADMIN)</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━\n"
             f"🆔 <b>Order ID:</b> <code>#{order_id}</code>\n"
-            f"💰 <b>Grand Total:</b> <b>₹{total_amount:.2f}</b> ({c_pay.upper()})\n\n"
+            f"💰 <b>Grand Total:</b> <b>₹{total_amount:.2f}</b> ({c_pay.upper()})\n"
+            f"{slot_line}\n"
             f"📦 <b>All Items Ordered ({len(items or [])}):</b>\n{admin_items_str}\n"
             f"{parchi_block}\n"
             f"👤 <b>Customer:</b> {c_name}\n"
@@ -2586,11 +2595,14 @@ def send_order_telegram_alert(order_id: str, customer_info: dict, items: list, t
         is_mandi_store = _is_mandi_store_label(store_name, store_items)
         if is_mandi_store:
             # STRICT PRIVACY FOR DROPZYY MANDI: Hide total order amount, customer identity, contact, delivery address & city
+            mandi_slot_disp = str(customer_info.get("grocery_slot_display") or "").strip()
+            mandi_slot_line = f"🕒 <b>Packing Slot:</b> <b>{html_lib.escape(mandi_slot_disp)}</b>\n" if mandi_slot_disp else ""
             supplier_ticket_message = (
                 f"🚨 <b>DROPZYY MANDI ORDER TICKET</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━\n"
                 f"🏪 <b>Store:</b> <b>{html_lib.escape(str(store_name))}</b>\n"
-                f"🆔 <b>Order ID:</b> <code>#{html_lib.escape(str(order_id))}</code>\n\n"
+                f"🆔 <b>Order ID:</b> <code>#{html_lib.escape(str(order_id))}</code>\n"
+                f"{mandi_slot_line}\n"
                 f"🛒 <b>Ordered Products ({len(store_items)}):</b>\n{sup_items_str}\n"
                 f"{sup_parchi_block}\n"
                 f"━━━━━━━━━━━━━━━━━━━━\n"
@@ -5889,7 +5901,11 @@ def _serialize_order_for_caller(
 
         safe_delivery = {}
         if isinstance(delivery_obj, dict):
-            for pk in ("parchi_image", "parchi_note"):
+            for pk in (
+                "parchi_image", "parchi_note",
+                "grocery_slot_id", "grocery_slot_date", "grocery_slot_day",
+                "grocery_slot_label", "grocery_slot_window", "grocery_slot_display",
+            ):
                 if delivery_obj.get(pk):
                     safe_delivery[pk] = delivery_obj[pk]
 
@@ -6036,7 +6052,7 @@ def generate_orders_excel_bytes(orders: list) -> bytes:
     worksheet.write(1, 0, f"Generated on: {datetime.datetime.now().strftime('%Y-%m-%d %I:%M %p')} | Total Records: {len(orders)}", sub_fmt)
 
     headers = [
-        "Order ID", "Date & Time", "Customer Name", "Customer Phone",
+        "Order ID", "Date & Time", "Delivery Slot", "Customer Name", "Customer Phone",
         "Delivery Address", "City", "Payment", "Items Ordered",
         "Stores / Kitchens", "Total (₹)", "Status"
     ]
@@ -6055,6 +6071,7 @@ def generate_orders_excel_bytes(orders: list) -> bytes:
             try: delivery = json.loads(delivery)
             except: delivery = {}
 
+        c_slot = delivery.get("grocery_slot_display") or "Instant / Standard"
         c_name = delivery.get("name") or delivery.get("fullName") or o.get("customer_name") or "Customer"
         c_phone = delivery.get("phone") or "N/A"
         c_addr = delivery.get("address") or delivery.get("streetAddress") or "N/A"
@@ -6083,34 +6100,36 @@ def generate_orders_excel_bytes(orders: list) -> bytes:
 
         worksheet.write(row, 0, o_id, center_fmt)
         worksheet.write(row, 1, o_date, center_fmt)
-        worksheet.write(row, 2, c_name, cell_fmt)
-        worksheet.write(row, 3, c_phone, center_fmt)
-        worksheet.write(row, 4, c_addr, cell_fmt)
-        worksheet.write(row, 5, c_city, center_fmt)
-        worksheet.write(row, 6, c_pay, center_fmt)
-        worksheet.write(row, 7, items_str, cell_fmt)
-        worksheet.write(row, 8, stores_str, cell_fmt)
-        worksheet.write(row, 9, tot, money_fmt)
-        worksheet.write(row, 10, st, status_fmt)
+        worksheet.write(row, 2, c_slot, center_fmt)
+        worksheet.write(row, 3, c_name, cell_fmt)
+        worksheet.write(row, 4, c_phone, center_fmt)
+        worksheet.write(row, 5, c_addr, cell_fmt)
+        worksheet.write(row, 6, c_city, center_fmt)
+        worksheet.write(row, 7, c_pay, center_fmt)
+        worksheet.write(row, 8, items_str, cell_fmt)
+        worksheet.write(row, 9, stores_str, cell_fmt)
+        worksheet.write(row, 10, tot, money_fmt)
+        worksheet.write(row, 11, st, status_fmt)
         row += 1
 
     # Total Row
-    worksheet.write(row, 8, "TOTAL REVENUE:", workbook.add_format({'bold': True, 'align': 'right', 'border': 1}))
-    worksheet.write(row, 9, total_sales, bold_money_fmt)
-    worksheet.write(row, 10, f"{len(orders)} Orders", center_fmt)
+    worksheet.write(row, 9, "TOTAL REVENUE:", workbook.add_format({'bold': True, 'align': 'right', 'border': 1}))
+    worksheet.write(row, 10, total_sales, bold_money_fmt)
+    worksheet.write(row, 11, f"{len(orders)} Orders", center_fmt)
 
     # Column Widths
     worksheet.set_column(0, 0, 16)
     worksheet.set_column(1, 1, 20)
-    worksheet.set_column(2, 2, 22)
-    worksheet.set_column(3, 3, 16)
-    worksheet.set_column(4, 4, 30)
-    worksheet.set_column(5, 5, 14)
-    worksheet.set_column(6, 6, 12)
-    worksheet.set_column(7, 7, 36)
-    worksheet.set_column(8, 8, 26)
-    worksheet.set_column(9, 9, 16)
+    worksheet.set_column(2, 2, 28)
+    worksheet.set_column(3, 3, 22)
+    worksheet.set_column(4, 4, 16)
+    worksheet.set_column(5, 5, 30)
+    worksheet.set_column(6, 6, 14)
+    worksheet.set_column(7, 7, 12)
+    worksheet.set_column(8, 8, 36)
+    worksheet.set_column(9, 9, 26)
     worksheet.set_column(10, 10, 16)
+    worksheet.set_column(11, 11, 16)
 
     workbook.close()
     return output.getvalue()
@@ -6836,6 +6855,7 @@ def _match_location_for_order(city_val: str, pin_val: str, db: Session) -> Optio
                     "is_active": _parse_loc_is_active(l.get("is_active", True)),
                     "kirana_enabled": _parse_bool_flag(l.get("kirana_enabled"), True),
                     "parchi_enabled": _parse_bool_flag(l.get("parchi_enabled"), True),
+                    "grocery_slot_ids": grocery_slots_engine.format_location_slot_ids(l.get("grocery_slot_ids")),
                 })
     if not locs:
         for l in db.query(models.Location).all():
@@ -6853,6 +6873,7 @@ def _match_location_for_order(city_val: str, pin_val: str, db: Session) -> Optio
                 "is_active": _parse_loc_is_active(getattr(l, "is_active", True)),
                 "kirana_enabled": _parse_bool_flag(getattr(l, "kirana_enabled", True), True),
                 "parchi_enabled": _parse_bool_flag(getattr(l, "parchi_enabled", True), True),
+                "grocery_slot_ids": grocery_slots_engine.format_location_slot_ids(getattr(l, "grocery_slot_ids", "")),
             })
 
     if not locs:
@@ -7006,6 +7027,7 @@ def create_order(
     regular_subtotal = 0.0
     total_qty = 0
     has_parchi_order = False
+    has_grocery_order = False
     resolved_parchi_note = ""
     resolved_parchi_image = ""
     platform_flags = _get_platform_feature_flags(db)
@@ -7046,6 +7068,7 @@ def create_order(
                     detail=f"Dropzyy Direct Mandi is currently OFFLINE for {matched_loc.get('city')} ({dest_region}). Please choose another online Kirana store."
                 )
             has_parchi_order = True
+            has_grocery_order = True
             resolved_parchi_note = resolved_parchi_note or p_note
             resolved_parchi_image = resolved_parchi_image or p_img
             total_qty += 1
@@ -7168,6 +7191,10 @@ def create_order(
             db_prod.get("supplier_company_name") or "",
             db_prod.get("supplier_name") or "",
         )
+        if grocery_slots_engine.is_grocery_item_payload(
+            base_prod_id, item_st, str(db_prod.get("category") or ""), is_direct_order_item
+        ):
+            has_grocery_order = True
         clean_item = {
             "id": raw_cid or base_prod_id,
             "baseProductId": base_prod_id,
@@ -7192,6 +7219,31 @@ def create_order(
 
     computed_subtotal = round(computed_subtotal, 2)
     regular_subtotal = round(regular_subtotal, 2)
+
+    # 3a. Enforce 3-Timing-Slot Delivery Window for Grocery / Parchi orders (IST)
+    eff_settings = _get_effective_delivery_settings_dict(db)
+    validated_grocery_slot: Optional[Dict[str, Any]] = None
+    if has_grocery_order and eff_settings.get("grocery_slots_enabled", True):
+        now_ist_dt = grocery_slots_engine.get_ist_now()
+        target_slot_dates = [
+            now_ist_dt.strftime("%Y-%m-%d"),
+            (now_ist_dt + datetime.timedelta(days=1)).strftime("%Y-%m-%d"),
+        ]
+        slot_booked_counts = grocery_slots_engine.collect_booked_slot_counts(
+            target_slot_dates, db=db, mongo_db_mod=mongo_db
+        )
+        try:
+            validated_grocery_slot = grocery_slots_engine.validate_order_grocery_slot(
+                requested_slot_id=del_dict.get("grocery_slot_id") or del_dict.get("slot_id"),
+                requested_slot_date=del_dict.get("grocery_slot_date") or del_dict.get("slot_date"),
+                settings_dict=eff_settings,
+                location_dict=matched_loc,
+                has_grocery_or_parchi=True,
+                booked_counts=slot_booked_counts,
+                now_ist=now_ist_dt,
+            )
+        except ValueError as slot_err:
+            raise HTTPException(status_code=400, detail=str(slot_err))
 
     # 3b. Enforce ₹1 / Steal Deal caps, ₹200+ regular-cart unlock, and user frequency rules
     if deal_items_claimed:
@@ -7369,6 +7421,10 @@ def create_order(
         **({"partner_referral_code": partner_ref_code} if partner_ref_code else {}),
         **({"parchi_note": resolved_parchi_note, "parchi_image": resolved_parchi_image} if has_parchi_order else {}),
     }
+    for _sk in ("grocery_slot_id", "grocery_slot_date", "grocery_slot_day", "grocery_slot_label", "grocery_slot_window", "grocery_slot_display"):
+        authoritative_delivery.pop(_sk, None)
+    if validated_grocery_slot:
+        authoritative_delivery.update(validated_grocery_slot)
 
     now_iso = datetime.datetime.utcnow().isoformat()
     order_date = str(order_data.date or now_iso)
@@ -8029,7 +8085,8 @@ def get_locations(db: Session = Depends(get_db), token_user: Optional[dict] = De
                         min_order_value=d_min,
                         is_active=is_act,
                         kirana_enabled=_parse_bool_flag(l.get("kirana_enabled"), True),
-                        parchi_enabled=_parse_bool_flag(l.get("parchi_enabled"), True)
+                        parchi_enabled=_parse_bool_flag(l.get("parchi_enabled"), True),
+                        grocery_slot_ids=grocery_slots_engine.format_location_slot_ids(l.get("grocery_slot_ids"))
                     ))
                 return res
 
@@ -8059,7 +8116,8 @@ def get_locations(db: Session = Depends(get_db), token_user: Optional[dict] = De
                 min_order_value=getattr(l, "min_order_value", None),
                 is_active=is_act,
                 kirana_enabled=_parse_bool_flag(getattr(l, "kirana_enabled", True), True),
-                parchi_enabled=_parse_bool_flag(getattr(l, "parchi_enabled", True), True)
+                parchi_enabled=_parse_bool_flag(getattr(l, "parchi_enabled", True), True),
+                grocery_slot_ids=grocery_slots_engine.format_location_slot_ids(getattr(l, "grocery_slot_ids", ""))
             ))
         return res
 
@@ -8083,6 +8141,7 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
     is_active_val = True if loc_data.is_active is None else _parse_loc_is_active(loc_data.is_active)
     kirana_val = _parse_bool_flag(loc_data.kirana_enabled, True)
     parchi_val = _parse_bool_flag(loc_data.parchi_enabled, True)
+    slot_ids_val = grocery_slots_engine.format_location_slot_ids(getattr(loc_data, "grocery_slot_ids", ""))
     
     all_l = []
     if mongo_db.is_mongo_active():
@@ -8114,7 +8173,8 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         min_order_value=loc_data.min_order_value,
         is_active=is_active_val,
         kirana_enabled=kirana_val,
-        parchi_enabled=parchi_val
+        parchi_enabled=parchi_val,
+        grocery_slot_ids=slot_ids_val
     )
     db.add(new_loc)
     db.commit()
@@ -8141,7 +8201,8 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
                 "min_order_value": new_loc.min_order_value,
                 "is_active": is_active_val,
                 "kirana_enabled": kirana_val,
-                "parchi_enabled": parchi_val
+                "parchi_enabled": parchi_val,
+                "grocery_slot_ids": slot_ids_val
             })
             print(f"[MONGODB SYNC SUCCESS] Location '{new_loc.city}' ({new_loc.pincode}) [{region_clean}] saved to MongoDB Atlas!")
         except Exception as err:
@@ -8162,7 +8223,8 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         min_order_value=new_loc.min_order_value,
         is_active=is_active_val,
         kirana_enabled=kirana_val,
-        parchi_enabled=parchi_val
+        parchi_enabled=parchi_val,
+        grocery_slot_ids=slot_ids_val
     )
 
 @app.put("/api/locations/{location_id}", response_model=schemas.LocationResponse)
@@ -8204,6 +8266,8 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
             target_loc.kirana_enabled = _parse_bool_flag(data.kirana_enabled, True)
         if ("parchi_enabled" in fields_set or data.parchi_enabled is not None) and data.parchi_enabled is not None:
             target_loc.parchi_enabled = _parse_bool_flag(data.parchi_enabled, True)
+        if "grocery_slot_ids" in fields_set or data.grocery_slot_ids is not None:
+            target_loc.grocery_slot_ids = grocery_slots_engine.format_location_slot_ids(data.grocery_slot_ids)
         db.commit()
         db.refresh(target_loc)
 
@@ -8234,6 +8298,8 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
                 update_fields["kirana_enabled"] = _parse_bool_flag(data.kirana_enabled, True)
             if data.parchi_enabled is not None:
                 update_fields["parchi_enabled"] = _parse_bool_flag(data.parchi_enabled, True)
+            if "grocery_slot_ids" in fields_set or data.grocery_slot_ids is not None:
+                update_fields["grocery_slot_ids"] = grocery_slots_engine.format_location_slot_ids(data.grocery_slot_ids)
 
             or_clauses = [{"id": clean_id}, {"city": clean_id}, {"area": clean_id}]
             if len(clean_id) == 24:
@@ -8261,6 +8327,9 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
     res_lng = _parse_opt_float(data.longitude) if ("longitude" in fields_set or data.longitude is not None) else getattr(target_loc, "longitude", None)
     res_kirana = _parse_bool_flag(data.kirana_enabled, True) if data.kirana_enabled is not None else _parse_bool_flag(getattr(target_loc, "kirana_enabled", True) if target_loc else True, True)
     res_parchi = _parse_bool_flag(data.parchi_enabled, True) if data.parchi_enabled is not None else _parse_bool_flag(getattr(target_loc, "parchi_enabled", True) if target_loc else True, True)
+    res_slots = grocery_slots_engine.format_location_slot_ids(
+        data.grocery_slot_ids if ("grocery_slot_ids" in fields_set or data.grocery_slot_ids is not None) else (getattr(target_loc, "grocery_slot_ids", "") if target_loc else "")
+    )
 
     _invalidate_public_cache("locations:")
     return schemas.LocationResponse(
@@ -8276,7 +8345,8 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
         min_order_value=res_min,
         is_active=res_active,
         kirana_enabled=res_kirana,
-        parchi_enabled=res_parchi
+        parchi_enabled=res_parchi,
+        grocery_slot_ids=res_slots
     )
 
 @app.put("/api/admin/locations/region-toggles")
@@ -9376,6 +9446,9 @@ def get_or_create_delivery_settings(db: Session) -> models.DeliverySetting:
             min_order_value=50.0,
             direct_mandi_open=True,
             parchi_enabled=True,
+            grocery_slots_enabled=True,
+            grocery_slots_allow_next_day=True,
+            grocery_slots_json=json.dumps(grocery_slots_engine.DEFAULT_GROCERY_SLOTS),
             description="Default: Free Home Delivery for orders above ₹300, ₹30 standard delivery fee below"
         )
         db.add(setting)
@@ -9385,6 +9458,7 @@ def get_or_create_delivery_settings(db: Session) -> models.DeliverySetting:
 
 def _get_effective_delivery_settings_dict(db: Session) -> Dict[str, Any]:
     setting = get_or_create_delivery_settings(db)
+    base_slots = grocery_slots_engine.normalize_grocery_slots(getattr(setting, "grocery_slots_json", None))
     base_dict = {
         "id": setting.id or 1,
         "free_delivery_threshold": float(setting.free_delivery_threshold or 300.0),
@@ -9398,11 +9472,15 @@ def _get_effective_delivery_settings_dict(db: Session) -> Dict[str, Any]:
         "base_delivery_fee": float(getattr(setting, "base_delivery_fee", 20.0) or 20.0),
         "direct_mandi_open": _parse_bool_flag(getattr(setting, "direct_mandi_open", True), True),
         "parchi_enabled": _parse_bool_flag(getattr(setting, "parchi_enabled", True), True),
+        "grocery_slots_enabled": _parse_bool_flag(getattr(setting, "grocery_slots_enabled", True), True),
+        "grocery_slots_allow_next_day": _parse_bool_flag(getattr(setting, "grocery_slots_allow_next_day", True), True),
+        "grocery_slots": base_slots,
         "updated_at": setting.updated_at.isoformat() if setting.updated_at else None,
     }
     if mongo_db.is_mongo_active():
         m_settings = mongo_db.mongo_get_delivery_settings()
         if m_settings:
+            m_slots = m_settings.get("grocery_slots") or m_settings.get("grocery_slots_json")
             base_dict.update({
                 "id": 1,
                 "free_delivery_threshold": float(m_settings.get("free_delivery_threshold", base_dict["free_delivery_threshold"])),
@@ -9416,6 +9494,9 @@ def _get_effective_delivery_settings_dict(db: Session) -> Dict[str, Any]:
                 "base_delivery_fee": float(m_settings.get("base_delivery_fee", base_dict["base_delivery_fee"])),
                 "direct_mandi_open": _parse_bool_flag(m_settings.get("direct_mandi_open"), base_dict["direct_mandi_open"]),
                 "parchi_enabled": _parse_bool_flag(m_settings.get("parchi_enabled"), base_dict["parchi_enabled"]),
+                "grocery_slots_enabled": _parse_bool_flag(m_settings.get("grocery_slots_enabled"), base_dict["grocery_slots_enabled"]),
+                "grocery_slots_allow_next_day": _parse_bool_flag(m_settings.get("grocery_slots_allow_next_day"), base_dict["grocery_slots_allow_next_day"]),
+                "grocery_slots": grocery_slots_engine.normalize_grocery_slots(m_slots) if m_slots is not None else base_dict["grocery_slots"],
                 "updated_at": m_settings.get("updated_at") or base_dict["updated_at"],
             })
     return base_dict
@@ -9441,8 +9522,30 @@ def _build_delivery_settings_response(eff: Dict[str, Any]) -> schemas.DeliverySe
         base_delivery_fee=float(eff.get("base_delivery_fee", 20.0)),
         direct_mandi_open=_parse_bool_flag(eff.get("direct_mandi_open"), True),
         parchi_enabled=_parse_bool_flag(eff.get("parchi_enabled"), True),
+        grocery_slots_enabled=_parse_bool_flag(eff.get("grocery_slots_enabled"), True),
+        grocery_slots_allow_next_day=_parse_bool_flag(eff.get("grocery_slots_allow_next_day"), True),
+        grocery_slots=grocery_slots_engine.normalize_grocery_slots(eff.get("grocery_slots")),
         updated_at=eff.get("updated_at"),
     )
+
+def _sync_delivery_settings_dict_from_model(setting: models.DeliverySetting, eff_slots: list) -> Dict[str, Any]:
+    return {
+        "free_delivery_threshold": setting.free_delivery_threshold,
+        "standard_delivery_fee": setting.standard_delivery_fee,
+        "is_free_delivery_enabled": setting.is_free_delivery_enabled,
+        "charge_type": setting.charge_type,
+        "min_order_value": setting.min_order_value,
+        "description": setting.description,
+        "per_km_rate": getattr(setting, "per_km_rate", 10.0),
+        "base_km": getattr(setting, "base_km", 2.0),
+        "base_delivery_fee": getattr(setting, "base_delivery_fee", 20.0),
+        "direct_mandi_open": bool(getattr(setting, "direct_mandi_open", True)),
+        "parchi_enabled": bool(getattr(setting, "parchi_enabled", True)),
+        "grocery_slots_enabled": bool(getattr(setting, "grocery_slots_enabled", True)),
+        "grocery_slots_allow_next_day": bool(getattr(setting, "grocery_slots_allow_next_day", True)),
+        "grocery_slots": eff_slots,
+        "updated_at": setting.updated_at.isoformat() if setting.updated_at else None,
+    }
 
 @app.get("/api/delivery-settings", response_model=schemas.DeliverySettingsResponse)
 def get_delivery_settings(response: Response, db: Session = Depends(get_db)):
@@ -9480,25 +9583,15 @@ def update_delivery_settings(
     eff_parchi = _parse_bool_flag(data.parchi_enabled, cur_eff["parchi_enabled"]) if data.parchi_enabled is not None else cur_eff["parchi_enabled"]
     setting.direct_mandi_open = eff_direct_mandi
     setting.parchi_enabled = eff_parchi
+    setting.grocery_slots_enabled = cur_eff["grocery_slots_enabled"]
+    setting.grocery_slots_allow_next_day = cur_eff["grocery_slots_allow_next_day"]
+    setting.grocery_slots_json = json.dumps(cur_eff["grocery_slots"])
 
     setting.updated_at = datetime.datetime.utcnow()
     db.commit()
     db.refresh(setting)
 
-    settings_dict = {
-        "free_delivery_threshold": setting.free_delivery_threshold,
-        "standard_delivery_fee": setting.standard_delivery_fee,
-        "is_free_delivery_enabled": setting.is_free_delivery_enabled,
-        "charge_type": setting.charge_type,
-        "min_order_value": setting.min_order_value,
-        "description": setting.description,
-        "per_km_rate": getattr(setting, "per_km_rate", 10.0),
-        "base_km": getattr(setting, "base_km", 2.0),
-        "base_delivery_fee": getattr(setting, "base_delivery_fee", 20.0),
-        "direct_mandi_open": eff_direct_mandi,
-        "parchi_enabled": eff_parchi,
-        "updated_at": setting.updated_at.isoformat() if setting.updated_at else None,
-    }
+    settings_dict = _sync_delivery_settings_dict_from_model(setting, cur_eff["grocery_slots"])
 
     if mongo_db.is_mongo_active():
         mongo_db.mongo_save_delivery_settings(settings_dict)
@@ -9535,28 +9628,90 @@ def update_platform_toggles(
     setting.base_delivery_fee = cur_eff["base_delivery_fee"]
     setting.direct_mandi_open = new_direct
     setting.parchi_enabled = new_parchi
+    setting.grocery_slots_enabled = cur_eff["grocery_slots_enabled"]
+    setting.grocery_slots_allow_next_day = cur_eff["grocery_slots_allow_next_day"]
+    setting.grocery_slots_json = json.dumps(cur_eff["grocery_slots"])
     setting.updated_at = datetime.datetime.utcnow()
     db.commit()
     db.refresh(setting)
 
-    settings_dict = {
-        "free_delivery_threshold": setting.free_delivery_threshold,
-        "standard_delivery_fee": setting.standard_delivery_fee,
-        "is_free_delivery_enabled": setting.is_free_delivery_enabled,
-        "charge_type": setting.charge_type,
-        "min_order_value": setting.min_order_value,
-        "description": setting.description,
-        "per_km_rate": setting.per_km_rate,
-        "base_km": setting.base_km,
-        "base_delivery_fee": setting.base_delivery_fee,
-        "direct_mandi_open": new_direct,
-        "parchi_enabled": new_parchi,
-        "updated_at": setting.updated_at.isoformat() if setting.updated_at else None,
-    }
+    settings_dict = _sync_delivery_settings_dict_from_model(setting, cur_eff["grocery_slots"])
 
     if mongo_db.is_mongo_active():
         mongo_db.mongo_save_delivery_settings(settings_dict)
 
+    return _build_delivery_settings_response({"id": setting.id, **settings_dict})
+
+
+@app.get("/api/grocery-slots/available")
+def get_available_grocery_slots(
+    response: Response,
+    city: Optional[str] = Query(None),
+    pincode: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    """Return live IST Today & Tomorrow Grocery delivery timing slots, cutoffs, and remaining capacities."""
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+
+    eff_settings = _get_effective_delivery_settings_dict(db)
+    matched_loc = _match_location_for_order(city or "", pincode or "", db) if (city or pincode) else None
+    now_ist = grocery_slots_engine.get_ist_now()
+    today_s = now_ist.strftime("%Y-%m-%d")
+    tmrw_s = (now_ist + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+    booked_counts = grocery_slots_engine.collect_booked_slot_counts([today_s, tmrw_s], db=db, mongo_db_mod=mongo_db)
+    return grocery_slots_engine.compute_available_grocery_slots(
+        settings_dict=eff_settings,
+        location_dict=matched_loc,
+        booked_counts=booked_counts,
+        now_ist=now_ist,
+    )
+
+
+@app.put("/api/admin/grocery-slots", response_model=schemas.DeliverySettingsResponse)
+def update_grocery_slots_config(
+    data: schemas.GrocerySlotsConfigUpdate,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    """Admin configures the 3 Grocery Timing Slots (Morning/Afternoon/Evening), cutoffs, caps, and toggles."""
+    raw_list = [s.model_dump() if hasattr(s, "model_dump") else s.dict() for s in (data.grocery_slots or [])]
+    try:
+        clean_slots = grocery_slots_engine.normalize_grocery_slots(raw_list, strict=True)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+    if data.grocery_slots_enabled and not any(s.get("enabled") for s in clean_slots):
+        raise HTTPException(
+            status_code=400,
+            detail="Keep at least 1 delivery slot active while Grocery Slots is enabled, or switch Grocery Slots OFF.",
+        )
+
+    cur_eff = _get_effective_delivery_settings_dict(db)
+    setting = get_or_create_delivery_settings(db)
+    setting.free_delivery_threshold = cur_eff["free_delivery_threshold"]
+    setting.standard_delivery_fee = cur_eff["standard_delivery_fee"]
+    setting.is_free_delivery_enabled = cur_eff["is_free_delivery_enabled"]
+    setting.charge_type = cur_eff["charge_type"]
+    setting.min_order_value = cur_eff["min_order_value"]
+    setting.per_km_rate = cur_eff["per_km_rate"]
+    setting.base_km = cur_eff["base_km"]
+    setting.base_delivery_fee = cur_eff["base_delivery_fee"]
+    setting.direct_mandi_open = cur_eff["direct_mandi_open"]
+    setting.parchi_enabled = cur_eff["parchi_enabled"]
+    setting.grocery_slots_enabled = bool(data.grocery_slots_enabled)
+    setting.grocery_slots_allow_next_day = bool(data.grocery_slots_allow_next_day)
+    setting.grocery_slots_json = json.dumps(clean_slots)
+    setting.updated_at = datetime.datetime.utcnow()
+    db.commit()
+    db.refresh(setting)
+
+    settings_dict = _sync_delivery_settings_dict_from_model(setting, clean_slots)
+    if mongo_db.is_mongo_active():
+        mongo_db.mongo_save_delivery_settings(settings_dict)
+
+    _invalidate_public_cache("locations:")
     return _build_delivery_settings_response({"id": setting.id, **settings_dict})
 
 # ==============================================================================
