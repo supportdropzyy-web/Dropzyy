@@ -353,6 +353,7 @@ def auto_migrate_db():
             ("telegram_chat_id", "VARCHAR"),
             ("max_devices", "INTEGER DEFAULT 1"),
             ("referred_by_code", "VARCHAR"),
+            ("auth_provider", "VARCHAR DEFAULT 'password'"),
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {col_type}"))
@@ -3830,6 +3831,15 @@ def login_user(credentials: schemas.UserLogin, request: Request, db: Session = D
         (models.User.username.in_(["yash", "yashpatil"]) if ident_is_yash else False) |
         (models.User.username == "banjos" if ident_is_banjos else False)
     ).first()
+    if not user and "@" not in identifier:
+        ident_digits = re.sub(r"\D", "", identifier)
+        if len(ident_digits) >= 10:
+            ident_p10 = ident_digits[-10:]
+            for cand in db.query(models.User).filter(models.User.phone.isnot(None)).all():
+                c_dig = re.sub(r"\D", "", str(cand.phone or ""))
+                if len(c_dig) >= 10 and c_dig[-10:] == ident_p10:
+                    user = cand
+                    break
 
     is_valid_pw = False
     if user and auth.verify_password(credentials.password, user.password_hash):
@@ -3872,11 +3882,18 @@ def login_user(credentials: schemas.UserLogin, request: Request, db: Session = D
             models.UserDeviceSession.is_active == True
         ).count()
         setattr(user, 'active_devices_count', act_cnt)
+        setattr(user, 'needs_phone', _user_needs_phone(user.role, user.phone))
         return user
 
     # If not found or failed in SQLite, check MongoDB Atlas if active
     if mongo_db.is_mongo_active():
         m_user = mongo_db.mongo_find_user(identifier)
+        if not m_user and "@" not in identifier:
+            ident_digits = _clean_phone_digits(identifier)
+            if len(ident_digits) == 10:
+                mdb = mongo_db.get_mongo_db()
+                if mdb is not None:
+                    m_user = mdb.users.find_one({"phone": {"$regex": f"{re.escape(ident_digits)}$"}})
         if m_user:
             m_uname = (m_user.get("username") or "").lower()
             m_email = (m_user.get("email") or "").lower()
@@ -3951,6 +3968,431 @@ def login_user(credentials: schemas.UserLogin, request: Request, db: Session = D
 
     raise HTTPException(status_code=401, detail="Invalid email/username or password!")
 
+
+def _clean_phone_digits(val: Optional[str]) -> str:
+    dig = re.sub(r"\D", "", str(val or ""))
+    return dig[-10:] if len(dig) >= 10 else dig
+
+
+def _user_needs_phone(role: Optional[str], phone: Optional[str]) -> bool:
+    if str(role or "customer").strip().lower() != "customer":
+        return False
+    return len(_clean_phone_digits(phone)) < 10
+
+
+def _derive_unique_username(email_clean: str, db: Session) -> str:
+    base_uname = re.sub(r"[^a-zA-Z0-9_]", "_", email_clean.split("@")[0]).strip("_") or "user"
+    candidate = base_uname
+    for _ in range(50):
+        taken_sql = db.query(models.User).filter(models.User.username.ilike(candidate)).first()
+        taken_mongo = mongo_db.is_mongo_active() and mongo_db.mongo_find_user(candidate)
+        if not taken_sql and not taken_mongo:
+            return candidate
+        candidate = f"{base_uname}_{random.randint(10, 9999)}"
+    return f"{base_uname}_{str(uuid.uuid4())[:6]}"
+
+
+def _resolve_google_web_auth_config(db: Optional[Session] = None) -> Dict[str, Any]:
+    project_id = os.getenv("FIREBASE_PROJECT_ID", "").strip() or "dropzyy-459da"
+    auth_domain = os.getenv("FIREBASE_AUTH_DOMAIN", "").strip() or f"{project_id}.firebaseapp.com"
+    web_client_id = (
+        os.getenv("GOOGLE_WEB_CLIENT_ID", "").strip()
+        or "244755705415-u45v46pqtfv7ik1qrnnlac1h28aig17r.apps.googleusercontent.com"
+    )
+    api_key = (os.getenv("FIREBASE_WEB_API_KEY", "") or os.getenv("FIREBASE_API_KEY", "")).strip()
+
+    if not api_key and mongo_db.is_mongo_active():
+        try:
+            mdb = mongo_db.get_mongo_db()
+            if mdb is not None:
+                doc = mdb.system_flags.find_one({"flag_key": "firebase_web_api_key"})
+                if doc and doc.get("flag_value"):
+                    api_key = str(doc["flag_value"]).strip()
+                client_doc = mdb.system_flags.find_one({"flag_key": "google_web_client_id"})
+                if client_doc and client_doc.get("flag_value"):
+                    web_client_id = str(client_doc["flag_value"]).strip()
+        except Exception as exc:
+            print(f"[GOOGLE CONFIG MONGO NOTICE]: {exc}")
+
+    if not api_key and db is not None:
+        try:
+            row = db.execute(
+                text("SELECT flag_value FROM system_flags WHERE flag_key = 'firebase_web_api_key'")
+            ).fetchone()
+            if row and row[0]:
+                api_key = str(row[0]).strip()
+            c_row = db.execute(
+                text("SELECT flag_value FROM system_flags WHERE flag_key = 'google_web_client_id'")
+            ).fetchone()
+            if c_row and c_row[0]:
+                web_client_id = str(c_row[0]).strip()
+        except Exception as exc:
+            print(f"[GOOGLE CONFIG SQLITE NOTICE]: {exc}")
+
+    if not api_key:
+        gs_path = os.path.join(os.path.dirname(__file__), "android", "app", "google-services.json")
+        if os.path.isfile(gs_path):
+            try:
+                with open(gs_path, "r", encoding="utf-8") as gs_file:
+                    gs_data = json.load(gs_file)
+                proj_info = gs_data.get("project_info") or {}
+                if proj_info.get("project_id"):
+                    project_id = str(proj_info["project_id"]).strip()
+                    auth_domain = os.getenv("FIREBASE_AUTH_DOMAIN", "").strip() or f"{project_id}.firebaseapp.com"
+                for c in (gs_data.get("client") or []):
+                    for ak in (c.get("api_key") or []):
+                        if ak.get("current_key"):
+                            api_key = str(ak["current_key"]).strip()
+                            break
+                    if api_key:
+                        break
+            except Exception as exc:
+                print(f"[GOOGLE CONFIG FILE NOTICE]: {exc}")
+
+    return {
+        "enabled": bool(api_key),
+        "apiKey": api_key or "",
+        "authDomain": auth_domain,
+        "projectId": project_id,
+        "webClientId": web_client_id,
+    }
+
+
+def _verify_firebase_google_id_token(id_token: str) -> Dict[str, Any]:
+    token_clean = str(id_token or "").strip()
+    if not token_clean:
+        raise HTTPException(status_code=400, detail="Missing Google sign-in token.")
+    messaging, reason = _get_firebase_messaging_with_reason()
+    if messaging is None:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Firebase authentication is not initialized on server: {reason}",
+        )
+    try:
+        from firebase_admin import auth as fb_auth
+        decoded = fb_auth.verify_id_token(token_clean, check_revoked=False)
+    except Exception as exc:
+        print(f"[FIREBASE ID TOKEN VERIFY ERR]: {exc}")
+        raise HTTPException(status_code=401, detail="Google sign-in expired or invalid. Please tap Continue with Google again.")
+
+    email_clean = str(decoded.get("email") or "").strip().lower()
+    if not email_clean or "@" not in email_clean:
+        raise HTTPException(status_code=400, detail="Google account did not share a valid email address.")
+    if not decoded.get("email_verified"):
+        raise HTTPException(status_code=400, detail="Google email address is not verified.")
+    return decoded
+
+
+@app.get("/api/auth/google-config")
+def get_google_auth_config(response: Response, db: Session = Depends(get_db)):
+    """Public Firebase Google Auth client configuration for browser/app 1-Tap Sign-In."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    cfg = _resolve_google_web_auth_config(db)
+    return {
+        "enabled": cfg["enabled"],
+        "apiKey": cfg["apiKey"] if cfg["enabled"] else "",
+        "authDomain": cfg["authDomain"],
+        "projectId": cfg["projectId"],
+        "webClientId": cfg["webClientId"],
+    }
+
+
+@app.put("/api/admin/google-auth-config")
+def update_google_auth_config(
+    payload: schemas.GoogleAuthAdminConfigUpdate,
+    db: Session = Depends(get_db),
+    admin_caller: dict = Depends(require_admin),
+):
+    """Allow Admin to save Firebase Web API Key / Web Client ID cleanly to persistent DB without git changes."""
+    api_key = str(payload.firebase_web_api_key or "").strip()
+    client_id = str(payload.google_web_client_id or "").strip()
+    for f_key, f_val in (
+        ("firebase_web_api_key", api_key),
+        *([("google_web_client_id", client_id)] if client_id else []),
+    ):
+        db.execute(
+            text("INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES (:k, :v)"),
+            {"k": f_key, "v": f_val},
+        )
+        if mongo_db.is_mongo_active():
+            try:
+                mdb = mongo_db.get_mongo_db()
+                if mdb is not None:
+                    mdb.system_flags.update_one(
+                        {"flag_key": f_key},
+                        {"$set": {"flag_key": f_key, "flag_value": f_val}},
+                        upsert=True,
+                    )
+            except Exception as exc:
+                print(f"[GOOGLE ADMIN CONFIG MONGO ERR]: {exc}")
+    db.commit()
+    cfg = _resolve_google_web_auth_config(db)
+    return {
+        "status": "success",
+        "enabled": cfg["enabled"],
+        "authDomain": cfg["authDomain"],
+        "projectId": cfg["projectId"],
+        "webClientId": cfg["webClientId"],
+    }
+
+
+@app.post("/api/auth/google", response_model=schemas.UserResponse)
+def google_sign_in_or_register(
+    payload: schemas.GoogleAuthRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Authenticate or auto-register customer via verified Firebase Google ID Token (auto-links existing email)."""
+    client_ip = request.client.host if request.client else "unknown"
+    if not check_rate_limit(f"google_auth_{client_ip}", limit=20, window_sec=60):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many sign-in attempts. Please wait 1 minute.",
+        )
+
+    decoded = _verify_firebase_google_id_token(payload.id_token)
+    email_clean = str(decoded.get("email") or "").strip().lower()
+    google_name = str(decoded.get("name") or "").strip() or email_clean.split("@")[0].replace(".", " ").title()
+    clean_phone_input = _clean_phone_digits(payload.phone)
+    phone_to_save = clean_phone_input if len(clean_phone_input) == 10 else None
+
+    if check_is_contact_blocked(phone=phone_to_save, email=email_clean, db=db):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This contact is restricted from signing in. Please contact Dropzyy Support.",
+        )
+
+    # 1. Look up existing account by verified email (preserves old orders, Coins, and role!)
+    user = db.query(models.User).filter(models.User.email.ilike(email_clean)).first()
+    if not user and mongo_db.is_mongo_active():
+        m_user = mongo_db.mongo_find_user(email_clean)
+        if not m_user:
+            mdb = mongo_db.get_mongo_db()
+            if mdb is not None:
+                m_user = mdb.users.find_one({"email": email_clean})
+        if m_user:
+            uname_m = (m_user.get("username") or "").strip() or _derive_unique_username(email_clean, db)
+            user = models.User(
+                username=uname_m,
+                email=email_clean,
+                password_hash=m_user.get("password_hash") or auth.hash_password(secrets.token_urlsafe(32)),
+                full_name=m_user.get("full_name") or google_name,
+                phone=m_user.get("phone"),
+                street_address=m_user.get("street_address") or (m_user.get("address") or {}).get("streetAddress"),
+                city=m_user.get("city") or (m_user.get("address") or {}).get("city"),
+                region=m_user.get("region") or "Jalgaon",
+                store_type=m_user.get("store_type") or "restaurant",
+                pincode=m_user.get("pincode") or (m_user.get("address") or {}).get("pincode"),
+                role=m_user.get("role") or "customer",
+                supplier_company_name=m_user.get("supplier_company_name"),
+                telegram_chat_id=m_user.get("telegram_chat_id"),
+                is_verified=True,
+                store_open=m_user.get("store_open") if m_user.get("store_open") is not None else True,
+                open_time=m_user.get("open_time") or "08:00 AM",
+                close_time=m_user.get("close_time") or "10:00 PM",
+                banner_image=m_user.get("banner_image"),
+                menu_card_image=m_user.get("menu_card_image"),
+                max_devices=int(m_user.get("max_devices", 1) or 1),
+                referred_by_code=m_user.get("referred_by_code"),
+                auth_provider=m_user.get("auth_provider") or "password",
+            )
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+
+    if user:
+        if not user.is_verified:
+            user.is_verified = True
+        if not getattr(user, "full_name", None):
+            user.full_name = google_name
+        if phone_to_save and len(_clean_phone_digits(user.phone)) < 10:
+            user.phone = phone_to_save
+        if not getattr(user, "auth_provider", None):
+            user.auth_provider = "password"
+        try:
+            db.commit()
+            db.refresh(user)
+        except Exception:
+            db.rollback()
+    else:
+        # 2. Brand-new Google customer signup (zero Email OTP needed)
+        clean_ref_code = None
+        raw_ref_input = partner_referral_engine.normalize_code(payload.referred_by_code)
+        if raw_ref_input:
+            matched_ref = partner_referral_engine.get_coupon_by_code(raw_ref_input, db, active_only=True)
+            if matched_ref and matched_ref.get("is_partner_code"):
+                clean_ref_code = matched_ref["code"]
+
+        if phone_to_save:
+            dup_phone_user = next(
+                (
+                    u for u in db.query(models.User).filter(models.User.phone.isnot(None)).all()
+                    if _clean_phone_digits(u.phone) == phone_to_save
+                ),
+                None,
+            )
+            if dup_phone_user:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Mobile number '{phone_to_save}' is already registered with another account.",
+                )
+
+        derived_username = _derive_unique_username(email_clean, db)
+        user_city = (payload.city or "").strip() or None
+        user_region = None
+        if user_city:
+            loc_match = db.query(models.Location).filter(models.Location.city.ilike(user_city)).first()
+            if loc_match and getattr(loc_match, "region", None):
+                user_region = str(loc_match.region).strip()
+
+        user = models.User(
+            username=derived_username,
+            email=email_clean,
+            password_hash=auth.hash_password(secrets.token_urlsafe(32)),
+            full_name=google_name,
+            phone=phone_to_save,
+            city=user_city,
+            region=user_region,
+            role="customer",
+            is_verified=True,
+            max_devices=1,
+            referred_by_code=clean_ref_code,
+            auth_provider="google",
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+        if mongo_db.is_mongo_active():
+            try:
+                m_uid = user.id
+                mdb = mongo_db.get_mongo_db()
+                if mdb is not None:
+                    existing_id_conflict = mdb.users.find_one({"$or": [{"id": m_uid}, {"id": str(m_uid)}]})
+                    if existing_id_conflict:
+                        max_num_id = max(
+                            [int(str(u.get("id"))) for u in mdb.users.find({}, {"id": 1}) if str(u.get("id") or "").isdigit()] + [100]
+                        )
+                        m_uid = max_num_id + 1
+                mongo_db.mongo_create_user({
+                    "id": m_uid,
+                    "username": derived_username,
+                    "email": email_clean,
+                    "password_hash": user.password_hash,
+                    "full_name": user.full_name,
+                    "phone": user.phone,
+                    "role": "customer",
+                    "city": user.city,
+                    "region": user.region,
+                    "is_verified": True,
+                    "max_devices": 1,
+                    "referred_by_code": clean_ref_code,
+                    "auth_provider": "google",
+                })
+            except Exception as m_err:
+                print(f"[MONGODB GOOGLE USER NOTICE]: {m_err}")
+
+    if str(user.role or "").lower() == "supplier":
+        dev_creds = schemas.UserLogin(
+            username=user.username,
+            password="",
+            device_id=payload.device_id,
+            device_name=payload.device_name,
+        )
+        check_and_register_supplier_device(user, dev_creds, request, db)
+
+    token = auth.create_access_token(user.id, user.username, user.role)
+    setattr(user, "access_token", token)
+    setattr(user, "token_type", "bearer")
+    setattr(user, "needs_phone", _user_needs_phone(user.role, user.phone))
+    return user
+
+
+@app.post("/api/auth/google/complete-profile", response_model=schemas.UserResponse)
+def complete_google_customer_profile(
+    payload: schemas.GoogleCompleteOnboardingRequest,
+    db: Session = Depends(get_db),
+    caller: dict = Depends(require_authenticated_user),
+):
+    """Save 10-digit mobile number & optional shopkeeper referral code right after 1-Tap Google sign-in."""
+    clean_phone = _clean_phone_digits(payload.phone)
+    if len(clean_phone) != 10:
+        raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number.")
+
+    uname = str(caller.get("username") or "").strip()
+    sub_id = caller.get("sub")
+    user = None
+    if sub_id and str(sub_id).isdigit():
+        user = db.query(models.User).filter(models.User.id == int(sub_id)).first()
+    if not user and uname:
+        user = db.query(models.User).filter(models.User.username.ilike(uname)).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User account not found.")
+
+    if check_is_contact_blocked(phone=clean_phone, email=user.email, db=db):
+        raise HTTPException(status_code=403, detail="This mobile number is restricted from ordering.")
+
+    other_phone_owner = next(
+        (
+            u for u in db.query(models.User).filter(models.User.id != user.id, models.User.phone.isnot(None)).all()
+            if _clean_phone_digits(u.phone) == clean_phone
+        ),
+        None,
+    )
+    if not other_phone_owner and mongo_db.is_mongo_active():
+        try:
+            mdb = mongo_db.get_mongo_db()
+            if mdb is not None:
+                m_dup = mdb.users.find_one({
+                    "phone": {"$regex": f"{re.escape(clean_phone)}$"},
+                    "username": {"$not": {"$regex": f"^{re.escape(str(user.username or ''))}$", "$options": "i"}},
+                })
+                if m_dup:
+                    other_phone_owner = m_dup
+        except Exception:
+            pass
+    if other_phone_owner:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Mobile number '{clean_phone}' is already linked to another Dropzyy account.",
+        )
+
+    user.phone = clean_phone
+    if payload.full_name and payload.full_name.strip():
+        user.full_name = payload.full_name.strip()
+    if payload.city and payload.city.strip():
+        user.city = payload.city.strip()
+
+    raw_ref_input = partner_referral_engine.normalize_code(payload.referred_by_code)
+    if raw_ref_input and not getattr(user, "referred_by_code", None):
+        matched_ref = partner_referral_engine.get_coupon_by_code(raw_ref_input, db, active_only=True)
+        if not matched_ref or not matched_ref.get("is_partner_code"):
+            raise HTTPException(status_code=400, detail=f"Shopkeeper code '{raw_ref_input}' is invalid or inactive.")
+        user.referred_by_code = matched_ref["code"]
+
+    db.commit()
+    db.refresh(user)
+
+    if mongo_db.is_mongo_active():
+        try:
+            upd = {
+                "phone": user.phone,
+                "full_name": user.full_name,
+            }
+            if user.city:
+                upd["city"] = user.city
+            if getattr(user, "referred_by_code", None):
+                upd["referred_by_code"] = user.referred_by_code
+            mongo_db.mongo_update_user(user.username, upd)
+        except Exception as exc:
+            print(f"[MONGODB GOOGLE COMPLETE ERR]: {exc}")
+
+    token = auth.create_access_token(user.id, user.username, user.role)
+    setattr(user, "access_token", token)
+    setattr(user, "token_type", "bearer")
+    setattr(user, "needs_phone", False)
+    return user
+
 @app.get("/api/auth/me", response_model=schemas.UserResponse)
 def get_current_user_profile(
     response: Response,
@@ -3990,7 +4432,9 @@ def get_current_user_profile(
                     close_time=m_user.get("close_time", "10:00 PM"),
                     banner_image=m_user.get("banner_image") or m_user.get("cover_image"),
                     menu_card_image=m_user.get("menu_card_image"),
-                    telegram_chat_id=m_user.get("telegram_chat_id")
+                    telegram_chat_id=m_user.get("telegram_chat_id"),
+                    auth_provider=m_user.get("auth_provider") or "password",
+                    needs_phone=_user_needs_phone(m_user.get("role", "customer"), m_user.get("phone")),
                 )
         except Exception as e:
             print(f"[AUTH ME MONGO ERR]: {e}")
@@ -4005,21 +4449,23 @@ def get_current_user_profile(
     if not user:
         raise HTTPException(status_code=404, detail="User profile not found")
 
+    setattr(user, "needs_phone", _user_needs_phone(user.role, user.phone))
     return user
 
 
 def _execute_customer_self_deletion(
     identifier: str,
-    plain_password: str,
+    plain_password: Optional[str],
     reason: str,
     db: Session,
+    google_id_token: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Verify credentials, enforce active-order/role safety, and erase user PII across SQLite & MongoDB."""
+    """Verify credentials (password or fresh Google ID token), enforce safety checks, and erase user PII."""
     raw_ident = str(identifier or "").strip()
     if raw_ident.startswith("@"):
         raw_ident = raw_ident[1:].strip()
-    if not raw_ident or not plain_password:
-        raise HTTPException(status_code=400, detail="Account identifier and password are required.")
+    if not raw_ident or (not plain_password and not google_id_token):
+        raise HTTPException(status_code=400, detail="Account verification (password or Google confirmation) is required.")
 
     clean_low = raw_ident.lower()
     digits = re.sub(r"\D", "", raw_ident)
@@ -4056,12 +4502,21 @@ def _execute_customer_self_deletion(
     if not sql_user and not m_user:
         raise HTTPException(status_code=401, detail="Invalid account credentials.")
 
-    # 2. Verify password against authoritative hash
+    # 2. Verify password or fresh Google ID token against authoritative account
     pw_ok = False
-    if m_user and m_user.get("password_hash") and auth.verify_password(plain_password, m_user["password_hash"]):
-        pw_ok = True
-    if not pw_ok and sql_user and sql_user.password_hash and auth.verify_password(plain_password, sql_user.password_hash):
-        pw_ok = True
+    if google_id_token:
+        decoded_g = _verify_firebase_google_id_token(google_id_token)
+        g_email = str(decoded_g.get("email") or "").strip().lower()
+        target_email = str((m_user or {}).get("email") or (sql_user.email if sql_user else "") or "").strip().lower()
+        if g_email and target_email and g_email == target_email:
+            pw_ok = True
+        else:
+            raise HTTPException(status_code=401, detail="Google account does not match the signed-in account.")
+    if not pw_ok and plain_password:
+        if m_user and m_user.get("password_hash") and auth.verify_password(plain_password, m_user["password_hash"]):
+            pw_ok = True
+        if not pw_ok and sql_user and sql_user.password_hash and auth.verify_password(plain_password, sql_user.password_hash):
+            pw_ok = True
     if not pw_ok:
         raise HTTPException(status_code=401, detail="Incorrect password. Please try again.")
 
@@ -4208,7 +4663,9 @@ def delete_current_user_account(
 ):
     """In-app self-serve account deletion for authenticated customers."""
     uname = str(caller.get("username") or caller.get("email") or caller.get("sub") or "").strip()
-    return _execute_customer_self_deletion(uname, payload.password, payload.reason or "", db)
+    return _execute_customer_self_deletion(
+        uname, payload.password, payload.reason or "", db, google_id_token=payload.google_id_token
+    )
 
 
 @app.post("/api/auth/delete-account")

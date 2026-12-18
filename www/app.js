@@ -12576,6 +12576,9 @@ window.openAuthModal = function() {
         statusNotice.style.display = 'none';
         statusNotice.innerHTML = '';
     }
+    if (typeof window.fetchGoogleAuthConfig === 'function') {
+        window.fetchGoogleAuthConfig();
+    }
 };
 
 window.togglePasswordVisibility = function(inputId, btn) {
@@ -24773,10 +24776,17 @@ window.toggleDeleteAccountConfirm = function(show) {
     const errEl = document.getElementById('deleteAcctErrorNotice');
     const pwEl = document.getElementById('deleteAcctPassword');
     const txtEl = document.getElementById('deleteAcctConfirmText');
+    const gNote = document.getElementById('deleteAcctGoogleNote');
+    const isGoogleUser = String(state.currentUser?.auth_provider || '').toLowerCase() === 'google';
     if (errEl) {
         errEl.style.display = 'none';
         errEl.textContent = '';
     }
+    if (pwEl) {
+        pwEl.classList.toggle('hidden', isGoogleUser);
+        pwEl.required = !isGoogleUser;
+    }
+    if (gNote) gNote.classList.toggle('hidden', !isGoogleUser);
     if (form) form.classList.toggle('hidden', !show);
     if (openBtn) openBtn.classList.toggle('hidden', Boolean(show));
     if (!show) {
@@ -24792,6 +24802,7 @@ window.handleDeleteMyAccountSubmit = async function(e) {
     const txtEl = document.getElementById('deleteAcctConfirmText');
     const errEl = document.getElementById('deleteAcctErrorNotice');
     const btn = document.getElementById('deleteAcctSubmitBtn');
+    const isGoogleUser = String(state.currentUser.auth_provider || '').toLowerCase() === 'google';
 
     const showErr = (msg) => {
         if (errEl) {
@@ -24803,7 +24814,7 @@ window.handleDeleteMyAccountSubmit = async function(e) {
 
     const pw = pwEl ? pwEl.value : '';
     const txt = (txtEl ? txtEl.value : '').trim().toUpperCase();
-    if (!pw) {
+    if (!isGoogleUser && !pw) {
         showErr('Please enter your current password.');
         return;
     }
@@ -24817,13 +24828,26 @@ window.handleDeleteMyAccountSubmit = async function(e) {
     if (errEl) errEl.style.display = 'none';
 
     try {
+        let reqBody = { password: pw || null, reason: 'In-app customer deletion' };
+        if (isGoogleUser && !pw) {
+            if (typeof window._acquireFreshGoogleIdTokenForDelete !== 'function') {
+                showErr('Google verification is unavailable right now.');
+                return;
+            }
+            const freshGoogleToken = await window._acquireFreshGoogleIdTokenForDelete();
+            if (!freshGoogleToken) {
+                showErr('Google confirmation was cancelled.');
+                return;
+            }
+            reqBody = { google_id_token: freshGoogleToken, reason: 'In-app Google customer deletion' };
+        }
         const res = await fetchWithTimeout(`${API_BASE_URL}/auth/me`, {
             method: 'DELETE',
             headers: {
                 'Content-Type': 'application/json',
                 ...(token ? { 'Authorization': `Bearer ${token}` } : {})
             },
-            body: JSON.stringify({ password: pw, reason: 'In-app customer deletion' })
+            body: JSON.stringify(reqBody)
         }, 12000);
         const data = await (res ? res.json().catch(() => ({})) : {});
         if (res && res.ok && data.ok) {
@@ -25989,3 +26013,418 @@ window.renderMandiSlotsOverviewCard = async function(isMandiMgr) {
         if (res && res.ok) paint(await res.json());
     } catch (e) {}
 };
+
+// ==============================================================================
+// GOOGLE 1-TAP SIGN-IN & VILLAGE ONBOARDING MODULE
+// ==============================================================================
+window._dropzyyGoogleConfig = null;
+window._firebaseAuthAppInitialized = false;
+window._isGoogleAuthBusy = false;
+
+window._syncGoogleAuthButtonsVisibility = function(enabled) {
+    const loginBlock = document.getElementById('googleLoginBlock');
+    const regBlock = document.getElementById('googleRegisterBlock');
+    if (loginBlock) loginBlock.classList.toggle('hidden', !enabled);
+    if (regBlock) regBlock.classList.toggle('hidden', !enabled);
+};
+
+window._ensureFirebaseAuthSDK = function(cfg) {
+    if (!cfg || !cfg.enabled || !cfg.apiKey) return null;
+    if (typeof window.firebase === 'undefined' || !window.firebase.auth) return null;
+    try {
+        if (!window._firebaseAuthAppInitialized && (!window.firebase.apps || window.firebase.apps.length === 0)) {
+            window.firebase.initializeApp({
+                apiKey: cfg.apiKey,
+                authDomain: cfg.authDomain || 'dropzyy-459da.firebaseapp.com',
+                projectId: cfg.projectId || 'dropzyy-459da'
+            });
+            window._firebaseAuthAppInitialized = true;
+        }
+        return window.firebase.auth();
+    } catch (e) {
+        console.warn('[FIREBASE AUTH INIT NOTICE]:', e);
+        return (window.firebase && window.firebase.auth) ? window.firebase.auth() : null;
+    }
+};
+
+window._completeBackendGoogleAuth = async function(firebaseIdToken, extraMeta = {}) {
+    const deviceId = typeof getOrCreateDeviceId === 'function' ? getOrCreateDeviceId() : '';
+    const deviceName = typeof getDeviceName === 'function' ? getDeviceName() : 'Browser';
+    const refInputEl = document.getElementById('regReferralCode');
+    let pendingRef = extraMeta.referred_by_code || '';
+    if (!pendingRef && refInputEl && refInputEl.value) pendingRef = refInputEl.value.trim();
+    if (!pendingRef) {
+        try { pendingRef = sessionStorage.getItem('dropzyy_pending_ref_code') || ''; } catch (_) {}
+    }
+
+    const res = await fetchWithTimeout(`${API_BASE_URL}/auth/google`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            id_token: firebaseIdToken,
+            referred_by_code: pendingRef ? String(pendingRef).trim().toUpperCase() : null,
+            city: (state.selectedLocation?.city || '').trim() || null,
+            device_id: deviceId || null,
+            device_name: deviceName || null
+        })
+    }, 25000);
+
+    const data = await (res ? res.json().catch(() => ({})) : {});
+    if (!res || !res.ok) {
+        throw new Error(data.detail || 'Could not complete Google Sign-In.');
+    }
+
+    if (typeof saveUserSession === 'function') saveUserSession(data);
+    try { sessionStorage.removeItem('dropzyy_pending_ref_code'); } catch (_) {}
+    if (data && data.referred_by_code && typeof window._autoApplySavedReferralCouponIfReady === 'function') {
+        setTimeout(() => window._autoApplySavedReferralCouponIfReady(data.referred_by_code), 250);
+    }
+
+    try {
+        if (typeof fetchProductsFromAPI === 'function') await fetchProductsFromAPI();
+    } catch (_) {}
+    if (typeof updateUserAuthUI === 'function') updateUserAuthUI();
+    if (typeof renderRestaurants === 'function') renderRestaurants();
+    if (typeof renderProducts === 'function') renderProducts();
+    if (typeof closeModals === 'function') closeModals();
+    if (typeof window.subscribeDropzyyPushNotifications === 'function') {
+        setTimeout(() => window.subscribeDropzyyPushNotifications(true), 400);
+    }
+
+    if (data.needs_phone) {
+        window.openGoogleOnboardingModal(data);
+    } else {
+        const displayName = data.supplier_company_name || data.full_name || data.username;
+        showToast(`Welcome, <strong>${window._escapeSlotHtml ? window._escapeSlotHtml(displayName) : displayName}</strong>!`, 'success');
+        if (window._pendingParchiResume && typeof window.openParchiUploadModal === 'function') {
+            window._pendingParchiResume = false;
+            setTimeout(() => window.openParchiUploadModal(), 250);
+        }
+    }
+    return data;
+};
+
+window.fetchGoogleAuthConfig = async function(forceRefresh = false) {
+    if (window._dropzyyGoogleConfig && !forceRefresh) {
+        window._syncGoogleAuthButtonsVisibility(Boolean(window._dropzyyGoogleConfig.enabled));
+        return window._dropzyyGoogleConfig;
+    }
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/auth/google-config?_t=${Date.now()}`, {}, 10000);
+        if (res && res.ok) {
+            const cfg = await res.json();
+            window._dropzyyGoogleConfig = cfg;
+            window._syncGoogleAuthButtonsVisibility(Boolean(cfg && cfg.enabled));
+            if (cfg && cfg.enabled) {
+                const fbAuth = window._ensureFirebaseAuthSDK(cfg);
+                if (fbAuth && !window._googleRedirectHandled) {
+                    window._googleRedirectHandled = true;
+                    fbAuth.getRedirectResult().then(async (redirRes) => {
+                        if (redirRes && redirRes.user) {
+                            const idTok = await redirRes.user.getIdToken();
+                            if (idTok) await window._completeBackendGoogleAuth(idTok);
+                        }
+                    }).catch(() => {});
+                }
+            }
+            return cfg;
+        }
+    } catch (err) {
+        console.warn('[GOOGLE CONFIG FETCH NOTICE]:', err);
+    }
+    window._syncGoogleAuthButtonsVisibility(false);
+    return null;
+};
+
+window.handleGoogleSignInClick = async function(sourceTab = 'login') {
+    if (window._isGoogleAuthBusy) return;
+
+    const isNativeCapacitor = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+    const nativeGooglePlugin = window.Capacitor?.Plugins?.GoogleAuth || window.Capacitor?.Plugins?.FirebaseAuthentication || null;
+    if (isNativeCapacitor && !nativeGooglePlugin) {
+        showToast('Inside this APK version, please sign in below or open www.dropzyy.in in Chrome for 1-Tap Google Login.', 'info');
+        return;
+    }
+
+    const cfg = await window.fetchGoogleAuthConfig(true);
+    if (!cfg || !cfg.enabled) {
+        showToast('Google Sign-In is not activated yet. Please sign in below.', 'info');
+        return;
+    }
+
+    const btnIn = document.getElementById('googleSignInBtn');
+    const btnUp = document.getElementById('googleSignUpBtn');
+    const setBtns = (disabled, txt) => {
+        [btnIn, btnUp].forEach(b => {
+            if (!b) return;
+            b.disabled = disabled;
+            const lbl = b.querySelector('.google-onetap-btn-label');
+            if (lbl && txt) lbl.textContent = txt;
+        });
+    };
+
+    window._isGoogleAuthBusy = true;
+    setBtns(true, 'Connecting to Google...');
+
+    try {
+        if (isNativeCapacitor && nativeGooglePlugin && typeof nativeGooglePlugin.signIn === 'function') {
+            const nativeRes = await nativeGooglePlugin.signIn();
+            const tok = nativeRes?.idToken || nativeRes?.authentication?.idToken || nativeRes?.credential?.idToken;
+            if (!tok) throw new Error('Google sign-in did not return an ID token.');
+            await window._completeBackendGoogleAuth(tok);
+            return;
+        }
+
+        const fbAuth = window._ensureFirebaseAuthSDK(cfg);
+        if (!fbAuth) {
+            throw new Error('Google login library is still loading. Please refresh once and try again.');
+        }
+
+        const provider = new window.firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+
+        let cred;
+        try {
+            cred = await fbAuth.signInWithPopup(provider);
+        } catch (popErr) {
+            const code = String(popErr?.code || '');
+            if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+                const refVal = document.getElementById('regReferralCode')?.value?.trim();
+                if (refVal) {
+                    try { sessionStorage.setItem('dropzyy_pending_ref_code', refVal.toUpperCase()); } catch (_) {}
+                }
+                showToast('Opening Google account chooser...', 'info');
+                await fbAuth.signInWithRedirect(provider);
+                return;
+            }
+            if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+                showToast('Google sign-in cancelled.', 'info');
+                return;
+            }
+            if (code === 'auth/unauthorized-domain') {
+                throw new Error('This website domain is not yet authorised in Firebase Authentication.');
+            }
+            throw popErr;
+        }
+
+        const idToken = cred && cred.user ? await cred.user.getIdToken(true) : '';
+        if (!idToken) throw new Error('Failed to verify Google account token.');
+        await window._completeBackendGoogleAuth(idToken);
+    } catch (err) {
+        console.error('[GOOGLE SIGN-IN ERR]:', err);
+        showToast(err?.message || 'Google Sign-In failed. Please try again.', 'error');
+    } finally {
+        window._isGoogleAuthBusy = false;
+        setBtns(false, null);
+        if (btnIn) {
+            const lbl = btnIn.querySelector('.google-onetap-btn-label');
+            if (lbl) lbl.textContent = 'Continue with Google';
+        }
+        if (btnUp) {
+            const lbl = btnUp.querySelector('.google-onetap-btn-label');
+            if (lbl) lbl.textContent = 'Continue with Google (No OTP!)';
+        }
+    }
+};
+
+window.openGoogleOnboardingModal = function(userObj) {
+    const overlay = document.getElementById('googleOnboardingOverlay');
+    const modal = document.getElementById('googleOnboardingModal');
+    const badge = document.getElementById('googleOnboardIdentityBadge');
+    const phoneInput = document.getElementById('googleOnboardPhone');
+    const refInput = document.getElementById('googleOnboardRefCode');
+    const errEl = document.getElementById('googleOnboardErrorMsg');
+
+    if (badge && userObj) {
+        const nameTxt = userObj.full_name || userObj.username || '';
+        const mailTxt = userObj.email || '';
+        badge.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>${window._escapeSlotHtml ? window._escapeSlotHtml(nameTxt) : nameTxt}${mailTxt ? ' (' + (window._escapeSlotHtml ? window._escapeSlotHtml(mailTxt) : mailTxt) + ')' : ''}</span>`;
+    }
+    if (errEl) {
+        errEl.style.display = 'none';
+        errEl.textContent = '';
+    }
+    if (phoneInput) {
+        phoneInput.value = (userObj && userObj.phone && String(userObj.phone).replace(/\D/g, '').length === 10)
+            ? String(userObj.phone).replace(/\D/g, '') : '';
+    }
+    if (refInput) {
+        let pRef = (userObj && userObj.referred_by_code) || '';
+        if (!pRef) {
+            try { pRef = sessionStorage.getItem('dropzyy_pending_ref_code') || ''; } catch (_) {}
+        }
+        refInput.value = pRef;
+        refInput.readOnly = Boolean(userObj && userObj.referred_by_code);
+    }
+
+    document.body.classList.add('modal-open');
+    if (overlay) overlay.classList.add('active');
+    if (modal) modal.classList.add('active');
+    if (phoneInput) setTimeout(() => phoneInput.focus(), 120);
+};
+
+window.closeGoogleOnboardingModal = function() {
+    document.body.classList.remove('modal-open');
+    document.getElementById('googleOnboardingOverlay')?.classList.remove('active');
+    document.getElementById('googleOnboardingModal')?.classList.remove('active');
+};
+
+window.handleGoogleOnboardingSubmit = async function(event) {
+    if (event) event.preventDefault();
+    const phoneInput = document.getElementById('googleOnboardPhone');
+    const refInput = document.getElementById('googleOnboardRefCode');
+    const errEl = document.getElementById('googleOnboardErrorMsg');
+    const submitBtn = document.getElementById('googleOnboardSubmitBtn');
+
+    const cleanPhone = String(phoneInput ? phoneInput.value : '').replace(/\D/g, '');
+    if (cleanPhone.length !== 10) {
+        if (errEl) {
+            errEl.textContent = 'Please enter a valid 10-digit mobile number.';
+            errEl.style.display = 'block';
+        }
+        return;
+    }
+
+    const token = state.currentUser ? (state.currentUser.access_token || state.currentUser.token) : '';
+    if (!token) {
+        window.closeGoogleOnboardingModal();
+        return;
+    }
+
+    if (submitBtn) submitBtn.disabled = true;
+    if (errEl) errEl.style.display = 'none';
+
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/auth/google/complete-profile`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                phone: cleanPhone,
+                referred_by_code: refInput && !refInput.readOnly ? (refInput.value.trim().toUpperCase() || null) : null,
+                city: (state.selectedLocation?.city || '').trim() || null
+            })
+        }, 15000);
+
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (!res || !res.ok) {
+            throw new Error(data.detail || 'Could not save mobile number.');
+        }
+
+        if (typeof saveUserSession === 'function') saveUserSession(data);
+        if (data && data.referred_by_code && typeof window._autoApplySavedReferralCouponIfReady === 'function') {
+            setTimeout(() => window._autoApplySavedReferralCouponIfReady(data.referred_by_code), 200);
+        }
+        if (typeof updateUserAuthUI === 'function') updateUserAuthUI();
+        window.closeGoogleOnboardingModal();
+        showToast(`All set, <strong>${data.full_name || data.username}</strong>! Ready to shop.`, 'success');
+        if (window._pendingParchiResume && typeof window.openParchiUploadModal === 'function') {
+            window._pendingParchiResume = false;
+            setTimeout(() => window.openParchiUploadModal(), 250);
+        }
+    } catch (err) {
+        if (errEl) {
+            errEl.textContent = err?.message || 'Error saving mobile number.';
+            errEl.style.display = 'block';
+        }
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+};
+
+window._acquireFreshGoogleIdTokenForDelete = async function() {
+    const cfg = await window.fetchGoogleAuthConfig(true);
+    const fbAuth = window._ensureFirebaseAuthSDK(cfg);
+    if (!fbAuth) return '';
+    try {
+        const provider = new window.firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        const cred = await fbAuth.signInWithPopup(provider);
+        return cred && cred.user ? await cred.user.getIdToken(true) : '';
+    } catch (_) {
+        return '';
+    }
+};
+
+window.openAdminGoogleAuthModal = async function() {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        showToast('Unauthorized: Admin login required.', 'error');
+        return;
+    }
+    if (typeof closeModals === 'function') closeModals();
+    document.body.classList.add('modal-open');
+    document.getElementById('adminGoogleAuthOverlay')?.classList.add('active');
+    document.getElementById('adminGoogleAuthModal')?.classList.add('active');
+
+    const banner = document.getElementById('adminGoogleAuthStatusBanner');
+    const apiKeyInput = document.getElementById('adminFirebaseWebApiKeyInput');
+    const clientInput = document.getElementById('adminGoogleWebClientIdInput');
+    const saveMsg = document.getElementById('adminGoogleAuthSaveMsg');
+    if (saveMsg) saveMsg.textContent = '';
+
+    const cfg = await window.fetchGoogleAuthConfig(true);
+    if (cfg) {
+        if (apiKeyInput && cfg.apiKey) apiKeyInput.value = cfg.apiKey;
+        if (clientInput && cfg.webClientId) clientInput.value = cfg.webClientId;
+        if (banner) {
+            if (cfg.enabled) {
+                banner.style.background = '#ECFDF5';
+                banner.style.color = '#065F46';
+                banner.style.border = '1px solid #6EE7B7';
+                banner.innerHTML = `<i class="fa-solid fa-circle-check"></i> Google 1-Tap Login is <strong>ACTIVE</strong> for ${cfg.authDomain}`;
+            } else {
+                banner.style.background = '#FEF3C7';
+                banner.style.color = '#92400E';
+                banner.style.border = '1px solid #FCD34D';
+                banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Paste your Firebase Web API Key below &amp; click Save to show "Continue with Google" to customers.`;
+            }
+        }
+    }
+};
+
+window.saveAdminGoogleAuthConfig = async function(event) {
+    if (event) event.preventDefault();
+    const token = state.currentUser ? (state.currentUser.access_token || state.currentUser.token) : '';
+    const apiKeyInput = document.getElementById('adminFirebaseWebApiKeyInput');
+    const clientInput = document.getElementById('adminGoogleWebClientIdInput');
+    const saveBtn = document.getElementById('adminGoogleAuthSaveBtn');
+    const saveMsg = document.getElementById('adminGoogleAuthSaveMsg');
+    if (saveBtn) saveBtn.disabled = true;
+
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/google-auth-config`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                firebase_web_api_key: apiKeyInput ? apiKeyInput.value.trim() : '',
+                google_web_client_id: clientInput ? clientInput.value.trim() : ''
+            })
+        }, 12000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (!res || !res.ok) throw new Error(data.detail || 'Save failed.');
+        await window.fetchGoogleAuthConfig(true);
+        if (saveMsg) {
+            saveMsg.style.color = '#059669';
+            saveMsg.textContent = data.enabled ? '✓ Google Login Active!' : 'Saved (Key empty)';
+        }
+        showToast(data.enabled ? '✓ Google 1-Tap Login is now LIVE!' : 'Google Auth key cleared.', 'success');
+        window.openAdminGoogleAuthModal();
+    } catch (err) {
+        showToast(err?.message || 'Could not save Google Auth settings.', 'error');
+    } finally {
+        if (saveBtn) saveBtn.disabled = false;
+    }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+        if (typeof window.fetchGoogleAuthConfig === 'function') {
+            window.fetchGoogleAuthConfig();
+        }
+    }, 300);
+});

@@ -8968,3 +8968,89 @@ body.grocery-mode-active .card-qty-stepper span {
     }
 }
 
+/* Google 1-Tap Sign-In Button & Onboarding */
+.google-auth-box {
+    margin: 2px 0 12px 0;
+}
+.google-onetap-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    border: 2px solid #10B981;
+    background: #FFFFFF;
+    color: #0F172A;
+    font-weight: 800;
+    font-size: 0.94rem;
+    cursor: pointer;
+    box-shadow: 0 3px 12px rgba(16, 185, 129, 0.14);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.google-onetap-btn:hover:not(:disabled) {
+    background: #ECFDF5;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.22);
+}
+.google-onetap-btn:disabled {
+    opacity: 0.7;
+    cursor: wait;
+}
+.google-g-badge {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.google-fast-pill {
+    margin-left: auto;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #D1FAE5;
+    color: #065F46;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+}
+.google-auth-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 0 4px 0;
+    color: #64748B;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+.google-auth-divider::before,
+.google-auth-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: #E2E8F0;
+}
+.google-onboard-identity-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px auto 4px auto;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: #ECFDF5;
+    border: 1px solid #6EE7B7;
+    color: #065F46;
+    font-size: 0.76rem;
+    font-weight: 800;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+

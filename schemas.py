@@ -42,6 +42,24 @@ class UserLogin(BaseModel):
     device_id: Optional[str] = None
     device_name: Optional[str] = None
 
+class GoogleAuthRequest(BaseModel):
+    id_token: str = Field(..., min_length=20, max_length=8192)
+    phone: Optional[str] = Field(None, max_length=24)
+    referred_by_code: Optional[str] = Field(None, max_length=64)
+    city: Optional[str] = Field(None, max_length=80)
+    device_id: Optional[str] = None
+    device_name: Optional[str] = None
+
+class GoogleCompleteOnboardingRequest(BaseModel):
+    phone: str = Field(..., min_length=10, max_length=24)
+    referred_by_code: Optional[str] = Field(None, max_length=64)
+    full_name: Optional[str] = Field(None, max_length=120)
+    city: Optional[str] = Field(None, max_length=80)
+
+class GoogleAuthAdminConfigUpdate(BaseModel):
+    firebase_web_api_key: str = Field("", max_length=256)
+    google_web_client_id: Optional[str] = Field(None, max_length=256)
+
 class UserResponse(BaseModel):
     id: int
     username: Optional[str] = None
@@ -65,6 +83,8 @@ class UserResponse(BaseModel):
     max_devices: Optional[int] = 1
     active_devices_count: Optional[int] = 0
     referred_by_code: Optional[str] = None
+    auth_provider: Optional[str] = "password"
+    needs_phone: Optional[bool] = False
     access_token: Optional[str] = None
     token_type: Optional[str] = "bearer"
 
@@ -671,7 +691,8 @@ class AdminWalletSendRequest(BaseModel):
 
 
 class SelfDeleteAccountRequest(BaseModel):
-    password: str = Field(..., min_length=1, max_length=128)
+    password: Optional[str] = Field(None, max_length=128)
+    google_id_token: Optional[str] = Field(None, max_length=8192)
     identifier: Optional[str] = Field(None, max_length=128)
     reason: Optional[str] = Field("", max_length=240)
 

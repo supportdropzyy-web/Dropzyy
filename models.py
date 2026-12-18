@@ -33,6 +33,7 @@ class User(Base):
     menu_card_image = Column(String, nullable=True) # Full Restaurant Menu Card Image
     max_devices = Column(Integer, default=1) # Maximum concurrent login devices allowed (Admin configurable, default 1)
     referred_by_code = Column(String, nullable=True, index=True)
+    auth_provider = Column(String, default="password") # 'password' or 'google'
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     products = relationship("Product", back_populates="supplier_user")
