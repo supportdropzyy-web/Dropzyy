@@ -23,6 +23,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(DropzyyLocationPlugin.class);
+        registerPlugin(DropzyyGoogleAuthPlugin.class);
         super.onCreate(savedInstanceState);
         ensureDropzyyNotificationChannels();
         applyDropzyyEdgeToEdgeSafeArea();

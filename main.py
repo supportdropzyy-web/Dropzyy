@@ -4058,22 +4058,59 @@ def _resolve_google_web_auth_config(db: Optional[Session] = None) -> Dict[str, A
     }
 
 
-def _verify_firebase_google_id_token(id_token: str) -> Dict[str, Any]:
+_GOOGLE_JWKS_CLIENT = None
+
+
+def _verify_google_oauth_jwt(token_clean: str, web_client_id: str) -> Dict[str, Any]:
+    """Cryptographically verify a native Google OAuth2 ID Token against Google's official JWKS certs."""
+    import jwt as pyjwt
+    global _GOOGLE_JWKS_CLIENT
+    if _GOOGLE_JWKS_CLIENT is None:
+        _GOOGLE_JWKS_CLIENT = pyjwt.PyJWKClient("https://www.googleapis.com/oauth2/v3/certs", cache_keys=True)
+    signing_key = _GOOGLE_JWKS_CLIENT.get_signing_key_from_jwt(token_clean)
+    return pyjwt.decode(
+        token_clean,
+        signing_key.key,
+        algorithms=["RS256"],
+        audience=web_client_id,
+        issuer=["https://accounts.google.com", "accounts.google.com"],
+    )
+
+
+def _verify_firebase_google_id_token(id_token: str, db: Optional[Session] = None) -> Dict[str, Any]:
     token_clean = str(id_token or "").strip()
     if not token_clean:
         raise HTTPException(status_code=400, detail="Missing Google sign-in token.")
-    messaging, reason = _get_firebase_messaging_with_reason()
-    if messaging is None:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Firebase authentication is not initialized on server: {reason}",
-        )
+
+    unverified_iss = ""
     try:
-        from firebase_admin import auth as fb_auth
-        decoded = fb_auth.verify_id_token(token_clean, check_revoked=False)
-    except Exception as exc:
-        print(f"[FIREBASE ID TOKEN VERIFY ERR]: {exc}")
-        raise HTTPException(status_code=401, detail="Google sign-in expired or invalid. Please tap Continue with Google again.")
+        import jwt as pyjwt
+        unverified = pyjwt.decode(token_clean, options={"verify_signature": False})
+        unverified_iss = str((unverified or {}).get("iss") or "").strip().lower()
+    except Exception:
+        unverified_iss = ""
+
+    decoded = None
+    if unverified_iss in ("https://accounts.google.com", "accounts.google.com"):
+        cfg = _resolve_google_web_auth_config(db)
+        try:
+            decoded = _verify_google_oauth_jwt(token_clean, cfg["webClientId"])
+        except Exception as exc:
+            print(f"[GOOGLE OAUTH ID TOKEN VERIFY ERR]: {exc}")
+            raise HTTPException(status_code=401, detail="Google sign-in expired or invalid. Please tap Continue with Google again.")
+    else:
+        messaging, reason = _get_firebase_messaging_with_reason()
+        if messaging is None:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Firebase authentication is not initialized on server: {reason}",
+            )
+        try:
+            from firebase_admin import auth as fb_auth
+            decoded = fb_auth.verify_id_token(token_clean, check_revoked=False)
+        except Exception as exc:
+            print(f"[FIREBASE ID TOKEN VERIFY ERR]: {exc}")
+            raise HTTPException(status_code=401, detail="Google sign-in expired or invalid. Please tap Continue with Google again.")
 
     email_clean = str(decoded.get("email") or "").strip().lower()
     if not email_clean or "@" not in email_clean:
@@ -4150,7 +4187,7 @@ def google_sign_in_or_register(
             detail="Too many sign-in attempts. Please wait 1 minute.",
         )
 
-    decoded = _verify_firebase_google_id_token(payload.id_token)
+    decoded = _verify_firebase_google_id_token(payload.id_token, db)
     email_clean = str(decoded.get("email") or "").strip().lower()
     google_name = str(decoded.get("name") or "").strip() or email_clean.split("@")[0].replace(".", " ").title()
     clean_phone_input = _clean_phone_digits(payload.phone)
@@ -4505,7 +4542,7 @@ def _execute_customer_self_deletion(
     # 2. Verify password or fresh Google ID token against authoritative account
     pw_ok = False
     if google_id_token:
-        decoded_g = _verify_firebase_google_id_token(google_id_token)
+        decoded_g = _verify_firebase_google_id_token(google_id_token, db)
         g_email = str(decoded_g.get("email") or "").strip().lower()
         target_email = str((m_user or {}).get("email") or (sql_user.email if sql_user else "") or "").strip().lower()
         if g_email and target_email and g_email == target_email:

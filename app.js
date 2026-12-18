@@ -26136,13 +26136,19 @@ window.fetchGoogleAuthConfig = async function(forceRefresh = false) {
     return null;
 };
 
+window._getNativeGoogleAuthPlugin = function() {
+    const plugins = window.Capacitor && window.Capacitor.Plugins;
+    if (!plugins) return null;
+    return plugins.DropzyyGoogleAuth || plugins.GoogleAuth || plugins.FirebaseAuthentication || null;
+};
+
 window.handleGoogleSignInClick = async function(sourceTab = 'login') {
     if (window._isGoogleAuthBusy) return;
 
     const isNativeCapacitor = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
-    const nativeGooglePlugin = window.Capacitor?.Plugins?.GoogleAuth || window.Capacitor?.Plugins?.FirebaseAuthentication || null;
+    const nativeGooglePlugin = window._getNativeGoogleAuthPlugin();
     if (isNativeCapacitor && !nativeGooglePlugin) {
-        showToast('Inside this APK version, please sign in below or open www.dropzyy.in in Chrome for 1-Tap Google Login.', 'info');
+        showToast('Please update to the latest Dropzyy APK for 1-Tap Google Login, or sign in manually below.', 'info');
         return;
     }
 
@@ -26168,7 +26174,7 @@ window.handleGoogleSignInClick = async function(sourceTab = 'login') {
 
     try {
         if (isNativeCapacitor && nativeGooglePlugin && typeof nativeGooglePlugin.signIn === 'function') {
-            const nativeRes = await nativeGooglePlugin.signIn();
+            const nativeRes = await nativeGooglePlugin.signIn({ webClientId: cfg.webClientId || '' });
             const tok = nativeRes?.idToken || nativeRes?.authentication?.idToken || nativeRes?.credential?.idToken;
             if (!tok) throw new Error('Google sign-in did not return an ID token.');
             await window._completeBackendGoogleAuth(tok);
@@ -26336,6 +26342,16 @@ window.handleGoogleOnboardingSubmit = async function(event) {
 
 window._acquireFreshGoogleIdTokenForDelete = async function() {
     const cfg = await window.fetchGoogleAuthConfig(true);
+    const isNativeCapacitor = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+    const nativeGooglePlugin = window._getNativeGoogleAuthPlugin();
+    if (isNativeCapacitor && nativeGooglePlugin && typeof nativeGooglePlugin.signIn === 'function') {
+        try {
+            const nativeRes = await nativeGooglePlugin.signIn({ webClientId: cfg?.webClientId || '' });
+            return nativeRes?.idToken || nativeRes?.authentication?.idToken || nativeRes?.credential?.idToken || '';
+        } catch (_) {
+            return '';
+        }
+    }
     const fbAuth = window._ensureFirebaseAuthSDK(cfg);
     if (!fbAuth) return '';
     try {
