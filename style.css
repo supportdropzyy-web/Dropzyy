@@ -9054,3 +9054,190 @@ body.grocery-mode-active .card-qty-stepper span {
     white-space: nowrap;
 }
 
+/* Booking Tracking Pending Tabs & Bulk Packing Sheet */
+.tracking-view-tabs-bar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: -0.25rem 0 0.85rem 0;
+}
+.tracking-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #334155;
+    font-size: 0.8rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.tracking-tab-btn:hover {
+    border-color: #10B981;
+    background: #F0FDF4;
+}
+.tracking-tab-btn.active {
+    background: #059669;
+    border-color: #059669;
+    color: #FFFFFF;
+    box-shadow: 0 3px 10px rgba(5, 150, 105, 0.22);
+}
+.tracking-tab-btn#trackTabBtn_pending_orders.active {
+    background: #D97706;
+    border-color: #D97706;
+    box-shadow: 0 3px 10px rgba(217, 119, 6, 0.22);
+}
+.tracking-tab-badge {
+    background: rgba(15, 23, 42, 0.08);
+    color: inherit;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 800;
+}
+.tracking-tab-btn.active .tracking-tab-badge {
+    background: rgba(255, 255, 255, 0.22);
+    color: #FFFFFF;
+}
+.tracking-packing-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: #ECFDF5;
+    border: 1.5px solid #A7F3D0;
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+}
+.packing-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.packing-kpi-card {
+    background: #F8FAFC;
+    border: 1.5px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 9px 12px;
+}
+.packing-kpi-card strong {
+    display: block;
+    font-size: 1.15rem;
+    font-weight: 900;
+    color: #065F46;
+}
+.packing-kpi-card small {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #64748B;
+}
+.packing-items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.packing-item-card {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    background: #FFFFFF;
+    border: 1.5px solid #E2E8F0;
+    border-radius: 11px;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.packing-item-card.is-picked {
+    background: #F0FDF4;
+    border-color: #86EFAC;
+    opacity: 0.85;
+}
+.packing-item-card.is-picked .packing-item-title {
+    text-decoration: line-through;
+    color: #64748B;
+}
+.packing-item-left {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+.packing-pick-chk {
+    width: 19px;
+    height: 19px;
+    margin-top: 2px;
+    accent-color: #059669;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.packing-item-title {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #0F172A;
+    line-height: 1.25;
+}
+.packing-item-meta {
+    font-size: 0.75rem;
+    color: #475569;
+    font-weight: 600;
+    margin-top: 3px;
+}
+.packing-order-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+}
+.packing-order-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    color: #1E293B;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.packing-order-chip:hover {
+    background: #ECFDF5;
+    border-color: #6EE7B7;
+    color: #065F46;
+}
+.packing-qty-badge {
+    flex-shrink: 0;
+    text-align: center;
+    background: #065F46;
+    color: #FFFFFF;
+    padding: 6px 12px;
+    border-radius: 10px;
+    min-width: 78px;
+}
+.packing-qty-badge strong {
+    display: block;
+    font-size: 1.05rem;
+    line-height: 1.1;
+}
+.packing-qty-badge small {
+    font-size: 0.68rem;
+    font-weight: 700;
+    opacity: 0.85;
+    text-transform: uppercase;
+}
+.packing-parchi-banner {
+    margin-top: 12px;
+    padding: 12px;
+    background: #FFFBEB;
+    border: 1.5px solid #FCD34D;
+    border-radius: 12px;
+}
+

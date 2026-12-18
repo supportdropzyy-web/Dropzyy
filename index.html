@@ -24,7 +24,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=7.0">
+    <link rel="stylesheet" href="style.css?v=7.1">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -1589,6 +1589,14 @@
                     <span class="admin-tool-text">
                         <strong>Track Order ID</strong>
                         <small>Live status &amp; lookup</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminPendingPackListBtn" onclick="openBookingTrackingModal('pending_items')">
+                    <span class="admin-tool-icon tool-emerald"><i class="fa-solid fa-boxes-stacked"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Pending Items Pack List</strong>
+                        <small>Bulk item qty, slots &amp; PDF</small>
                     </span>
                 </button>
 
@@ -3755,6 +3763,41 @@
                 </button>
             </div>
 
+            <!-- Staff/Admin Pending Queue & Bulk Packing Tabs inside Booking Tracking -->
+            <div id="trackingViewTabsBar" class="tracking-view-tabs-bar hidden">
+                <button type="button" class="tracking-tab-btn active" id="trackTabBtn_pending_orders" onclick="window.setBookingTrackingView('pending_orders')">
+                    <i class="fa-solid fa-hourglass-half"></i> <span>Pending Orders</span> <span class="tracking-tab-badge" id="trackTabCount_pending_orders">0</span>
+                </button>
+                <button type="button" class="tracking-tab-btn" id="trackTabBtn_pending_items" onclick="window.setBookingTrackingView('pending_items')">
+                    <i class="fa-solid fa-boxes-stacked"></i> <span>Pending Items List</span> <span class="tracking-tab-badge" id="trackTabCount_pending_items">0 Qty</span>
+                </button>
+                <button type="button" class="tracking-tab-btn" id="trackTabBtn_all" onclick="window.setBookingTrackingView('all')">
+                    <i class="fa-solid fa-list-check"></i> <span>All Orders</span> <span class="tracking-tab-badge" id="trackTabCount_all">0</span>
+                </button>
+                <button type="button" class="tracking-tab-btn" id="trackTabBtn_delivered" onclick="window.setBookingTrackingView('delivered')">
+                    <i class="fa-solid fa-circle-check"></i> <span>Delivered / Done</span> <span class="tracking-tab-badge" id="trackTabCount_delivered">0</span>
+                </button>
+            </div>
+
+            <!-- Controls shown when Pending Items List tab is active -->
+            <div id="trackingPackingControlsBar" class="tracking-packing-controls hidden">
+                <select id="trackingStoreFilterSelect" onchange="renderBookingTracking(document.getElementById('adminTrackSearchInput')?.value || '')" style="padding: 7px 10px; border-radius: 8px; border: 1.5px solid #CBD5E1; font-size: 0.82rem; font-weight: 700; color: #0F172A; background: #FFF; cursor: pointer;">
+                    <option value="all">🏪 All Stores (Kirana + Food)</option>
+                    <option value="kirana">🛍️ Dropzyy Kirana Only</option>
+                    <option value="food">🍽️ Restaurants / Food Only</option>
+                </select>
+                <select id="trackingPendingStatusSelect" onchange="renderBookingTracking(document.getElementById('adminTrackSearchInput')?.value || '')" style="padding: 7px 10px; border-radius: 8px; border: 1.5px solid #CBD5E1; font-size: 0.82rem; font-weight: 700; color: #0F172A; background: #FFF; cursor: pointer;">
+                    <option value="pending_pack">📦 Placed &amp; Packing Only</option>
+                    <option value="all_pending">🚚 All Active (incl. Shipped)</option>
+                </select>
+                <button type="button" class="btn btn-sm" id="downloadPackingPdfBtn" onclick="window.downloadPendingPackingPDF()" style="background: #059669; color: #FFFFFF; border: none; font-weight: 800; padding: 8px 14px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                    <i class="fa-solid fa-file-pdf"></i> Download Packing PDF
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="window.clearPackedChecklistTicks()" title="Reset picked checkboxes" style="font-weight: 700; padding: 7px 11px; border-radius: 8px;">
+                    <i class="fa-solid fa-rotate-left"></i> Reset Ticks
+                </button>
+            </div>
+
             <!-- Refund Claims Container -->
             <div id="adminRefundClaimsContainer" class="hidden" style="margin-bottom: 1rem;">
                 <!-- Render refund claims dynamically -->
@@ -4827,7 +4870,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.32"></script>
+    <script src="app.js?v=8.33"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

@@ -16781,13 +16781,291 @@ window.executeClearAdminOrders = async function() {
 };
 
 
-async function openBookingTrackingModal() {
+window._bookingTrackingActiveView = 'pending_orders';
+
+window._isTerminalOrderStatus = function(st) {
+    return ['delivered', 'cancelled', 'canceled', 'rejected', 'refunded'].includes(String(st || '').trim().toLowerCase());
+};
+
+window.setBookingTrackingView = function(viewName) {
+    window._bookingTrackingActiveView = ['pending_orders', 'pending_items', 'all', 'delivered'].includes(viewName)
+        ? viewName
+        : 'pending_orders';
+    renderBookingTracking(document.getElementById('adminTrackSearchInput')?.value || '');
+};
+
+window.jumpToOrderInTracking = function(orderId) {
+    const inp = document.getElementById('adminTrackSearchInput');
+    if (inp) inp.value = String(orderId || '');
+    window._bookingTrackingActiveView = 'all';
+    renderBookingTracking(String(orderId || ''));
+};
+
+window._getPackedTicksMap = function() {
+    try {
+        const raw = localStorage.getItem('dropzyy_packed_ticks_v1');
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (_) {
+        return {};
+    }
+};
+
+window.togglePackingItemPicked = function(encodedKey, isChecked) {
+    try {
+        const key = decodeURIComponent(encodedKey);
+        const map = window._getPackedTicksMap();
+        if (isChecked) map[key] = Date.now();
+        else delete map[key];
+        localStorage.setItem('dropzyy_packed_ticks_v1', JSON.stringify(map));
+        const card = document.querySelector(`[data-pack-key="${CSS.escape(encodedKey)}"]`);
+        if (card) {
+            card.classList.toggle('is-picked', Boolean(isChecked));
+            const pill = card.querySelector('.packing-picked-pill');
+            if (pill) pill.classList.toggle('hidden', !isChecked);
+        }
+    } catch (_) {}
+};
+
+window.clearPackedChecklistTicks = function() {
+    try { localStorage.removeItem('dropzyy_packed_ticks_v1'); } catch (_) {}
+    renderBookingTracking(document.getElementById('adminTrackSearchInput')?.value || '');
+    showToast('Packing ticks cleared.', 'info');
+};
+
+window._computeClientPendingItemsSummary = function(ordersList, opts = {}) {
+    const { isSystemAdmin, isSupplierRole, isMandiView, storeFilter = 'all', statusScope = 'pending_pack' } = opts;
+    const grouped = new Map();
+    const parchis = [];
+    const matchedOrderIds = new Set();
+    let totalUnits = 0;
+    let totalValue = 0;
+
+    (ordersList || []).forEach(order => {
+        if (!order || window._isTerminalOrderStatus(order.status)) return;
+        const stLow = String(order.status || 'Placed').trim().toLowerCase();
+        if (statusScope === 'pending_pack' && ['shipped', 'out for delivery'].includes(stLow)) return;
+
+        const displayItems = isSupplierRole
+            ? (order.items || []).filter(item => isItemFromSupplier(item))
+            : (order.items || []);
+        if (!displayItems.length) return;
+
+        const slotDisp = (order.delivery && order.delivery.grocery_slot_display) ? String(order.delivery.grocery_slot_display) : 'Instant / Standard';
+        const cityStr = (!isSupplierRole && !isMandiView && order.delivery && order.delivery.city) ? String(order.delivery.city).trim() : '';
+
+        let orderMatched = false;
+        let orderVal = 0;
+        displayItems.forEach(item => {
+            if (!item) return;
+            const pid = String(item.id || item.baseProductId || '');
+            const sup = String(item.supplier_company_name || item.supplier_name || item.supplierName || 'Dropzyy').trim();
+            const isKirana = Boolean(
+                item.is_parchi || pid === 'kirana_parchi' || pid.startsWith('kirana_parchi__')
+                || pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid)
+                || sup.toLowerCase().includes('dropzyy')
+            );
+            if (isSystemAdmin && storeFilter === 'kirana' && !isKirana) return;
+            if (isSystemAdmin && storeFilter === 'food' && isKirana) return;
+
+            if (item.is_parchi || item.parchi_image || pid.startsWith('kirana_parchi')) {
+                parchis.push({
+                    orderId: order.id,
+                    slot: slotDisp,
+                    status: order.status || 'Placed',
+                    note: String(item.parchi_note || '').trim(),
+                    rawImg: item.parchi_image || item.image || '',
+                    item
+                });
+                orderMatched = true;
+                return;
+            }
+
+            const title = String(item.title || item.baseTitle || item.name || 'Item').trim();
+            const unit = String(item.unit || '').trim();
+            const qty = Math.max(1, parseInt(item.qty || item.quantity || 1, 10) || 1);
+            const price = parseFloat(item.price || 0) || 0;
+            orderVal += price * qty;
+
+            const key = `${title.toLowerCase()}|${unit.toLowerCase()}|${sup.toLowerCase()}`;
+            if (!grouped.has(key)) {
+                grouped.set(key, {
+                    key,
+                    title,
+                    unit,
+                    supplier: sup,
+                    totalQty: 0,
+                    img: item.image || 'dropzyy-logo.png',
+                    orders: []
+                });
+            }
+            const bucket = grouped.get(key);
+            bucket.totalQty += qty;
+            bucket.orders.push({ orderId: order.id, qty, city: cityStr, slot: slotDisp, status: order.status || 'Placed' });
+            totalUnits += qty;
+            orderMatched = true;
+        });
+
+        if (orderMatched) {
+            matchedOrderIds.add(order.id);
+            totalValue += (!isMandiView && !isSupplierRole && order.total != null) ? (parseFloat(order.total) || orderVal) : orderVal;
+        }
+    });
+
+    const items = Array.from(grouped.values()).sort((a, b) => (b.totalQty - a.totalQty) || a.title.localeCompare(b.title));
+    return { pendingOrderCount: matchedOrderIds.size, totalUnits, totalValue, items, parchis };
+};
+
+window.downloadPendingPackingPDF = async function() {
+    const slotVal = document.getElementById('trackingSlotFilterSelect')?.value || 'all';
+    const storeVal = document.getElementById('trackingStoreFilterSelect')?.value || 'all';
+    const scopeVal = document.getElementById('trackingPendingStatusSelect')?.value || 'pending_pack';
+    const searchVal = document.getElementById('adminTrackSearchInput')?.value || '';
+    const token = (state.currentUser && (state.currentUser.access_token || state.currentUser.token))
+        || sessionStorage.getItem('dropzyy_auth_token')
+        || localStorage.getItem('dropzyy_auth_token');
+    if (!token) {
+        showToast('Please sign in first to download the packing PDF.', 'error');
+        return;
+    }
+
+    showToast('📄 Generating Bulk Pending Packing PDF...', 'info');
+    try {
+        const qs = new URLSearchParams({
+            slot_filter: slotVal,
+            store_filter: storeVal,
+            status_scope: scopeVal,
+            search: searchVal
+        });
+        const res = await fetchWithTimeout(`${API_BASE_URL}/orders/pending-packing-pdf?${qs.toString()}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, 25000);
+        if (!res || !res.ok) {
+            const err = res ? await res.json().catch(() => ({})) : {};
+            showToast(err.detail || 'Could not generate Packing PDF.', 'error');
+            return;
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Dropzyy_Pending_Packing_${slotVal}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (_) {
+        showToast('Network error generating Packing PDF.', 'error');
+    }
+};
+
+window._renderTrackingPendingItemsHtml = function(summary, opts = {}) {
+    const { isSystemAdmin, isSupplierRole, isMandiView } = opts;
+    const esc = window._escapeSlotHtml || (s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+    const ticks = window._getPackedTicksMap();
+
+    const kpis = `
+        <div class="packing-kpi-strip">
+            <div class="packing-kpi-card">
+                <strong>${summary.pendingOrderCount}</strong>
+                <small>Pending Orders</small>
+            </div>
+            <div class="packing-kpi-card">
+                <strong>${summary.totalUnits}</strong>
+                <small>Total Units to Pick</small>
+            </div>
+            ${(!isMandiView && !isSupplierRole) ? `
+                <div class="packing-kpi-card">
+                    <strong>₹${Math.round(summary.totalValue)}</strong>
+                    <small>Pending Order Value</small>
+                </div>
+            ` : ''}
+            <div class="packing-kpi-card">
+                <strong>${summary.parchis.length}</strong>
+                <small>Pending Kirana Parchis</small>
+            </div>
+        </div>
+    `;
+
+    const itemsHtml = summary.items.length ? `
+        <div class="packing-items-list">
+            ${summary.items.map(it => {
+                const encKey = encodeURIComponent(it.key);
+                const isPicked = Boolean(ticks[it.key]);
+                const dispUnit = it.unit && !it.title.toLowerCase().includes(it.unit.toLowerCase()) ? ` (${esc(it.unit)})` : '';
+                const orderChips = it.orders.map(r => `
+                    <button type="button" class="packing-order-chip" onclick="window.jumpToOrderInTracking('${esc(r.orderId)}')" title="Click to open Order #${esc(r.orderId)}">
+                        <span>#${esc(r.orderId)}</span>
+                        <strong>&times;${r.qty}</strong>
+                        ${r.city ? `<span>(${esc(r.city)})</span>` : ''}
+                    </button>
+                `).join('');
+                return `
+                    <div class="packing-item-card ${isPicked ? 'is-picked' : ''}" data-pack-key="${esc(encKey)}">
+                        <div class="packing-item-left">
+                            <input type="checkbox" class="packing-pick-chk" ${isPicked ? 'checked' : ''} onchange="window.togglePackingItemPicked('${esc(encKey)}', this.checked)" title="Mark item picked/packed">
+                            <div style="min-width: 0; flex: 1;">
+                                <div class="packing-item-title">
+                                    ${esc(it.title)}${dispUnit}
+                                    <span class="packing-picked-pill ${isPicked ? '' : 'hidden'}" style="margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #DCFCE7; color: #065F46; font-size: 0.7rem; font-weight: 800;">Picked!</span>
+                                </div>
+                                <div class="packing-item-meta">${esc(it.supplier)} &bull; Across <strong>${it.orders.length}</strong> pending ${it.orders.length === 1 ? 'order' : 'orders'}</div>
+                                <div class="packing-order-chips">${orderChips}</div>
+                            </div>
+                        </div>
+                        <div class="packing-qty-badge">
+                            <strong>${it.totalQty}</strong>
+                            <small>Total Qty</small>
+                        </div>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    ` : `
+        <p class="empty-state" style="padding: 20px; text-align: center;">No pending packaged items match the selected slot or filter.</p>
+    `;
+
+    const parchisHtml = summary.parchis.length ? `
+        <div class="packing-parchi-banner">
+            <div style="font-weight: 800; font-size: 0.88rem; color: #92400E; margin-bottom: 8px;">
+                <i class="fa-solid fa-camera"></i> ${summary.parchis.length} Pending Kirana Parchi List${summary.parchis.length === 1 ? '' : 's'}
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+                ${summary.parchis.map(p => {
+                    const thumbAttrs = (window._parchiThumbAttrs && p.item) ? window._parchiThumbAttrs(p.item, `Kirana Parchi — Order #${p.orderId}`) : '';
+                    const imgUrl = window._resolveParchiImgUrl ? window._resolveParchiImgUrl(p.rawImg) : p.rawImg;
+                    return `
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #FFFFFF; border: 1px solid #FDE68A; border-radius: 8px; padding: 6px 10px;">
+                            <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                                ${imgUrl ? `<img src="${esc(imgUrl)}"${thumbAttrs} style="width: 36px; height: 36px; object-fit: cover; border-radius: 6px; border: 1px solid #CBD5E1; cursor: pointer; flex-shrink: 0;">` : ''}
+                                <div style="font-size: 0.8rem; min-width: 0;">
+                                    <strong style="color: #0F172A;">Order #${esc(p.orderId)}</strong> <span style="color: #64748B;">(${esc(p.slot)} &bull; ${esc(p.status)})</span>
+                                    ${p.note ? `<div style="color: #78350F; font-size: 0.74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(p.note)}</div>` : ''}
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="window.jumpToOrderInTracking('${esc(p.orderId)}')" style="font-size: 0.74rem; font-weight: 700; flex-shrink: 0;">Open Order</button>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        </div>
+    ` : '';
+
+    return kpis + itemsHtml + parchisHtml;
+};
+
+async function openBookingTrackingModal(initialView = '') {
     closeModals();
     if (!state.currentUser) {
         showToast('Please Sign In or Create an Account first to track your orders!', 'info');
         openAuthModal();
         return;
     }
+
+    const reqView = (typeof initialView === 'string' && ['pending_orders', 'pending_items', 'all', 'delivered'].includes(initialView))
+        ? initialView
+        : 'pending_orders';
+    window._bookingTrackingActiveView = reqView;
 
     const isSystemAdmin = Boolean(
         state.currentUser && (
@@ -16917,16 +17195,92 @@ function renderBookingTracking(searchQuery = '') {
         });
     }
     
-    if (bookingsToDisplay.length === 0) {
+    if (bookingsToDisplay.length === 0 && !isSystemAdmin && !isSupplierRole) {
         bookingTrackingContainer.innerHTML = searchQuery ? 
             `<p class="empty-state" style="padding: 20px; text-align: center;">No order found matching "<strong>${searchQuery}</strong>". Please verify your Order ID.</p>` :
-            (isSupplierRole ? 
-                '<p class="empty-state" style="padding: 24px; text-align: center;">No orders containing your supplier products yet.</p>' :
-                '<p class="empty-state" style="padding: 24px; text-align: center;">No bookings found in the system yet.</p>');
+            '<p class="empty-state" style="padding: 24px; text-align: center;">No bookings found in the system yet.</p>';
+        const tabsBarCust = document.getElementById('trackingViewTabsBar');
+        const packBarCust = document.getElementById('trackingPackingControlsBar');
+        if (tabsBarCust) tabsBarCust.classList.add('hidden');
+        if (packBarCust) packBarCust.classList.add('hidden');
         return;
     }
 
     const isAdminOrSupplier = isSystemAdmin || isSupplierRole;
+    const tabsBar = document.getElementById('trackingViewTabsBar');
+    const packBar = document.getElementById('trackingPackingControlsBar');
+    const storeSel = document.getElementById('trackingStoreFilterSelect');
+    const statusScopeSel = document.getElementById('trackingPendingStatusSelect');
+
+    if (isAdminOrSupplier) {
+        const activeView = ['pending_orders', 'pending_items', 'all', 'delivered'].includes(window._bookingTrackingActiveView)
+            ? window._bookingTrackingActiveView
+            : 'pending_orders';
+        window._bookingTrackingActiveView = activeView;
+
+        const scopedBase = [...bookingsToDisplay];
+        const pendingOrders = scopedBase.filter(o => !window._isTerminalOrderStatus(o.status));
+        const deliveredOrders = scopedBase.filter(o => window._isTerminalOrderStatus(o.status));
+
+        const activeStoreFilter = (isSystemAdmin && storeSel) ? String(storeSel.value || 'all') : 'all';
+        const activeStatusScope = statusScopeSel ? String(statusScopeSel.value || 'pending_pack') : 'pending_pack';
+        const packSummary = window._computeClientPendingItemsSummary(pendingOrders, {
+            isSystemAdmin,
+            isSupplierRole,
+            isMandiView,
+            storeFilter: activeStoreFilter,
+            statusScope: activeStatusScope
+        });
+
+        if (tabsBar) tabsBar.classList.remove('hidden');
+        ['pending_orders', 'pending_items', 'all', 'delivered'].forEach(v => {
+            document.getElementById(`trackTabBtn_${v}`)?.classList.toggle('active', v === activeView);
+        });
+        const cPend = document.getElementById('trackTabCount_pending_orders');
+        const cItems = document.getElementById('trackTabCount_pending_items');
+        const cAll = document.getElementById('trackTabCount_all');
+        const cDel = document.getElementById('trackTabCount_delivered');
+        if (cPend) cPend.textContent = String(pendingOrders.length);
+        if (cItems) cItems.textContent = `${packSummary.totalUnits} Qty`;
+        if (cAll) cAll.textContent = String(scopedBase.length);
+        if (cDel) cDel.textContent = String(deliveredOrders.length);
+
+        if (storeSel) storeSel.style.display = isSystemAdmin ? 'inline-block' : 'none';
+        if (packBar) packBar.classList.toggle('hidden', activeView !== 'pending_items');
+
+        if (activeView === 'pending_items') {
+            bookingTrackingContainer.innerHTML = window._renderTrackingPendingItemsHtml(packSummary, {
+                isSystemAdmin,
+                isSupplierRole,
+                isMandiView
+            });
+            return;
+        }
+
+        if (activeView === 'pending_orders') bookingsToDisplay = pendingOrders;
+        else if (activeView === 'delivered') bookingsToDisplay = deliveredOrders;
+        else bookingsToDisplay = scopedBase;
+
+        if (bookingsToDisplay.length === 0) {
+            if (searchQuery && activeView === 'pending_orders' && scopedBase.length > 0) {
+                bookingTrackingContainer.innerHTML = `
+                    <div class="empty-state" style="padding: 20px; text-align: center;">
+                        <p style="margin-bottom: 10px;">No <strong>pending</strong> order matched "<strong>${window._escapeSlotHtml ? window._escapeSlotHtml(searchQuery) : searchQuery}</strong>", but <strong>${scopedBase.length}</strong> delivered/cancelled match exists.</p>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="window.setBookingTrackingView('all')">Show Matching All Orders</button>
+                    </div>
+                `;
+            } else {
+                const msg = activeView === 'pending_orders'
+                    ? 'All caught up! Zero pending orders right now.'
+                    : (activeView === 'delivered' ? 'No delivered or cancelled orders match this filter.' : 'No orders match this filter.');
+                bookingTrackingContainer.innerHTML = `<p class="empty-state" style="padding: 24px; text-align: center;">${msg}</p>`;
+            }
+            return;
+        }
+    } else {
+        if (tabsBar) tabsBar.classList.add('hidden');
+        if (packBar) packBar.classList.add('hidden');
+    }
 
 
 
@@ -26002,7 +26356,10 @@ window.renderMandiSlotsOverviewCard = async function(isMandiMgr) {
         card.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
                 <span style="font-weight:800;font-size:0.9rem;color:#065F46;"><i class="fa-solid fa-clock"></i> Today's 3 Dispatch Shifts (Admin Configured)</span>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="openBookingTrackingModal()" style="font-size:0.76rem;font-weight:700;">Filter Orders by Slot <i class="fa-solid fa-arrow-right"></i></button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm" onclick="openBookingTrackingModal('pending_items')" style="background:#059669;color:#FFFFFF;border:none;font-size:0.76rem;font-weight:800;padding:6px 12px;border-radius:8px;cursor:pointer;"><i class="fa-solid fa-boxes-stacked"></i> Pending Items List</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="openBookingTrackingModal('pending_orders')" style="font-size:0.76rem;font-weight:700;">Filter Orders by Slot <i class="fa-solid fa-arrow-right"></i></button>
+                </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">${chips || '<span style="font-size:0.8rem;color:#64748B;">No slots active today.</span>'}</div>
         `;

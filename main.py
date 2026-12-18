@@ -1956,6 +1956,104 @@ def generate_order_pdf_invoice(order_id: str, date_str: str, customer_info: dict
     buffer.close()
     return pdf_bytes
 
+
+def generate_pending_packing_pdf(summary: Dict[str, Any], filters_desc: str = "", hide_customer_city: bool = False) -> bytes:
+    """Generate a printer/mobile-friendly ReportLab PDF checklist of aggregated pending items to pack."""
+    from xml.sax.saxutils import escape as xml_escape
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=letter, rightMargin=28, leftMargin=28, topMargin=28, bottomMargin=28)
+    styles = getSampleStyleSheet()
+    story = []
+
+    title_style = ParagraphStyle(
+        'PackingTitle',
+        parent=styles['Heading1'],
+        fontSize=17,
+        textColor=colors.HexColor("#065F46"),
+        spaceAfter=4,
+    )
+    meta_style = ParagraphStyle('PackingMeta', parent=styles['Normal'], fontSize=9, textColor=colors.HexColor("#334155"), spaceAfter=3)
+    cell_style = ParagraphStyle('PackingCell', parent=styles['Normal'], fontSize=8.5, leading=11)
+    bold_cell = ParagraphStyle('PackingBoldCell', parent=styles['Normal'], fontSize=9, leading=11)
+
+    now_ist = grocery_slots_engine.get_ist_now().strftime("%d %b %Y, %I:%M %p IST")
+    story.append(Paragraph("DROPZYY PENDING ITEMS PACKING SHEET", title_style))
+    story.append(Paragraph(f"<b>Generated:</b> {xml_escape(now_ist)}  |  <b>Filter:</b> {xml_escape(filters_desc or 'All Pending')}", meta_style))
+    story.append(Spacer(1, 6))
+
+    kpi_line = (
+        f"<b>Pending Orders:</b> {summary.get('pending_order_count', 0)}   |   "
+        f"<b>Unique Items:</b> {len(summary.get('items', []))}   |   "
+        f"<b>Total Units to Pick:</b> {summary.get('total_units', 0)}   |   "
+        f"<b>Pending Kirana Parchis:</b> {len(summary.get('parchis', []))}"
+    )
+    story.append(Paragraph(kpi_line, meta_style))
+    story.append(Spacer(1, 10))
+
+    items = summary.get("items") or []
+    if items:
+        tbl_data = [[
+            Paragraph("<b>Pick</b>", bold_cell),
+            Paragraph("<b>#</b>", bold_cell),
+            Paragraph("<b>Item & Pack</b>", bold_cell),
+            Paragraph("<b>Total Qty</b>", bold_cell),
+            Paragraph("<b>Store / Orders Breakdown</b>", bold_cell),
+        ]]
+        for idx, it in enumerate(items, 1):
+            label = xml_escape(str(it.get("title") or "Item"))
+            unit = str(it.get("unit") or "").strip()
+            if unit and f"({unit.lower()})" not in label.lower():
+                label = f"{label} ({xml_escape(unit)})"
+            sup_lbl = xml_escape(str(it.get("supplier") or "Dropzyy"))
+            refs = []
+            for r in (it.get("orders") or [])[:12]:
+                oid = xml_escape(str(r.get("order_id") or ""))
+                rq = int(r.get("qty") or 1)
+                rcity = "" if hide_customer_city else str(r.get("city") or "").strip()
+                refs.append(f"#{oid} (x{rq}{', ' + xml_escape(rcity) if rcity else ''})")
+            more_cnt = len(it.get("orders") or []) - 12
+            if more_cnt > 0:
+                refs.append(f"+{more_cnt} more")
+            breakdown_html = f"<b>{sup_lbl}</b><br/>" + ", ".join(refs)
+            tbl_data.append([
+                Paragraph("[  ]", bold_cell),
+                Paragraph(str(idx), cell_style),
+                Paragraph(f"<b>{label}</b>", bold_cell),
+                Paragraph(f"<b>{int(it.get('total_qty') or 0)}</b>", bold_cell),
+                Paragraph(breakdown_html, cell_style),
+            ])
+
+        table = Table(tbl_data, colWidths=[30, 24, 185, 52, 265], repeatRows=1)
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#065F46")),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('TOPPADDING', (0, 0), (-1, -1), 5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ]))
+        story.append(table)
+    else:
+        story.append(Paragraph("No pending packaged items match the current filter.", styles['Normal']))
+
+    parchis = summary.get("parchis") or []
+    if parchis:
+        story.append(Spacer(1, 14))
+        story.append(Paragraph("<b>Pending Handwritten Kirana Parchi Orders (Check photos in App/Web):</b>", meta_style))
+        for p in parchis:
+            p_oid = xml_escape(str(p.get("order_id") or ""))
+            p_slot = xml_escape(str(p.get("slot") or "Standard"))
+            p_note = xml_escape(str(p.get("note") or ""))
+            p_line = f"- Order <b>#{p_oid}</b> ({p_slot})" + (f" — Note: {p_note}" if p_note else "")
+            story.append(Paragraph(p_line, cell_style))
+
+    doc.build(story)
+    pdf_bytes = buffer.getvalue()
+    buffer.close()
+    return pdf_bytes
+
 def send_order_delivery_email(to_email: str, order_id: str, date_str: str, customer_info: dict, items: list, total_amount: float) -> bool:
     """
     Sends Order Delivered Email with HTML item summary + Attached PDF Invoice to customer when status changes to Delivered.
@@ -6330,31 +6428,34 @@ def create_supplier(supplier_data: schemas.SupplierCreate, db: Session = Depends
 # ORDER API ENDPOINTS (FOR CROSS-DEVICE SYNC)
 import json
 
-def _order_belongs_to_supplier(items: list, caller: dict) -> bool:
+def _item_belongs_to_supplier(it: dict, caller: dict) -> bool:
     if _is_caller_admin(caller):
         return True
+    if not isinstance(it, dict):
+        return False
     is_mandi_mgr = _is_mandi_manager(caller)
     allowed = {
         str(caller.get("supplier_company_name") or "").strip().lower(),
         str(caller.get("username") or "").strip().lower(),
     } - {""}
     caller_sub = str(caller.get("sub") or "").strip()
-    for it in (items or []):
-        s_comp = str(it.get("supplier_company_name") or "").strip()
-        s_name = str(it.get("supplier_name") or it.get("supplierName") or "").strip()
-        s_names = {s_comp.lower(), s_name.lower()} - {""}
-        s_uid = str(it.get("supplier_user_id") or "").strip()
-        it_id = str(it.get("id") or "")
-        is_direct_item = _is_direct_mandi_product_record(it_id, s_comp, s_name)
-        if is_mandi_mgr:
-            if is_direct_item or (not s_names and caller_sub and s_uid == caller_sub):
-                return True
-            continue
-        if is_direct_item:
-            continue
-        if (s_names & allowed) or (not s_names and caller_sub and s_uid == caller_sub):
-            return True
-    return False
+    s_comp = str(it.get("supplier_company_name") or "").strip()
+    s_name = str(it.get("supplier_name") or it.get("supplierName") or "").strip()
+    s_names = {s_comp.lower(), s_name.lower()} - {""}
+    s_uid = str(it.get("supplier_user_id") or "").strip()
+    it_id = str(it.get("id") or "")
+    is_direct_item = _is_direct_mandi_product_record(it_id, s_comp, s_name)
+    if is_mandi_mgr:
+        return bool(is_direct_item or (not s_names and caller_sub and s_uid == caller_sub))
+    if is_direct_item:
+        return False
+    return bool((s_names & allowed) or (not s_names and caller_sub and s_uid == caller_sub))
+
+
+def _order_belongs_to_supplier(items: list, caller: dict) -> bool:
+    if _is_caller_admin(caller):
+        return True
+    return any(_item_belongs_to_supplier(it, caller) for it in (items or []))
 
 _MANDI_SAFE_ITEM_KEYS = (
     "id", "baseProductId", "product_id", "title", "baseTitle", "name",
@@ -6515,6 +6616,191 @@ def get_orders(user_id: Optional[str] = Query(None), db: Session = Depends(get_d
             cancelled_at=getattr(o, 'cancelled_at', None),
         ))
     return results
+
+
+def _build_pending_packing_summary(
+    orders: list,
+    caller: dict,
+    slot_filter: str = "all",
+    store_filter: str = "all",
+    status_scope: str = "pending_pack",
+    search_query: str = "",
+) -> Dict[str, Any]:
+    """Aggregate quantities of every pending item across orders for bulk warehouse/store packing."""
+    is_admin = _is_caller_admin(caller)
+    is_mandi = _is_mandi_restricted_account(caller)
+    now_ist = grocery_slots_engine.get_ist_now()
+    tmrw_str = (now_ist + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+
+    slot_f = str(slot_filter or "all").strip().lower()
+    store_f = str(store_filter or "all").strip().lower()
+    scope_f = str(status_scope or "pending_pack").strip().lower()
+    q_low = str(search_query or "").strip().lower()
+
+    terminal_statuses = {"delivered", "cancelled", "canceled", "rejected", "refunded"}
+    in_transit_statuses = {"shipped", "out for delivery"}
+
+    grouped: Dict[str, Dict[str, Any]] = {}
+    parchis: List[Dict[str, Any]] = []
+    matched_order_ids = set()
+    total_units = 0
+
+    for o in (orders or []):
+        o_id = str(o.get("id") or o.get("_id") or "").strip()
+        st = str(o.get("status") or "Placed").strip()
+        st_low = st.lower()
+        if st_low in terminal_statuses:
+            continue
+        if scope_f == "pending_pack" and st_low in in_transit_statuses:
+            continue
+
+        deliv = o.get("delivery") if isinstance(o.get("delivery"), dict) else {}
+        sid = str(deliv.get("grocery_slot_id") or "").strip().lower()
+        sdate = str(deliv.get("grocery_slot_date") or "").strip()
+        if slot_f and slot_f != "all":
+            if slot_f == "instant" and sid:
+                continue
+            elif slot_f == "tomorrow" and sdate != tmrw_str:
+                continue
+            elif slot_f not in ("instant", "tomorrow") and sid != slot_f:
+                continue
+
+        raw_items = o.get("items") if isinstance(o.get("items"), list) else []
+        scoped_items = raw_items if is_admin else [it for it in raw_items if _item_belongs_to_supplier(it, caller)]
+        if not scoped_items:
+            continue
+
+        order_city = "" if (is_mandi or not is_admin) else str(deliv.get("city") or "").strip()
+        slot_disp = str(deliv.get("grocery_slot_display") or "Instant / Standard")
+
+        order_matched = False
+        for it in scoped_items:
+            if not isinstance(it, dict):
+                continue
+            it_id = str(it.get("id") or "")
+            s_comp = str(it.get("supplier_company_name") or "").strip()
+            s_name = str(it.get("supplier_name") or it.get("supplierName") or "").strip()
+            sup_label = s_comp or s_name or "Dropzyy"
+            is_kirana = bool(
+                _is_direct_mandi_product_record(it_id, s_comp, s_name)
+                or it.get("is_parchi")
+                or it_id == "kirana_parchi"
+                or it_id.startswith("kirana_parchi__")
+                or it_id.startswith("km_")
+            )
+            if is_admin and store_f in ("kirana", "food"):
+                if store_f == "kirana" and not is_kirana:
+                    continue
+                if store_f == "food" and is_kirana:
+                    continue
+
+            title = str(it.get("title") or it.get("baseTitle") or it.get("name") or "Item").strip()
+            unit = str(it.get("unit") or "").strip()
+            if q_low and q_low not in o_id.lower() and q_low not in title.lower() and q_low not in sup_label.lower():
+                continue
+
+            if it.get("is_parchi") or it.get("parchi_image") or it_id.startswith("kirana_parchi"):
+                parchis.append({
+                    "order_id": o_id,
+                    "slot": slot_disp,
+                    "status": st,
+                    "note": str(it.get("parchi_note") or "").strip(),
+                })
+                order_matched = True
+                continue
+
+            qty = max(1, int(it.get("quantity") or it.get("qty") or 1))
+            key = f"{title.lower()}|{unit.lower()}|{sup_label.lower()}"
+            if key not in grouped:
+                grouped[key] = {
+                    "key": key,
+                    "title": title,
+                    "unit": unit,
+                    "supplier": sup_label,
+                    "total_qty": 0,
+                    "orders": [],
+                }
+            grouped[key]["total_qty"] += qty
+            grouped[key]["orders"].append({
+                "order_id": o_id,
+                "qty": qty,
+                "city": order_city,
+                "slot": slot_disp,
+                "status": st,
+            })
+            total_units += qty
+            order_matched = True
+
+        if order_matched:
+            matched_order_ids.add(o_id)
+
+    sorted_items = sorted(grouped.values(), key=lambda x: (-x["total_qty"], x["title"].lower()))
+    return {
+        "pending_order_count": len(matched_order_ids),
+        "total_units": total_units,
+        "items": sorted_items,
+        "parchis": parchis,
+    }
+
+
+@app.get("/api/orders/pending-packing-pdf")
+def download_pending_packing_pdf(
+    slot_filter: str = Query("all"),
+    store_filter: str = Query("all"),
+    status_scope: str = Query("pending_pack"),
+    search: str = Query(""),
+    db: Session = Depends(get_db),
+    token_user: dict = Depends(require_supplier),
+):
+    """Download a printer/mobile PDF checklist of aggregated pending items to pack (Admin / Mandi / Suppliers)."""
+    is_admin = _is_caller_admin(token_user)
+    is_mandi_restricted = _is_mandi_restricted_account(token_user)
+
+    raw_orders = []
+    if mongo_db.is_mongo_active():
+        try:
+            m_orders = mongo_db.mongo_get_all_orders()
+            if m_orders is not None:
+                raw_orders = m_orders
+        except Exception as e:
+            print(f"[PACKING PDF MONGO ERR]: {e}")
+
+    if not raw_orders:
+        db_orders = db.query(models.Order).order_by(models.Order.created_at.desc()).all()
+        for o in db_orders:
+            raw_orders.append({
+                "id": o.id,
+                "userId": o.user_id,
+                "date": o.date,
+                "status": o.status,
+                "total": o.total,
+                "delivery": json.loads(o.delivery_json) if o.delivery_json else {},
+                "items": json.loads(o.items_json) if o.items_json else [],
+            })
+
+    summary = _build_pending_packing_summary(
+        raw_orders,
+        caller=token_user,
+        slot_filter=slot_filter,
+        store_filter=store_filter,
+        status_scope=status_scope,
+        search_query=search,
+    )
+    parts = [f"Slot: {slot_filter}"]
+    if is_admin and store_filter != "all":
+        parts.append(f"Store: {store_filter}")
+    parts.append("Placed & Packing" if status_scope == "pending_pack" else "All Active")
+    pdf_bytes = generate_pending_packing_pdf(
+        summary,
+        filters_desc=" | ".join(parts),
+        hide_customer_city=bool(is_mandi_restricted or not is_admin),
+    )
+    ts_str = grocery_slots_engine.get_ist_now().strftime("%Y%m%d_%H%M")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="Dropzyy_Pending_Packing_{ts_str}.pdf"'},
+    )
 
 
 def generate_orders_excel_bytes(orders: list) -> bytes:
@@ -9011,6 +9297,7 @@ def get_blocked_contacts(db: Session = Depends(get_db), _admin: dict = Depends(r
         print(f"[SQLITE GET BLOCKED NOTICE] {e}")
 
     return results
+
 
 @app.post("/api/admin/blocked")
 def block_contact(payload: dict = Body(...), db: Session = Depends(get_db), _admin: dict = Depends(require_admin)):
