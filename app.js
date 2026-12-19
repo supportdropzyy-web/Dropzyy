@@ -26599,9 +26599,10 @@ window.openGoogleOnboardingModal = function(userObj) {
     const errEl = document.getElementById('googleOnboardErrorMsg');
 
     if (badge && userObj) {
-        const nameTxt = userObj.full_name || userObj.username || '';
-        const mailTxt = userObj.email || '';
-        badge.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>${window._escapeSlotHtml ? window._escapeSlotHtml(nameTxt) : nameTxt}${mailTxt ? ' (' + (window._escapeSlotHtml ? window._escapeSlotHtml(mailTxt) : mailTxt) + ')' : ''}</span>`;
+        const escFn = window._escapeSlotHtml || (s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+        const nameTxt = String(userObj.full_name || userObj.username || 'Google Verified').trim();
+        const mailTxt = String(userObj.email || '').trim();
+        badge.innerHTML = `<div class="google-onboard-badge-top"><i class="fa-solid fa-circle-check"></i><span>${escFn(nameTxt)}</span></div>${mailTxt && mailTxt.toLowerCase() !== nameTxt.toLowerCase() ? `<div class="google-onboard-badge-email">${escFn(mailTxt)}</div>` : ''}`;
     }
     if (errEl) {
         errEl.style.display = 'none';

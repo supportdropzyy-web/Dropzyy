@@ -24,7 +24,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=7.1">
+    <link rel="stylesheet" href="style.css?v=7.2">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -2898,33 +2898,33 @@
 
     <!-- First-Time Google Sign-In Phone & Shopkeeper Referral Completion Modal -->
     <div class="modal-overlay" id="googleOnboardingOverlay" onclick="window.closeGoogleOnboardingModal()"></div>
-    <div class="auth-modal google-onboard-modal" id="googleOnboardingModal" style="max-width: 440px;">
+    <div class="auth-modal google-onboard-modal" id="googleOnboardingModal">
         <button type="button" class="close-modal-btn" onclick="window.closeGoogleOnboardingModal()" title="Skip for now"><i class="fa-solid fa-xmark"></i></button>
         <div class="auth-header auth-header-compact">
             <img src="dropzyy-logo.png" alt="Dropzyy" class="auth-brand-logo">
             <div id="googleOnboardIdentityBadge" class="google-onboard-identity-badge">
-                <i class="fa-solid fa-circle-check"></i> <span>Google Verified</span>
+                <div class="google-onboard-badge-top"><i class="fa-solid fa-circle-check"></i><span>Google Verified</span></div>
             </div>
             <h2>One Quick Step</h2>
             <p>Enter your 10-digit mobile number so our delivery boy can call on arrival.</p>
         </div>
-        <form id="googleOnboardingForm" onsubmit="window.handleGoogleOnboardingSubmit(event)" style="display: flex; flex-direction: column; gap: 10px;">
+        <form id="googleOnboardingForm" class="auth-form google-onboard-form" onsubmit="window.handleGoogleOnboardingSubmit(event)">
             <div class="form-group">
-                <label for="googleOnboardPhone">Mobile Number (10 Digits) *</label>
-                <div style="position: relative;">
+                <label for="googleOnboardPhone">Mobile Number (10 Digits) <span style="color:#DC2626;">*</span></label>
+                <div class="google-onboard-input-wrap" style="position: relative;">
                     <i class="fa-solid fa-phone input-icon-left"></i>
-                    <input type="tel" id="googleOnboardPhone" required maxlength="10" pattern="[0-9]{10}" placeholder="e.g. 9876543210" autocomplete="tel">
+                    <input type="tel" inputmode="numeric" id="googleOnboardPhone" required maxlength="10" pattern="[0-9]{10}" placeholder="e.g. 9876543210" autocomplete="tel" oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)">
                 </div>
             </div>
             <div class="form-group">
-                <label for="googleOnboardRefCode" style="color: #047857;">Shopkeeper / Referral Code (Optional)</label>
-                <div style="position: relative;">
+                <label for="googleOnboardRefCode" style="color: #047857 !important;">Shopkeeper / Referral Code (Optional)</label>
+                <div class="google-onboard-input-wrap" style="position: relative;">
                     <i class="fa-solid fa-ticket input-icon-left"></i>
-                    <input type="text" id="googleOnboardRefCode" maxlength="32" placeholder="Optional code (e.g. PATIL20)" style="text-transform: uppercase; font-weight: 700;">
+                    <input type="text" id="googleOnboardRefCode" maxlength="32" placeholder="Optional code (e.g. PATIL20)">
                 </div>
             </div>
-            <div id="googleOnboardErrorMsg" style="display: none; font-size: 0.8rem; font-weight: 700; color: #DC2626; background: #FEF2F2; padding: 7px 10px; border-radius: 8px; border: 1px solid #FECACA;"></div>
-            <button type="submit" id="googleOnboardSubmitBtn" class="btn btn-primary btn-block btn-lg" style="margin-top: 4px;">
+            <div id="googleOnboardErrorMsg" class="google-onboard-error-msg" style="display: none;"></div>
+            <button type="submit" id="googleOnboardSubmitBtn" class="btn btn-primary btn-block btn-lg">
                 <span>Save &amp; Start Shopping</span> <i class="fa-solid fa-arrow-right"></i>
             </button>
         </form>
@@ -4870,7 +4870,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.33"></script>
+    <script src="app.js?v=8.34"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>
