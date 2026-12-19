@@ -530,6 +530,7 @@ class GrocerySlotConfigItem(BaseModel):
     start_time: str
     end_time: str
     cutoff_mins: int = 30
+    cutoff_time: Optional[str] = None
     enabled: bool = True
     max_orders: int = 0
     display_window: Optional[str] = None

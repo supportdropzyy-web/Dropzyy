@@ -7644,7 +7644,7 @@ def _has_user_claimed_deal_recently(
             return True
     return False
 
-def _match_location_for_order(city_val: str, pin_val: str, db: Session) -> Optional[Dict[str, Any]]:
+def _match_location_for_order(city_val: str, pin_val: str, db: Session, loc_id: str = "") -> Optional[Dict[str, Any]]:
     """Resolve destination location from MongoDB Atlas or SQLite using exact/pincode matching."""
     locs: List[Dict[str, Any]] = []
     if mongo_db.is_mongo_active():
@@ -7689,9 +7689,15 @@ def _match_location_for_order(city_val: str, pin_val: str, db: Session) -> Optio
     if not locs:
         return None
 
+    clean_loc_id = str(loc_id or "").strip()
     clean_city = re.sub(r"\s*\(pincode:\s*[^)]+\)\s*$", "", str(city_val or "").strip(), flags=re.I).strip().lower()
     clean_pin = str(pin_val or "").strip()
 
+    if clean_loc_id:
+        for l in locs:
+            if str(l.get("id") or "") == clean_loc_id:
+                if not clean_city or l["city"].strip().lower() == clean_city:
+                    return l
     if clean_city and clean_pin:
         for l in locs:
             if l["pincode"] == clean_pin and l["city"].strip().lower() == clean_city:
@@ -7797,10 +7803,11 @@ def create_order(
     # 2. Validate active serviceable village/pincode
     req_city = str(del_dict.get("city") or "").strip()
     req_pin = str(del_dict.get("pincode") or "").strip()
+    req_loc_id = str(del_dict.get("location_id") or del_dict.get("loc_id") or "").strip()
     if not req_city and not req_pin:
         raise HTTPException(status_code=400, detail="Delivery village/city and pincode are required.")
 
-    matched_loc = _match_location_for_order(req_city, req_pin, db)
+    matched_loc = _match_location_for_order(req_city, req_pin, db, loc_id=req_loc_id)
     if not matched_loc:
         raise HTTPException(status_code=400, detail="Delivery is not available to this village or pincode.")
     if not matched_loc.get("is_active", True):
@@ -9112,6 +9119,8 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
                 update_fields["grocery_slot_ids"] = grocery_slots_engine.format_location_slot_ids(data.grocery_slot_ids)
 
             or_clauses = [{"id": clean_id}, {"city": clean_id}, {"area": clean_id}]
+            if clean_id.isdigit():
+                or_clauses.append({"id": int(clean_id)})
             if len(clean_id) == 24:
                 try:
                     from bson import ObjectId
@@ -9119,9 +9128,12 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
                 except Exception:
                     pass
             if data.city and data.pincode:
-                or_clauses.append({"city": str(data.city).strip(), "pincode": str(data.pincode).strip()})
+                c_rx = {"$regex": f"^{re.escape(str(data.city).strip())}$", "$options": "i"}
+                p_clean = str(data.pincode).strip()
+                or_clauses.append({"city": c_rx, "pincode": p_clean})
+                or_clauses.append({"area": c_rx, "pincode": p_clean})
 
-            db_m.locations.update_one(
+            db_m.locations.update_many(
                 {"$or": or_clauses},
                 {"$set": update_fields}
             )
@@ -9753,21 +9765,21 @@ def delete_supplier_availability(
 # ==============================================================================
 @app.post("/api/analytics/visit", response_model=schemas.VisitorRecordResponse)
 def record_site_visit(payload: schemas.VisitorRecordRequest, db: Session = Depends(get_db)):
-    """Record an anonymous website visitor session for date-wise traffic analytics."""
-    now = datetime.datetime.utcnow()
-    date_str = now.strftime("%Y-%m-%d")
-    month_str = now.strftime("%Y-%m")
-    v_id = payload.visitor_id or f"vis_{uuid.uuid4().hex[:10]}"
+    """Record an anonymous website visitor session in IST for date-wise traffic analytics."""
+    now_ist = grocery_slots_engine.get_ist_now()
+    date_str = now_ist.strftime("%Y-%m-%d")
+    month_str = now_ist.strftime("%Y-%m")
+    v_id = str(payload.visitor_id or "").strip() or f"vis_{uuid.uuid4().hex[:10]}"
 
     visitor = models.SiteVisitor(
         visitor_id=v_id,
         date=date_str,
         month=month_str,
-        year=now.year,
+        year=now_ist.year,
         page=payload.page or "/",
         device=payload.device or "Desktop",
         city=payload.city,
-        created_at=now
+        created_at=now_ist
     )
     db.add(visitor)
     db.commit()
@@ -9777,14 +9789,38 @@ def record_site_visit(payload: schemas.VisitorRecordRequest, db: Session = Depen
             "visitor_id": v_id,
             "date": date_str,
             "month": month_str,
-            "year": now.year,
+            "year": now_ist.year,
             "page": payload.page or "/",
             "device": payload.device or "Desktop",
             "city": payload.city,
-            "created_at": now.isoformat()
+            "created_at": now_ist.isoformat()
         })
 
     return schemas.VisitorRecordResponse(status="success", date=date_str, visitor_id=v_id)
+
+def _extract_visitor_ist_date_and_month(rec: Any) -> Tuple[str, str]:
+    """Normalize visitor record date/month in IST (falling back cleanly to stored date)."""
+    if isinstance(rec, dict):
+        raw_d = str(rec.get("date") or "").strip()
+        raw_m = str(rec.get("month") or "").strip()
+        raw_ca = rec.get("created_at")
+    else:
+        raw_d = str(getattr(rec, "date", "") or "").strip()
+        raw_m = str(getattr(rec, "month", "") or "").strip()
+        raw_ca = getattr(rec, "created_at", None)
+
+    if isinstance(raw_ca, datetime.datetime):
+        # Historical SQLite seed rows have synthetic dates differing from created_at; keep raw_d when valid YYYY-MM-DD
+        pass
+    elif isinstance(raw_ca, str) and "T" in raw_ca and not raw_d:
+        try:
+            dt = datetime.datetime.fromisoformat(raw_ca.replace("Z", "+00:00"))
+            raw_d = dt.strftime("%Y-%m-%d")
+        except Exception:
+            pass
+    if raw_d and not raw_m:
+        raw_m = raw_d[:7]
+    return raw_d, raw_m
 
 @app.get("/api/analytics/visitors")
 def get_visitor_analytics(
@@ -9794,18 +9830,18 @@ def get_visitor_analytics(
     db: Session = Depends(get_db),
     _admin: dict = Depends(require_admin)
 ):
-    """Retrieve date-wise and monthly visitor counts with date filtering and trend data."""
-    now = datetime.datetime.utcnow()
-    today_str = now.strftime("%Y-%m-%d")
-    this_month_str = now.strftime("%Y-%m")
+    """Retrieve live date-wise and monthly visitor counts (MongoDB + SQLite fallback) in IST."""
+    now_ist = grocery_slots_engine.get_ist_now()
+    today_str = now_ist.strftime("%Y-%m-%d")
+    this_month_str = now_ist.strftime("%Y-%m")
 
-    # Determine date bounds if not explicitly supplied
+    # Determine IST date bounds if not explicitly supplied
     if not start_date or not end_date:
         if range_type == "today":
             start_date = today_str
             end_date = today_str
         elif range_type == "30d":
-            start_date = (now - datetime.timedelta(days=30)).strftime("%Y-%m-%d")
+            start_date = (now_ist - datetime.timedelta(days=30)).strftime("%Y-%m-%d")
             end_date = today_str
         elif range_type == "this_month":
             start_date = f"{this_month_str}-01"
@@ -9813,55 +9849,89 @@ def get_visitor_analytics(
         elif range_type == "all":
             start_date = "2020-01-01"
             end_date = today_str
-        else: # default 7 days
-            start_date = (now - datetime.timedelta(days=7)).strftime("%Y-%m-%d")
+        else:  # default 7 days
+            start_date = (now_ist - datetime.timedelta(days=7)).strftime("%Y-%m-%d")
             end_date = today_str
 
-    query = db.query(models.SiteVisitor).filter(
-        models.SiteVisitor.date >= start_date,
-        models.SiteVisitor.date <= end_date
-    )
-    all_filtered = query.all()
+    raw_records: List[Dict[str, Any]] = []
+    used_mongo = False
+    if mongo_db.is_mongo_active():
+        m_visitors = mongo_db.mongo_get_visitors()
+        if m_visitors:
+            used_mongo = True
+            for mv in m_visitors:
+                d_val, m_val = _extract_visitor_ist_date_and_month(mv)
+                if not d_val:
+                    continue
+                raw_records.append({
+                    "visitor_id": str(mv.get("visitor_id") or "").strip(),
+                    "date": d_val,
+                    "month": m_val,
+                    "device": str(mv.get("device") or "Desktop"),
+                    "city": mv.get("city"),
+                })
+
+    if not used_mongo:
+        for sv in db.query(models.SiteVisitor).all():
+            d_val, m_val = _extract_visitor_ist_date_and_month(sv)
+            if not d_val:
+                continue
+            raw_records.append({
+                "visitor_id": str(sv.visitor_id or "").strip(),
+                "date": d_val,
+                "month": m_val,
+                "device": str(sv.device or "Desktop"),
+                "city": sv.city,
+            })
+
+    all_filtered = [
+        r for r in raw_records
+        if start_date <= r["date"] <= end_date
+    ]
 
     total_range_visits = len(all_filtered)
-    unique_visitors = len({v.visitor_id for v in all_filtered if v.visitor_id})
-    today_visits = db.query(models.SiteVisitor).filter(models.SiteVisitor.date == today_str).count()
-    month_visits = db.query(models.SiteVisitor).filter(models.SiteVisitor.month == this_month_str).count()
-    total_all_time = db.query(models.SiteVisitor).count()
+    unique_visitors = len({r["visitor_id"] for r in all_filtered if r["visitor_id"]})
+    today_rows = [r for r in raw_records if r["date"] == today_str]
+    today_visits = len(today_rows)
+    today_unique_visitors = len({r["visitor_id"] for r in today_rows if r["visitor_id"]})
+    month_rows = [r for r in raw_records if r["month"] == this_month_str]
+    month_visits = len(month_rows)
+    month_unique_visitors = len({r["visitor_id"] for r in month_rows if r["visitor_id"]})
+    total_all_time = len(raw_records)
 
     daily_map: Dict[str, Dict[str, Any]] = {}
     device_map: Dict[str, int] = {"Mobile": 0, "Desktop": 0, "Tablet": 0}
     city_map: Dict[str, int] = {}
 
-    for v in all_filtered:
-        d = v.date
+    for r in all_filtered:
+        d = r["date"]
         if d not in daily_map:
             daily_map[d] = {"visits": 0, "unique_set": set()}
         daily_map[d]["visits"] += 1
-        if v.visitor_id:
-            daily_map[d]["unique_set"].add(v.visitor_id)
+        if r["visitor_id"]:
+            daily_map[d]["unique_set"].add(r["visitor_id"])
 
-        dev = v.device or "Desktop"
+        dev = r["device"] or "Desktop"
         device_map[dev] = device_map.get(dev, 0) + 1
 
-        if v.city:
-            city_map[v.city] = city_map.get(v.city, 0) + 1
+        if r["city"]:
+            city_map[r["city"]] = city_map.get(r["city"], 0) + 1
 
     daily_trends = [
         {"date": d, "visits": daily_map[d]["visits"], "unique": len(daily_map[d]["unique_set"])}
         for d in sorted(daily_map.keys())
     ]
 
-    # Compute monthly trends across the entire platform
-    all_records = db.query(models.SiteVisitor).all()
     monthly_map: Dict[str, Dict[str, Any]] = {}
-    for v in all_records:
-        m = v.month
+    for r in raw_records:
+        m = r["month"]
+        if not m:
+            continue
         if m not in monthly_map:
             monthly_map[m] = {"visits": 0, "unique_set": set()}
         monthly_map[m]["visits"] += 1
-        if v.visitor_id:
-            monthly_map[m]["unique_set"].add(v.visitor_id)
+        if r["visitor_id"]:
+            monthly_map[m]["unique_set"].add(r["visitor_id"])
 
     monthly_trends = [
         {"month": m, "visits": monthly_map[m]["visits"], "unique": len(monthly_map[m]["unique_set"])}
@@ -9879,7 +9949,9 @@ def get_visitor_analytics(
             "total_range_visits": total_range_visits,
             "unique_visitors": unique_visitors,
             "today_visits": today_visits,
+            "today_unique_visitors": today_unique_visitors,
             "this_month_visits": month_visits,
+            "this_month_unique_visitors": month_unique_visitors,
             "total_all_time": total_all_time
         },
         "daily_trends": daily_trends,

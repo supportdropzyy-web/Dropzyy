@@ -1397,9 +1397,9 @@ let state = {
         grocery_slots_enabled: true,
         grocery_slots_allow_next_day: true,
         grocery_slots: [
-            { id: 'morning', label: 'Morning', start_time: '08:00', end_time: '11:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '8:00 AM - 11:00 AM' },
-            { id: 'afternoon', label: 'Afternoon', start_time: '13:00', end_time: '16:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '1:00 PM - 4:00 PM' },
-            { id: 'evening', label: 'Evening', start_time: '17:00', end_time: '20:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '5:00 PM - 8:00 PM' }
+            { id: 'morning', label: 'Morning', start_time: '08:00', end_time: '11:00', cutoff_mins: 30, cutoff_time: '07:30', enabled: true, max_orders: 0, display_window: '8:00 AM - 11:00 AM' },
+            { id: 'afternoon', label: 'Afternoon', start_time: '13:00', end_time: '16:00', cutoff_mins: 30, cutoff_time: '12:30', enabled: true, max_orders: 0, display_window: '1:00 PM - 4:00 PM' },
+            { id: 'evening', label: 'Evening', start_time: '17:00', end_time: '20:00', cutoff_mins: 30, cutoff_time: '16:30', enabled: true, max_orders: 0, display_window: '5:00 PM - 8:00 PM' }
         ]
     },
     analyticsDateRange: '7d',
@@ -5098,7 +5098,9 @@ window.removeAppliedCoupon = function() {
 window.findMatchingLocation = function(locations, cityStr, pinStr, idStr) {
     if (!Array.isArray(locations) || locations.length === 0) return null;
     const cleanId = idStr ? String(idStr).trim() : '';
-    const cleanCity = cityStr ? String(cityStr).trim().toLowerCase() : '';
+    const cleanCity = cityStr
+        ? String(cityStr).replace(/\s*\(pincode:\s*[^)]+\)\s*$/i, '').trim().toLowerCase()
+        : '';
     const cleanPin = pinStr ? String(pinStr).trim() : '';
 
     if (cleanId) {
@@ -13301,7 +13303,15 @@ window.selectAdminCreateStoreType = function(val) {
             const totalItems = state.cart.reduce((sum, item) => sum + item.qty, 0);
 
             // Resolve exact destination village & validate region compatibility + min order value
-            const checkoutDest = (typeof window.findMatchingLocation === 'function' ? window.findMatchingLocation(state.serviceableLocations, city, pincode, null) : null)
+            let sessionLocIdHint = null;
+            try {
+                const sRaw = sessionStorage.getItem('dropzyy_selected_location');
+                if (sRaw) {
+                    const sObj = JSON.parse(sRaw);
+                    if (sObj && sObj.id) sessionLocIdHint = String(sObj.id);
+                }
+            } catch (_) {}
+            const checkoutDest = (typeof window.findMatchingLocation === 'function' ? window.findMatchingLocation(state.serviceableLocations, city, pincode, sessionLocIdHint) : null)
                 || (typeof window.getActiveOrderDestination === 'function' ? window.getActiveOrderDestination() : null);
             const cartLockedRegion = typeof window.getCartRegion === 'function' ? window.getCartRegion() : null;
             const destRegCheck = checkoutDest ? (typeof window.getLocationRegion === 'function' ? window.getLocationRegion(checkoutDest) : (checkoutDest.region || 'Savda')) : null;
@@ -13343,7 +13353,11 @@ window.selectAdminCreateStoreType = function(val) {
                 }
             }
             if (!hasParchiCheckout && subtotal < minCartVal) {
-                showToast(`Minimum order amount for <strong>${destLabel}</strong> is <strong>₹${minCartVal}</strong>! Please add ₹${Math.ceil(minCartVal - subtotal)} more items.`, 'warning');
+                if (typeof window.openMinOrderPopup === 'function') {
+                    window.openMinOrderPopup(destLabel, minCartVal, subtotal, pincode);
+                } else {
+                    showToast(`Minimum order amount for <strong>${destLabel}</strong> is <strong>₹${minCartVal}</strong>! Please add ₹${Math.ceil(minCartVal - subtotal)} more items.`, 'warning');
+                }
                 return;
             }
 
@@ -13404,6 +13418,7 @@ window.selectAdminCreateStoreType = function(val) {
                     address: `${streetAddress}, ${city} - ${pincode}`,
                     city: city,
                     pincode: pincode,
+                    location_id: checkoutDest && checkoutDest.id ? String(checkoutDest.id) : '',
                     region: destRegion,
                     latitude: gpsValid ? gpsPin.latitude : null,
                     longitude: gpsValid ? gpsPin.longitude : null,
@@ -13457,10 +13472,15 @@ window.selectAdminCreateStoreType = function(val) {
                             if (errJson && errJson.detail) errMsg = errJson.detail;
                         } catch (e) {}
                     }
-                    showToast(errMsg, 'error');
                     if (submitBtn) {
                         submitBtn.disabled = false;
-                        submitBtn.innerHTML = submitBtn.dataset.origHtml || 'Place Order';
+                        submitBtn.innerHTML = submitBtn.dataset.origHtml || 'Place Order Now <i class="fa-solid fa-check"></i>';
+                    }
+                    const minMatch = String(errMsg || '').match(/Minimum order amount for\s+(.+?)\s+is\s+₹(\d+(?:\.\d+)?)/i);
+                    if (minMatch && typeof window.openMinOrderPopup === 'function') {
+                        window.openMinOrderPopup(minMatch[1].trim(), parseFloat(minMatch[2]), subtotal, pincode);
+                    } else {
+                        showToast(errMsg, 'error');
                     }
                     return;
                 }
@@ -13958,9 +13978,46 @@ window.handleForgotPasswordSubmit = async function(e) {
     }
 };
 
+window.openMinOrderPopup = function(villageName, minAmount, cartSubtotal, villagePin) {
+    const vName = String(villageName || 'Selected Village').trim();
+    const minVal = Math.max(0, Math.round(Number(minAmount || 0)));
+    const curVal = Math.max(0, Math.round(Number(cartSubtotal || 0) * 100) / 100);
+    const needVal = Math.max(1, Math.ceil(minVal - curVal));
+    const pinTxt = villagePin ? ` (${String(villagePin).trim()})` : '';
+
+    const rulePill = document.getElementById('minOrderPopupRulePill');
+    const cartEl = document.getElementById('minOrderPopupCartAmt');
+    const needEl = document.getElementById('minOrderPopupNeedAmt');
+    const msgEl = document.getElementById('minOrderPopupMessage');
+    const addBtn = document.getElementById('minOrderPopupAddBtn');
+
+    if (rulePill) rulePill.innerHTML = `<i class="fa-solid fa-location-dot" style="color:#DC2626;"></i> Minimum order for <strong>${window._escapeSlotHtml ? window._escapeSlotHtml(vName) : vName}${pinTxt}</strong> is <strong>₹${minVal}</strong>`;
+    if (cartEl) cartEl.textContent = `₹${curVal}`;
+    if (needEl) needEl.textContent = `+ ₹${needVal}`;
+    if (msgEl) msgEl.innerHTML = `Please add <strong>₹${needVal}</strong> more items for delivery to <strong>${window._escapeSlotHtml ? window._escapeSlotHtml(vName) : vName}</strong>, or switch to another village.`;
+    if (addBtn) addBtn.innerHTML = `<i class="fa-solid fa-plus"></i> Add ₹${needVal} More Items`;
+
+    document.getElementById('minOrderPopupOverlay')?.classList.add('active');
+    document.getElementById('minOrderPopupModal')?.classList.add('active');
+};
+
+window.closeMinOrderPopup = function(focusCity = false) {
+    document.getElementById('minOrderPopupOverlay')?.classList.remove('active');
+    document.getElementById('minOrderPopupModal')?.classList.remove('active');
+    if (focusCity) {
+        const cityEl = document.getElementById('city');
+        if (cityEl && typeof cityEl.focus === 'function') cityEl.focus();
+    }
+};
+
+window.closeMinOrderPopupAndShop = function() {
+    window.closeMinOrderPopup(false);
+    if (typeof window.closeModals === 'function') window.closeModals();
+};
+
 window.closeModals = function() {
     document.body.classList.remove('checkout-active', 'modal-open');
-    document.querySelectorAll('.modal-overlay, .quick-view-modal, .checkout-modal, .order-success-modal, .auth-modal, .admin-modal, .supplier-dashboard-modal, .restaurant-menu-modal, .cart-drawer, .cart-overlay').forEach(el => {
+    document.querySelectorAll('.modal-overlay, .quick-view-modal, .checkout-modal, .min-order-popup-modal, .order-success-modal, .auth-modal, .admin-modal, .supplier-dashboard-modal, .restaurant-menu-modal, .cart-drawer, .cart-overlay').forEach(el => {
         el.classList.remove('active');
     });
     if (typeof window.closeParchiPhotoViewer === 'function') window.closeParchiPhotoViewer();
@@ -18372,11 +18429,20 @@ let restaurantRevenueChartInstance = null;
  */
 window.trackWebsiteVisit = async function() {
     try {
-        let visitorId = window._visitorId;
+        let visitorId = window._visitorId || '';
+        try {
+            visitorId = visitorId
+                || localStorage.getItem('dropzyy_visitor_id')
+                || localStorage.getItem('dropzyy_device_id')
+                || '';
+        } catch(e) {}
         if (!visitorId) {
             visitorId = 'v_' + Math.random().toString(36).substring(2, 12) + Date.now().toString(36);
-            window._visitorId = visitorId; try { sessionStorage.removeItem("dropzyy_visitor_id"); } catch(e){}
         }
+        window._visitorId = visitorId;
+        try {
+            localStorage.setItem('dropzyy_visitor_id', visitorId);
+        } catch(e) {}
 
         const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
         const deviceType = isMobile ? 'Mobile' : (window.innerWidth <= 1024 ? 'Tablet' : 'Desktop');
@@ -18784,43 +18850,42 @@ async function renderDataAnalyticsDashboard() {
         activePill.style.border = 'none';
     }
 
-    // 2. Compute Filter Start and End Dates
-    const now = new Date();
+    // 2. Compute Filter Start and End Dates in IST (UTC+05:30)
+    const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
     let startDateStr = '';
-    let endDateStr = now.toISOString().split('T')[0];
+    let endDateStr = istNow.toISOString().split('T')[0];
 
     if (range === 'today') {
         startDateStr = endDateStr;
     } else if (range === '30d') {
-        const d30 = new Date();
-        d30.setDate(d30.getDate() - 30);
+        const d30 = new Date(istNow.getTime() - 30 * 86400 * 1000);
         startDateStr = d30.toISOString().split('T')[0];
     } else if (range === 'this_month') {
-        startDateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+        startDateStr = `${istNow.toISOString().slice(0, 7)}-01`;
     } else if (range === 'all') {
         startDateStr = '2020-01-01';
     } else if (range === 'custom' && state.analyticsCustomStartDate && state.analyticsCustomEndDate) {
         startDateStr = state.analyticsCustomStartDate;
         endDateStr = state.analyticsCustomEndDate;
     } else { // default '7d'
-        const d7 = new Date();
-        d7.setDate(d7.getDate() - 7);
+        const d7 = new Date(istNow.getTime() - 7 * 86400 * 1000);
         startDateStr = d7.toISOString().split('T')[0];
     }
 
     const startInput = document.getElementById('analyticsStartDate');
     const endInput = document.getElementById('analyticsEndDate');
-    if (startInput && !startInput.value) startInput.value = startDateStr;
-    if (endInput && !endInput.value) endInput.value = endDateStr;
+    if (startInput) startInput.value = startDateStr;
+    if (endInput) endInput.value = endDateStr;
 
     // 3. 🌐 Fetch & Render Visitor Analytics (Feature 1)
     try {
-        const visRes = await fetch(`${API_BASE_URL}/analytics/visitors?range_type=${range}&start_date=${startDateStr}&end_date=${endDateStr}`);
+        const visRes = await fetch(`${API_BASE_URL}/analytics/visitors?range_type=${encodeURIComponent(range)}&start_date=${encodeURIComponent(startDateStr)}&end_date=${encodeURIComponent(endDateStr)}&_t=${Date.now()}`);
         if (visRes && visRes.ok) {
             const visData = await visRes.json();
             const summary = visData.summary || {};
 
             const statToday = document.getElementById('statVisitorToday');
+            const statTodayUnique = document.getElementById('statVisitorTodayUnique');
             const statMonth = document.getElementById('statVisitorMonth');
             const statRange = document.getElementById('statVisitorRange');
             const statUnique = document.getElementById('statVisitorUnique');
@@ -18828,6 +18893,7 @@ async function renderDataAnalyticsDashboard() {
             const devBadge = document.getElementById('visitorDevicesBadge');
 
             if (statToday) statToday.textContent = summary.today_visits || 0;
+            if (statTodayUnique) statTodayUnique.textContent = summary.today_unique_visitors !== undefined ? summary.today_unique_visitors : 0;
             if (statMonth) statMonth.textContent = summary.this_month_visits || 0;
             if (statRange) statRange.textContent = summary.total_range_visits || 0;
             if (statUnique) statUnique.textContent = summary.unique_visitors || 0;
@@ -26588,9 +26654,9 @@ window.exportCommissionProfitCSV = function() {
 // 🕒 3-TIMING-SLOT GROCERY DELIVERY SCHEDULER (ADMIN, LOCATIONS & CHECKOUT)
 // ==============================================================================
 const DEFAULT_GROCERY_SLOTS_UI = [
-    { id: 'morning', label: 'Morning', start_time: '08:00', end_time: '11:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '8:00 AM - 11:00 AM' },
-    { id: 'afternoon', label: 'Afternoon', start_time: '13:00', end_time: '16:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '1:00 PM - 4:00 PM' },
-    { id: 'evening', label: 'Evening', start_time: '17:00', end_time: '20:00', cutoff_mins: 30, enabled: true, max_orders: 0, display_window: '5:00 PM - 8:00 PM' }
+    { id: 'morning', label: 'Morning', start_time: '08:00', end_time: '11:00', cutoff_mins: 30, cutoff_time: '07:30', enabled: true, max_orders: 0, display_window: '8:00 AM - 11:00 AM' },
+    { id: 'afternoon', label: 'Afternoon', start_time: '13:00', end_time: '16:00', cutoff_mins: 30, cutoff_time: '12:30', enabled: true, max_orders: 0, display_window: '1:00 PM - 4:00 PM' },
+    { id: 'evening', label: 'Evening', start_time: '17:00', end_time: '20:00', cutoff_mins: 30, cutoff_time: '16:30', enabled: true, max_orders: 0, display_window: '5:00 PM - 8:00 PM' }
 ];
 
 window._escapeSlotHtml = function(val) {
@@ -26621,14 +26687,29 @@ function _formatSlot12h(hhmm) {
     return `${hh}:${mm} ${ampm}`;
 }
 
-function _computeCutoffTime12h(startHhmm, cutoffMins) {
-    const m = String(startHhmm || '08:00').trim().match(/^(\d{1,2}):(\d{2})$/);
-    if (!m) return '';
-    const startMins = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
-    const cMins = Math.max(0, startMins - Math.max(0, parseInt(cutoffMins || 0, 10) || 0));
-    const ch = Math.floor(cMins / 60) % 24;
-    const cm = String(cMins % 60).padStart(2, '0');
-    return _formatSlot12h(`${ch}:${cm}`);
+function _hhmmToTotalMins(hhmm, fallback = 480) {
+    const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return fallback;
+    return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+
+function _totalMinsToHhmm(totalMins) {
+    const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(Number(totalMins || 0))));
+    const h = String(Math.floor(clamped / 60)).padStart(2, '0');
+    const m = String(clamped % 60).padStart(2, '0');
+    return `${h}:${m}`;
+}
+
+function _resolveSlotCutoffHhmm(startHhmm, cutoffTime, cutoffMins) {
+    if (cutoffTime && /^\d{1,2}:\d{2}$/.test(String(cutoffTime).trim())) {
+        return _totalMinsToHhmm(_hhmmToTotalMins(cutoffTime));
+    }
+    const startMins = _hhmmToTotalMins(startHhmm, 480);
+    return _totalMinsToHhmm(Math.max(0, startMins - Math.max(0, parseInt(cutoffMins || 0, 10) || 0)));
+}
+
+function _computeCutoffTime12h(startHhmm, cutoffMins, cutoffTime = '') {
+    return _formatSlot12h(_resolveSlotCutoffHhmm(startHhmm, cutoffTime, cutoffMins));
 }
 
 function _getNormalizedConfiguredSlots() {
@@ -26639,13 +26720,16 @@ function _getNormalizedConfiguredSlots() {
         const match = raw.find(s => s && String(s.id || '').toLowerCase() === def.id) || raw[idx] || {};
         const st = String(match.start_time || def.start_time);
         const et = String(match.end_time || def.end_time);
+        const cMins = match.cutoff_mins !== undefined ? Number(match.cutoff_mins) : def.cutoff_mins;
+        const cTime = _resolveSlotCutoffHhmm(st, match.cutoff_time, cMins);
         return {
             id: def.id,
             label: String(match.label || def.label),
             start_time: st,
             end_time: et,
             display_window: match.display_window || `${_formatSlot12h(st)} - ${_formatSlot12h(et)}`,
-            cutoff_mins: match.cutoff_mins !== undefined ? Number(match.cutoff_mins) : def.cutoff_mins,
+            cutoff_mins: cMins,
+            cutoff_time: cTime,
             enabled: match.enabled !== false,
             max_orders: match.max_orders !== undefined ? Number(match.max_orders) : 0
         };
@@ -26677,13 +26761,13 @@ function _buildLocalSlotsFallback(cityName) {
         cfg.forEach(sl => {
             if (!sl.enabled) return;
             if (locAllowed.length && !locAllowed.includes(sl.id)) return;
-            const m = String(sl.start_time || '08:00').match(/^(\d{1,2}):(\d{2})$/);
-            const sMins = m ? (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) : 480;
-            const cutMins = Math.max(0, sMins - (Number(sl.cutoff_mins) || 0));
+            const cutHhmm = _resolveSlotCutoffHhmm(sl.start_time, sl.cutoff_time, sl.cutoff_mins);
+            const cutMins = _hhmmToTotalMins(cutHhmm, 450);
             const isClosed = ds.day_key === 'today' && istMinsNow >= cutMins;
-            const cutLbl = _computeCutoffTime12h(sl.start_time, sl.cutoff_mins);
+            const cutLbl = _formatSlot12h(cutHhmm);
             const entry = {
                 ...sl,
+                cutoff_time: cutHhmm,
                 day_key: ds.day_key,
                 slot_date: ds.date,
                 day_label: ds.label,
@@ -27088,10 +27172,23 @@ window.syncAdminSlotMasterToggleUI = function() {
 
 window.updateAdminSlotCutoffHint = function(slotId) {
     const st = document.getElementById(`adminSlotStart_${slotId}`)?.value || '08:00';
-    const cut = document.getElementById(`adminSlotCutoff_${slotId}`)?.value || 30;
+    const et = document.getElementById(`adminSlotEnd_${slotId}`)?.value || '11:00';
+    const cutInput = document.getElementById(`adminSlotBookBefore_${slotId}`);
+    const cutTime = cutInput?.value || _resolveSlotCutoffHhmm(st, '', 30);
     const hintEl = document.getElementById(`adminSlotCutoffHint_${slotId}`);
     if (hintEl) {
-        hintEl.textContent = `Booking closes ${Math.max(0, parseInt(cut, 10) || 0)} min before start (at ${_computeCutoffTime12h(st, cut)})`;
+        const sMins = _hhmmToTotalMins(st, 480);
+        const eMins = _hhmmToTotalMins(et, 660);
+        const cMins = _hhmmToTotalMins(cutTime, sMins - 30);
+        const diff = sMins - cMins;
+        const diffTxt = diff > 0
+            ? `${diff} min before slot start`
+            : (diff === 0 ? 'exactly at slot start' : `${Math.abs(diff)} min after slot start`);
+        if (cMins > eMins) {
+            hintEl.innerHTML = `<span style="color:#DC2626;">Book Before (${_formatSlot12h(cutTime)}) cannot be after End Time (${_formatSlot12h(et)}).</span>`;
+        } else {
+            hintEl.textContent = `Today booking closes at ${_formatSlot12h(cutTime)} (${diffTxt})`;
+        }
     }
 };
 
@@ -27118,6 +27215,13 @@ window.renderAdminGrocerySlotsEditor = function(availData) {
     listEl.innerHTML = cfg.map((sl, idx) => {
         const tInfo = todayMap[sl.id];
         const bookedToday = tInfo ? Number(tInfo.booked_count || 0) : 0;
+        const bookBeforeVal = _resolveSlotCutoffHhmm(sl.start_time, sl.cutoff_time, sl.cutoff_mins);
+        const sMins = _hhmmToTotalMins(sl.start_time, 480);
+        const cMins = _hhmmToTotalMins(bookBeforeVal, sMins - 30);
+        const diff = sMins - cMins;
+        const diffTxt = diff > 0
+            ? `${diff} min before slot start`
+            : (diff === 0 ? 'exactly at slot start' : `${Math.abs(diff)} min after slot start`);
         const todayBadge = !sl.enabled
             ? `<span style="background:#FEE2E2;color:#991B1B;border:1px solid #FCA5A5;padding:2px 8px;border-radius:999px;font-size:0.72rem;font-weight:800;">Paused</span>`
             : (tInfo
@@ -27146,11 +27250,11 @@ window.renderAdminGrocerySlotsEditor = function(availData) {
                     </div>
                     <div class="form-group">
                         <label for="adminSlotEnd_${sl.id}">End Time</label>
-                        <input type="time" id="adminSlotEnd_${sl.id}" value="${window._escapeSlotHtml(sl.end_time)}" required>
+                        <input type="time" id="adminSlotEnd_${sl.id}" value="${window._escapeSlotHtml(sl.end_time)}" oninput="window.updateAdminSlotCutoffHint('${sl.id}')" required>
                     </div>
                     <div class="form-group">
-                        <label for="adminSlotCutoff_${sl.id}">Cutoff (mins)</label>
-                        <input type="number" id="adminSlotCutoff_${sl.id}" value="${Number(sl.cutoff_mins ?? 30)}" min="0" max="360" step="5" oninput="window.updateAdminSlotCutoffHint('${sl.id}')" required>
+                        <label for="adminSlotBookBefore_${sl.id}">Book Before (Expiry)</label>
+                        <input type="time" id="adminSlotBookBefore_${sl.id}" value="${window._escapeSlotHtml(bookBeforeVal)}" oninput="window.updateAdminSlotCutoffHint('${sl.id}')" required>
                     </div>
                     <div class="form-group">
                         <label for="adminSlotMax_${sl.id}">Max Orders/Day</label>
@@ -27158,7 +27262,7 @@ window.renderAdminGrocerySlotsEditor = function(availData) {
                     </div>
                 </div>
                 <div class="admin-slot-cutoff-hint" id="adminSlotCutoffHint_${sl.id}">
-                    Booking closes ${Number(sl.cutoff_mins ?? 30)} min before start (at ${_computeCutoffTime12h(sl.start_time, sl.cutoff_mins)})
+                    Today booking closes at ${_formatSlot12h(bookBeforeVal)} (${diffTxt})
                 </div>
             </div>
         `;
@@ -27186,15 +27290,23 @@ window.saveAdminGrocerySlotsConfig = async function(event) {
     const statusEl = document.getElementById('adminGrocerySlotsSaveStatus');
     const saveBtn = document.getElementById('adminGrocerySlotsSaveBtn');
 
-    const slotsPayload = ['morning', 'afternoon', 'evening'].map(sid => ({
-        id: sid,
-        label: (document.getElementById(`adminSlotLabel_${sid}`)?.value || sid).trim(),
-        start_time: document.getElementById(`adminSlotStart_${sid}`)?.value || '08:00',
-        end_time: document.getElementById(`adminSlotEnd_${sid}`)?.value || '11:00',
-        cutoff_mins: parseInt(document.getElementById(`adminSlotCutoff_${sid}`)?.value || '30', 10) || 0,
-        max_orders: parseInt(document.getElementById(`adminSlotMax_${sid}`)?.value || '0', 10) || 0,
-        enabled: Boolean(document.getElementById(`adminSlotEnabled_${sid}`)?.checked)
-    }));
+    const slotsPayload = ['morning', 'afternoon', 'evening'].map(sid => {
+        const st = document.getElementById(`adminSlotStart_${sid}`)?.value || '08:00';
+        const et = document.getElementById(`adminSlotEnd_${sid}`)?.value || '11:00';
+        const bt = document.getElementById(`adminSlotBookBefore_${sid}`)?.value || _resolveSlotCutoffHhmm(st, '', 30);
+        const sMins = _hhmmToTotalMins(st, 480);
+        const cMins = _hhmmToTotalMins(bt, sMins - 30);
+        return {
+            id: sid,
+            label: (document.getElementById(`adminSlotLabel_${sid}`)?.value || sid).trim(),
+            start_time: st,
+            end_time: et,
+            cutoff_time: bt,
+            cutoff_mins: Math.max(0, Math.min(360, sMins - cMins)),
+            max_orders: parseInt(document.getElementById(`adminSlotMax_${sid}`)?.value || '0', 10) || 0,
+            enabled: Boolean(document.getElementById(`adminSlotEnabled_${sid}`)?.checked)
+        };
+    });
 
     for (const sl of slotsPayload) {
         if (!sl.label) {
@@ -27203,6 +27315,10 @@ window.saveAdminGrocerySlotsConfig = async function(event) {
         }
         if (sl.end_time <= sl.start_time) {
             showToast(`Slot '${sl.label}': End time must be after Start time.`, 'warning');
+            return;
+        }
+        if (sl.cutoff_time > sl.end_time) {
+            showToast(`Slot '${sl.label}': Book Before time (${_formatSlot12h(sl.cutoff_time)}) cannot be after End time (${_formatSlot12h(sl.end_time)}).`, 'warning');
             return;
         }
     }

@@ -17,6 +17,7 @@ DEFAULT_GROCERY_SLOTS: List[Dict[str, Any]] = [
         "start_time": "08:00",
         "end_time": "11:00",
         "cutoff_mins": 30,
+        "cutoff_time": "07:30",
         "enabled": True,
         "max_orders": 0,
     },
@@ -26,6 +27,7 @@ DEFAULT_GROCERY_SLOTS: List[Dict[str, Any]] = [
         "start_time": "13:00",
         "end_time": "16:00",
         "cutoff_mins": 30,
+        "cutoff_time": "12:30",
         "enabled": True,
         "max_orders": 0,
     },
@@ -35,6 +37,7 @@ DEFAULT_GROCERY_SLOTS: List[Dict[str, Any]] = [
         "start_time": "17:00",
         "end_time": "20:00",
         "cutoff_mins": 30,
+        "cutoff_time": "16:30",
         "enabled": True,
         "max_orders": 0,
     },
@@ -174,12 +177,29 @@ def normalize_grocery_slots(raw_slots: Any, strict: bool = False) -> List[Dict[s
                 raise ValueError(f"Slot '{label}' end time must be after start time.")
             s_hhmm = default_slot["start_time"]
             e_hhmm = default_slot["end_time"]
+            s_mins = hhmm_to_minutes(s_hhmm)
+            e_mins = hhmm_to_minutes(e_hhmm)
 
-        try:
-            cutoff = int(src.get("cutoff_mins") if src.get("cutoff_mins") is not None else default_slot["cutoff_mins"])
-        except (TypeError, ValueError):
-            cutoff = default_slot["cutoff_mins"]
-        cutoff = max(0, min(360, cutoff))
+        raw_cut_time = str(src.get("cutoff_time") or "").strip()
+        if raw_cut_time:
+            if strict and not re.match(r"^\d{1,2}:\d{2}$", raw_cut_time):
+                raise ValueError(f"Invalid Book Before time for slot '{label}'. Use HH:MM format.")
+            _, _, cut_hhmm = parse_hhmm(raw_cut_time, default_slot["cutoff_time"])
+            c_mins = hhmm_to_minutes(cut_hhmm)
+            if c_mins > e_mins:
+                if strict:
+                    raise ValueError(f"Slot '{label}' Book Before time ({format_time_12h(cut_hhmm)}) cannot be after end time ({format_time_12h(e_hhmm)}).")
+                cut_hhmm = e_hhmm
+                c_mins = e_mins
+            cutoff = max(0, min(360, s_mins - c_mins))
+        else:
+            try:
+                cutoff = int(src.get("cutoff_mins") if src.get("cutoff_mins") is not None else default_slot["cutoff_mins"])
+            except (TypeError, ValueError):
+                cutoff = default_slot["cutoff_mins"]
+            cutoff = max(0, min(360, cutoff))
+            c_mins = max(0, s_mins - cutoff)
+            cut_hhmm = f"{c_mins // 60:02d}:{c_mins % 60:02d}"
 
         try:
             max_ord = int(src.get("max_orders") if src.get("max_orders") is not None else default_slot["max_orders"])
@@ -196,6 +216,7 @@ def normalize_grocery_slots(raw_slots: Any, strict: bool = False) -> List[Dict[s
             "end_time": e_hhmm,
             "display_window": window_str,
             "cutoff_mins": cutoff,
+            "cutoff_time": cut_hhmm,
             "enabled": enabled,
             "max_orders": max_ord,
         })
@@ -350,8 +371,13 @@ def compute_available_grocery_slots(
 
             sh, sm, _ = parse_hhmm(sl["start_time"])
             start_dt = datetime.datetime.combine(d_date, datetime.time(sh, sm))
-            cutoff_dt = start_dt - datetime.timedelta(minutes=int(sl["cutoff_mins"]))
-            cutoff_label = format_time_12h(cutoff_dt.strftime("%H:%M"))
+            if sl.get("cutoff_time"):
+                ch, cm, cut_hhmm = parse_hhmm(sl["cutoff_time"])
+                cutoff_dt = datetime.datetime.combine(d_date, datetime.time(ch, cm))
+            else:
+                cutoff_dt = start_dt - datetime.timedelta(minutes=int(sl["cutoff_mins"]))
+                cut_hhmm = cutoff_dt.strftime("%H:%M")
+            cutoff_label = format_time_12h(cut_hhmm)
 
             booked = int(counts.get((d_str, sid), 0))
             max_ord = int(sl["max_orders"] or 0)
@@ -384,6 +410,7 @@ def compute_available_grocery_slots(
                 "end_time": sl["end_time"],
                 "display_window": sl["display_window"],
                 "cutoff_mins": sl["cutoff_mins"],
+                "cutoff_time": cut_hhmm,
                 "cutoff_time_label": cutoff_label,
                 "max_orders": max_ord,
                 "booked_count": booked,
