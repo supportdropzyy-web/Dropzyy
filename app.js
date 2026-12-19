@@ -879,6 +879,7 @@ window.setStoreMode = function(mode, opts = {}) {
     state.activeCategory = 'all';
     state.activeShelfFilter = null;
     state.activeSubcategoryFilter = null;
+    state.activeBudgetFilter = null;
     window._categoriesExpanded = false;
 
     if (opts.closeCategories && typeof window.closeFlipkartCategoriesView === 'function') {
@@ -1378,6 +1379,7 @@ let state = {
     activeCategory: 'all',
     activeSubcategoryFilter: null,
     activeSupplierFilter: null,
+    activeBudgetFilter: null,
     searchQuery: '',
     sortBy: 'popular',
     promoDiscount: 0,
@@ -3119,27 +3121,44 @@ window.renderRestaurants = function() {
     // NOTE: Dropzyy Direct Mandi items render directly in Grocery Top Picks / Grab or Gone / Grid
     // without cluttering Partner Shops; managed via the dedicated `dropzyymandi` supplier account.
 
-    // Update Quick Store Filter Strip directly below Mode Switcher
+    // Update Quick Store Filter Strip directly below Mode Switcher (All Stores + Budget Offer Badges + Partner Restaurants)
     const quickStrip = document.getElementById('quickStoresStrip');
     if (quickStrip) {
-        if (displaySuppliers.length === 0 && !isSupplierUser && curMode === 'kirana' && (!isAdminUser || kiranaOffHere)) {
+        if (isSupplierUser || (curMode === 'kirana' && kiranaOffHere && !isAdminUser && displaySuppliers.length === 0)) {
             quickStrip.innerHTML = '';
             quickStrip.classList.add('hidden');
         } else {
             quickStrip.classList.remove('hidden');
             const activeFKey = state.activeSupplierFilter ? window.getCanonicalStoreKey(state.activeSupplierFilter) : '';
-            const allChipActive = !state.activeSupplierFilter;
-            const storeChips = displaySuppliers.map(sup => {
-                const rawCName = sup.supplier_company_name || sup.full_name || sup.username;
-                const cName = window.formatDisplayStoreName(rawCName, sup);
-                const st = window.getStoreType(sup);
-                const icon = st === 'direct' ? '⚡' : (st === 'kirana' ? '🛒' : (st === 'both' ? '🏪' : '🍽️'));
-                const chipKey = window.getCanonicalStoreKey(sup);
-                const isSel = !allChipActive && activeFKey === chipKey;
-                const safeArg = String(sup.id || sup.username || rawCName).replace(/'/g, "\\'");
-                return `<button type="button" class="quick-store-chip ${isSel ? 'active' : ''}" onclick="filterByRestaurant('${safeArg}')">${icon} ${cName}</button>`;
+            const activeBudget = Number(state.activeBudgetFilter || 0);
+            const allChipActive = !state.activeSupplierFilter && !activeBudget;
+            const budgetBadgesHtml = [
+                { price: 199, variant: 'yellow' },
+                { price: 299, variant: 'red' },
+                { price: 399, variant: 'yellow' }
+            ].map(b => {
+                const isBActive = activeBudget === b.price;
+                return `<button type="button" class="quick-budget-burst quick-budget-${b.variant} ${isBActive ? 'active' : ''}" onclick="window.toggleBudgetOfferFilter(${b.price})" title="Show items under ₹${b.price}"><span class="budget-under-lbl">UNDER</span><span class="budget-price-lbl">₹${b.price}</span></button>`;
             }).join('');
-            quickStrip.innerHTML = `<button type="button" class="quick-store-chip ${allChipActive ? 'active' : ''}" onclick="clearRestaurantFilter()">✨ All Stores</button>${storeChips}`;
+            const storeChips = displaySuppliers
+                .filter(sup => {
+                    const st = window.getStoreType(sup);
+                    const cLow = String(sup.supplier_company_name || sup.full_name || sup.username || '').trim().toLowerCase();
+                    if (st === 'direct') return false;
+                    if (['dropzyy', 'dropzyy direct mandi', 'dropzyy direct', 'dropzyy mandi', 'dropzyymandi'].includes(cLow)) return false;
+                    return true;
+                })
+                .map(sup => {
+                    const rawCName = sup.supplier_company_name || sup.full_name || sup.username;
+                    const cName = window.formatDisplayStoreName(rawCName, sup);
+                    const st = window.getStoreType(sup);
+                    const icon = st === 'kirana' ? '🛒' : (st === 'both' ? '🏪' : '🍽️');
+                    const chipKey = window.getCanonicalStoreKey(sup);
+                    const isSel = !state.activeSupplierFilter ? false : activeFKey === chipKey;
+                    const safeArg = String(sup.id || sup.username || rawCName).replace(/'/g, "\\'");
+                    return `<button type="button" class="quick-store-chip ${isSel ? 'active' : ''}" onclick="filterByRestaurant('${safeArg}')">${icon} ${cName}</button>`;
+                }).join('');
+            quickStrip.innerHTML = `<button type="button" class="quick-store-chip ${allChipActive ? 'active' : ''}" onclick="clearRestaurantFilter()">✨ All Stores</button>${budgetBadgesHtml}${storeChips}`;
         }
     }
 
@@ -4019,9 +4038,25 @@ window.filterByRestaurant = function(idOrUsername) {
 
 window.clearRestaurantFilter = function() {
     state.activeSupplierFilter = null;
+    state.activeBudgetFilter = null;
     renderRestaurants();
     renderProducts();
     renderCategoryPills();
+};
+
+window.toggleBudgetOfferFilter = function(maxPrice) {
+    const cleanVal = Number(maxPrice) || 0;
+    if (!cleanVal) return;
+    const nextVal = (Number(state.activeBudgetFilter) === cleanVal) ? null : cleanVal;
+    state.activeBudgetFilter = nextVal;
+    state.activeShelfFilter = null;
+    renderRestaurants();
+    renderProducts();
+    renderCategoryPills();
+    if (nextVal) {
+        const pSec = document.getElementById('productsSection');
+        if (pSec) pSec.scrollIntoView({ behavior: 'smooth' });
+    }
 };
 
 window.renderStealDealsShelf = function() {
@@ -4217,6 +4252,7 @@ window.renderGroceryShowcases = function() {
         state.storeMode === 'kirana' &&
         !isSupplierUser &&
         !state.activeSupplierFilter &&
+        !state.activeBudgetFilter &&
         !state.searchQuery.trim() &&
         state.activeCategory === 'all' &&
         !state.activeSubcategoryFilter &&
@@ -4401,6 +4437,12 @@ function renderProducts() {
             if (priceVal > 250) return false;
         }
 
+        // Quick Budget Offer Filter (Under ₹199 / ₹299 / ₹399)
+        if (state.activeBudgetFilter) {
+            const budgetMax = Number(state.activeBudgetFilter) || 0;
+            if (budgetMax > 0 && (Number(p.price) || 0) > budgetMax) return false;
+        }
+
         return true;
     });
 
@@ -4472,6 +4514,8 @@ function renderProducts() {
     } else if (state.activeSubcategoryFilter) {
         const modeLbl = state.storeMode === 'kirana' ? 'Grocery' : (state.storeMode === 'food' ? 'Food' : 'Store');
         productCountText.textContent = `${state.activeSubcategoryFilter.label}: Showing ${filtered.length} ${modeLbl} item${filtered.length === 1 ? '' : 's'}`;
+    } else if (state.activeBudgetFilter) {
+        productCountText.textContent = `Under ₹${state.activeBudgetFilter}: Showing ${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
     } else {
         productCountText.textContent = `Showing ${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
     }
@@ -4481,7 +4525,7 @@ function renderProducts() {
         backCatBtn.classList.toggle('hidden', !(state.activeCategory !== 'all' || state.activeSubcategoryFilter));
     }
 
-    if (state.activeCategory !== 'all' || state.searchQuery.trim() !== '' || state.activeSupplierFilter || state.activeShelfFilter || state.activeSubcategoryFilter) {
+    if (state.activeCategory !== 'all' || state.searchQuery.trim() !== '' || state.activeSupplierFilter || state.activeShelfFilter || state.activeSubcategoryFilter || state.activeBudgetFilter) {
         resetFilterBtn.classList.remove('hidden');
     } else {
         resetFilterBtn.classList.add('hidden');
@@ -6279,7 +6323,7 @@ window.openProfileAddressModal = function() {
     }
 
     const saved = (typeof getSavedUserAddress === 'function' ? getSavedUserAddress(state.currentUser.username) : null) || state.currentUser.address || {};
-    const fullName = saved.fullName || state.currentUser.full_name || '';
+    const fullName = state.currentUser.full_name || saved.fullName || '';
     const phone = saved.phone || state.currentUser.phone || '';
     const streetAddress = saved.streetAddress || saved.street_address || state.currentUser.street_address || '';
     const city = saved.city || state.currentUser.city || '';
@@ -12720,6 +12764,7 @@ function setupEventListeners() {
         state.activeCategory = 'all';
         state.activeShelfFilter = null;
         state.activeSubcategoryFilter = null;
+        state.activeBudgetFilter = null;
         state.searchQuery = '';
         state.sortBy = 'popular';
         if (searchInput) searchInput.value = '';
@@ -25461,6 +25506,7 @@ window.handleFlashSaleClick = function() {
         state.activeCategory = 'all';
         state.activeShelfFilter = null;
         state.activeSubcategoryFilter = null;
+        state.activeBudgetFilter = null;
         state.searchQuery = '';
         if (typeof renderCategoryPills === 'function') renderCategoryPills();
         if (typeof renderProducts === 'function') renderProducts();

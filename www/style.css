@@ -6994,6 +6994,62 @@ body:has(.modal-overlay.active, .cart-overlay.active, .cart-drawer.active, .ai-d
     color: #065F46;
     box-shadow: 0 1px 5px rgba(5, 150, 105, 0.2);
 }
+.quick-budget-burst {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 68px;
+    height: 36px;
+    padding: 3px 11px;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
+    line-height: 1;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+    clip-path: polygon(
+        50% 0%, 60% 5%, 71% 2%, 79% 9%, 90% 10%, 93% 21%, 100% 30%, 96% 42%,
+        100% 54%, 95% 66%, 98% 78%, 89% 86%, 84% 96%, 72% 94%, 62% 100%, 50% 95%,
+        38% 100%, 28% 94%, 16% 96%, 11% 86%, 2% 78%, 5% 66%, 0% 54%, 4% 42%,
+        0% 30%, 7% 21%, 10% 10%, 21% 9%, 29% 2%, 40% 5%
+    );
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+}
+.quick-budget-burst:hover {
+    transform: translateY(-1px) scale(1.03);
+    filter: brightness(1.04);
+}
+.quick-budget-yellow {
+    background: linear-gradient(135deg, #FACC15 0%, #F59E0B 100%);
+}
+.quick-budget-red {
+    background: linear-gradient(135deg, #EF4444 0%, #DC2626 100%);
+}
+.quick-budget-burst .budget-under-lbl {
+    font-size: 0.56rem;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: #FFFFFF;
+    text-shadow: -1px -1px 0 #1E293B, 1px -1px 0 #1E293B, -1px 1px 0 #1E293B, 1px 1px 0 #1E293B;
+    line-height: 1.05;
+}
+.quick-budget-burst .budget-price-lbl {
+    font-size: 0.84rem;
+    font-weight: 900;
+    letter-spacing: -0.2px;
+    color: #FFFFFF;
+    text-shadow: -1.2px -1.2px 0 #0F172A, 1.2px -1.2px 0 #0F172A, -1.2px 1.2px 0 #0F172A, 1.2px 1.2px 0 #0F172A;
+    line-height: 1.05;
+}
+.quick-budget-burst.active {
+    transform: scale(1.06);
+    outline: 2.5px solid #065F46;
+    outline-offset: 1px;
+    box-shadow: 0 3px 10px rgba(6, 95, 70, 0.35);
+}
 .store-type-badge {
     position: absolute;
     top: 10px;
