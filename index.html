@@ -24,7 +24,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=7.5">
+    <link rel="stylesheet" href="style.css?v=7.6">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -1557,6 +1557,14 @@
                     <span class="admin-tool-text">
                         <strong>Data Analytics</strong>
                         <small>Sales, ratings, feedback &amp; best sellers</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminCommissionProfitBtn" onclick="openDataAnalyticsModal('commission_profit')">
+                    <span class="admin-tool-icon tool-amber"><i class="fa-solid fa-sack-dollar"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Commission &amp; Profit</strong>
+                        <small>5% profit Day/Week/Month/Yr</small>
                     </span>
                 </button>
 
@@ -3886,6 +3894,98 @@
         </div>
 
         <div class="modal-body" style="height: calc(100% - 70px); overflow-y: auto; padding-right: 4px;">
+            <!-- ===== 0. DROPZYY 5% COMMISSION & PROFIT TRACKER (DAY / WEEK / MONTH / YEAR) ===== -->
+            <div id="adminCommissionProfitSection" class="comm-profit-card">
+                <div class="comm-profit-header">
+                    <div>
+                        <h3 style="margin: 0; font-size: 1.08rem; color: #064E3B; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <i class="fa-solid fa-sack-dollar" style="color: #059669; font-size: 1.2rem;"></i>
+                            <span>Dropzyy Commission &amp; Profit Tracker</span>
+                            <span id="commRatePill" class="badge" style="background: #059669; color: #FFF; font-size: 0.72rem; padding: 3px 9px; border-radius: 999px; font-weight: 800;">5% PROFIT</span>
+                        </h3>
+                        <span style="font-size: 0.78rem; color: #047857;">Track Dropzyy profit across total order money — Day-wise, Week-wise, Month-wise &amp; Year-wise</span>
+                    </div>
+                    <div class="comm-controls-row">
+                        <label class="comm-inline-field" title="Profit percentage margin">
+                            <span>Profit %</span>
+                            <input type="number" id="commProfitPctInput" min="0.1" max="90" step="0.5" value="5" onchange="window.loadCommissionProfitAnalytics(false)">
+                        </label>
+                        <select id="commCalcBasisSelect" onchange="window.loadCommissionProfitAnalytics(false)" class="comm-select">
+                            <option value="percent_of_total">Basis: % of Order Total</option>
+                            <option value="markup_included">Basis: Extract +5% Markup Share</option>
+                        </select>
+                        <select id="commOrderScopeSelect" onchange="window.loadCommissionProfitAnalytics(false)" class="comm-select">
+                            <option value="active">Orders: Excl. Cancelled</option>
+                            <option value="delivered_only">Orders: Delivered Only</option>
+                        </select>
+                        <select id="commStoreScopeSelect" onchange="window.loadCommissionProfitAnalytics(false)" class="comm-select">
+                            <option value="all">Stores: All (Kirana + Food)</option>
+                            <option value="kirana">Stores: Dropzyy Kirana</option>
+                            <option value="food">Stores: Restaurants Only</option>
+                        </select>
+                        <button type="button" class="btn btn-secondary btn-sm" id="saveCommConfigBtn" onclick="window.saveCommissionProfitSettings()" style="font-weight: 700;">
+                            <i class="fa-solid fa-floppy-disk"></i> Save %
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="window.exportCommissionProfitCSV()" style="font-weight: 800;">
+                            <i class="fa-solid fa-file-arrow-down"></i> Export Report
+                        </button>
+                    </div>
+                </div>
+
+                <div class="comm-kpi-grid">
+                    <div class="comm-kpi-box kpi-green">
+                        <div class="comm-kpi-lbl">TODAY PROFIT</div>
+                        <div class="comm-kpi-val" id="commKpiTodayVal">₹0</div>
+                        <small id="commKpiTodaySub">On ₹0 orders (0 orders)</small>
+                    </div>
+                    <div class="comm-kpi-box kpi-blue">
+                        <div class="comm-kpi-lbl">THIS WEEK PROFIT</div>
+                        <div class="comm-kpi-val" id="commKpiWeekVal">₹0</div>
+                        <small id="commKpiWeekSub">On ₹0 orders (0 orders)</small>
+                    </div>
+                    <div class="comm-kpi-box kpi-amber">
+                        <div class="comm-kpi-lbl">THIS MONTH PROFIT</div>
+                        <div class="comm-kpi-val" id="commKpiMonthVal">₹0</div>
+                        <small id="commKpiMonthSub">On ₹0 orders (0 orders)</small>
+                    </div>
+                    <div class="comm-kpi-box kpi-purple">
+                        <div class="comm-kpi-lbl">THIS YEAR PROFIT</div>
+                        <div class="comm-kpi-val" id="commKpiYearVal">₹0</div>
+                        <small id="commKpiYearSub">On ₹0 orders (0 orders)</small>
+                    </div>
+                </div>
+
+                <div class="comm-tabs-bar">
+                    <button type="button" class="comm-tab-btn" id="commTab_day" onclick="window.setCommissionGranularity('day')"><i class="fa-solid fa-calendar-day"></i> Day-Wise</button>
+                    <button type="button" class="comm-tab-btn" id="commTab_week" onclick="window.setCommissionGranularity('week')"><i class="fa-solid fa-calendar-week"></i> Week-Wise</button>
+                    <button type="button" class="comm-tab-btn active" id="commTab_month" onclick="window.setCommissionGranularity('month')"><i class="fa-solid fa-calendar-days"></i> Month-Wise</button>
+                    <button type="button" class="comm-tab-btn" id="commTab_year" onclick="window.setCommissionGranularity('year')"><i class="fa-solid fa-chart-column"></i> Year-Wise</button>
+                </div>
+
+                <div class="comm-split-grid">
+                    <div style="background: #FFFFFF; border: 1px solid #BBF7D0; border-radius: 12px; padding: 14px;">
+                        <div id="commChartTitle" style="font-size: 0.86rem; font-weight: 800; color: #064E3B; margin-bottom: 10px;">Monthly Profit Trend (₹)</div>
+                        <div style="height: 220px; position: relative;">
+                            <canvas id="analyticsCommissionChartCanvas"></canvas>
+                        </div>
+                    </div>
+                    <div style="background: #FFFFFF; border: 1px solid #BBF7D0; border-radius: 12px; padding: 14px; overflow-x: auto; max-height: 280px;">
+                        <table style="width: 100%; border-collapse: collapse; font-size: 0.82rem; text-align: left; min-width: 440px;">
+                            <thead>
+                                <tr style="background: #ECFDF5; border-bottom: 2px solid #A7F3D0;">
+                                    <th style="padding: 8px 10px; color: #065F46;">Period</th>
+                                    <th style="padding: 8px 10px; color: #065F46;">Orders</th>
+                                    <th style="padding: 8px 10px; color: #065F46;">Total Order ₹</th>
+                                    <th style="padding: 8px 10px; color: #065F46;">Base / Vendor ₹</th>
+                                    <th style="padding: 8px 10px; color: #065F46;">Profit ₹</th>
+                                </tr>
+                            </thead>
+                            <tbody id="commissionBreakdownTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
             <!-- 🗓️ Global Date Range Filter Toolbar -->
             <div style="background: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 12px 16px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -4886,7 +4986,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.38"></script>
+    <script src="app.js?v=8.39"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

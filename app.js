@@ -18460,7 +18460,7 @@ if (typeof window !== 'undefined') {
     }, 800);
 }
 
-window.openDataAnalyticsModal = async function() {
+window.openDataAnalyticsModal = async function(focusSection = '') {
     closeModals();
     const overlay = document.getElementById('dataAnalyticsOverlay');
     const modal = document.getElementById('dataAnalyticsModal');
@@ -18469,9 +18469,17 @@ window.openDataAnalyticsModal = async function() {
         modal.classList.add('active');
     }
 
-    await fetchOrdersFromAPI();
-    await window.fetchDeliverySettingsFromAPI();
+    await Promise.allSettled([
+        fetchOrdersFromAPI(),
+        window.fetchDeliverySettingsFromAPI(),
+        typeof window.loadCommissionProfitAnalytics === 'function' ? window.loadCommissionProfitAnalytics(true) : Promise.resolve()
+    ]);
     renderDataAnalyticsDashboard();
+    if (focusSection === 'commission_profit') {
+        setTimeout(() => {
+            document.getElementById('adminCommissionProfitSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+    }
 };
 
 window.closeDataAnalyticsModal = function() {
@@ -18482,8 +18490,11 @@ window.closeDataAnalyticsModal = function() {
 };
 
 window.refreshAnalyticsCharts = async function() {
-    await fetchOrdersFromAPI();
-    await window.fetchDeliverySettingsFromAPI();
+    await Promise.allSettled([
+        fetchOrdersFromAPI(),
+        window.fetchDeliverySettingsFromAPI(),
+        typeof window.loadCommissionProfitAnalytics === 'function' ? window.loadCommissionProfitAnalytics(false) : Promise.resolve()
+    ]);
     renderDataAnalyticsDashboard();
     showToast('📊 Live Analytics Dashboard Refreshed!', 'success');
 };
@@ -26361,6 +26372,215 @@ window.handleUndoBulkPrice = async function() {
     } finally {
         await window.refreshBulkUndoStatus();
     }
+};
+
+
+// ==============================================================================
+// 💰 ADMIN 5% COMMISSION & PROFIT TRACKER (DAY / WEEK / MONTH / YEAR)
+// ==============================================================================
+window._commissionAnalyticsState = {
+    granularity: 'month',
+    lastData: null,
+    chartInstance: null
+};
+
+function _fmtInrClean(val) {
+    const num = Number(val || 0);
+    return `₹${num.toLocaleString('en-IN', { minimumFractionDigits: num % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+}
+
+window.setCommissionGranularity = function(gran) {
+    const clean = ['day', 'week', 'month', 'year'].includes(gran) ? gran : 'month';
+    window._commissionAnalyticsState.granularity = clean;
+    ['day', 'week', 'month', 'year'].forEach(g => {
+        document.getElementById(`commTab_${g}`)?.classList.toggle('active', g === clean);
+    });
+    window.loadCommissionProfitAnalytics(false);
+};
+
+window.loadCommissionProfitAnalytics = async function(syncInputsFromServer = false) {
+    const token = sessionStorage.getItem('dropzyy_auth_token')
+        || localStorage.getItem('dropzyy_auth_token')
+        || (state.currentUser ? (state.currentUser.access_token || state.currentUser.token) : '')
+        || '';
+    if (!token) return null;
+
+    const pctEl = document.getElementById('commProfitPctInput');
+    const basisEl = document.getElementById('commCalcBasisSelect');
+    const ordEl = document.getElementById('commOrderScopeSelect');
+    const storeEl = document.getElementById('commStoreScopeSelect');
+    const gran = window._commissionAnalyticsState.granularity || 'month';
+
+    const params = new URLSearchParams({ granularity: gran });
+    if (!syncInputsFromServer) {
+        const pctVal = parseFloat(pctEl?.value || '5');
+        if (!Number.isNaN(pctVal) && pctVal > 0) params.set('profit_percent', String(pctVal));
+        if (basisEl?.value) params.set('calc_basis', basisEl.value);
+        if (ordEl?.value) params.set('order_scope', ordEl.value);
+        if (storeEl?.value) params.set('store_scope', storeEl.value);
+    }
+
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/analytics/commission-profit?${params.toString()}`, {
+            headers: { 'Authorization': `Bearer ${token}`, 'Cache-Control': 'no-cache' }
+        }, 12000);
+        if (!res || !res.ok) return null;
+        const data = await res.json();
+        window._commissionAnalyticsState.lastData = data;
+        if (syncInputsFromServer && data.config) {
+            if (pctEl) pctEl.value = String(data.config.profit_percent ?? 5);
+            if (basisEl) basisEl.value = data.config.calc_basis || 'percent_of_total';
+            if (ordEl) ordEl.value = data.config.order_scope || 'active';
+            if (storeEl) storeEl.value = data.config.store_scope || 'all';
+        }
+        window.renderCommissionProfitSection(data);
+        return data;
+    } catch (err) {
+        console.warn('[COMMISSION ANALYTICS NOTICE]:', err);
+        return null;
+    }
+};
+
+window.renderCommissionProfitSection = function(data) {
+    if (!data) return;
+    const cfg = data.config || { profit_percent: 5 };
+    const pct = Number(cfg.profit_percent || 5);
+    const pill = document.getElementById('commRatePill');
+    if (pill) pill.textContent = `${pct}% PROFIT`;
+
+    const kpi = data.kpi || {};
+    const bindKpi = (idVal, idSub, slot) => {
+        const s = slot || { orders: 0, order_money: 0, profit: 0 };
+        const vEl = document.getElementById(idVal);
+        const sEl = document.getElementById(idSub);
+        if (vEl) vEl.textContent = _fmtInrClean(s.profit);
+        if (sEl) sEl.textContent = `On ${_fmtInrClean(s.order_money)} (${s.orders || 0} orders)`;
+    };
+    bindKpi('commKpiTodayVal', 'commKpiTodaySub', kpi.today);
+    bindKpi('commKpiWeekVal', 'commKpiWeekSub', kpi.week);
+    bindKpi('commKpiMonthVal', 'commKpiMonthSub', kpi.month);
+    bindKpi('commKpiYearVal', 'commKpiYearSub', kpi.year);
+
+    const gran = data.granularity || window._commissionAnalyticsState.granularity || 'month';
+    const titleEl = document.getElementById('commChartTitle');
+    if (titleEl) {
+        const labels = { day: 'Daily Profit Trend (₹)', week: 'Weekly Profit Trend (₹)', month: 'Monthly Profit Trend (₹)', year: 'Yearly Profit Trend (₹)' };
+        titleEl.textContent = labels[gran] || 'Profit Trend (₹)';
+    }
+
+    const rows = Array.isArray(data.rows) ? data.rows : [];
+    const escFn = window._escapeSlotHtml || (v => String(v || '').replace(/[&<>"']/g, ''));
+    const tbody = document.getElementById('commissionBreakdownTableBody');
+    if (tbody) {
+        if (rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="padding:18px;text-align:center;color:#64748B;">No matching orders recorded yet for this filter.</td></tr>';
+        } else {
+            tbody.innerHTML = rows.map(r => `
+                <tr style="border-bottom: 1px solid #F1F5F9;">
+                    <td style="padding: 8px 10px; font-weight: 800; color: #0F172A;">${escFn(r.label)}</td>
+                    <td style="padding: 8px 10px;">${Number(r.orders || 0)}</td>
+                    <td style="padding: 8px 10px; font-weight: 700;">${_fmtInrClean(r.order_money)}</td>
+                    <td style="padding: 8px 10px; color: #475569;">${_fmtInrClean(r.base_cost)}</td>
+                    <td style="padding: 8px 10px;"><span class="comm-profit-pill">+${_fmtInrClean(r.profit)}</span></td>
+                </tr>
+            `).join('');
+        }
+    }
+
+    const canvas = document.getElementById('analyticsCommissionChartCanvas');
+    if (canvas && typeof Chart !== 'undefined') {
+        if (window._commissionAnalyticsState.chartInstance) {
+            window._commissionAnalyticsState.chartInstance.destroy();
+        }
+        const chrono = [...rows].slice(0, 14).reverse();
+        window._commissionAnalyticsState.chartInstance = new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: chrono.length ? chrono.map(r => r.label) : ['No Data'],
+                datasets: [{
+                    label: `Dropzyy ${pct}% Profit (₹)`,
+                    data: chrono.length ? chrono.map(r => Number(r.profit || 0)) : [0],
+                    backgroundColor: '#059669',
+                    borderRadius: 6,
+                    maxBarThickness: 40
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+    }
+};
+
+window.saveCommissionProfitSettings = async function() {
+    const token = sessionStorage.getItem('dropzyy_auth_token')
+        || localStorage.getItem('dropzyy_auth_token')
+        || (state.currentUser ? (state.currentUser.access_token || state.currentUser.token) : '')
+        || '';
+    const pct = parseFloat(document.getElementById('commProfitPctInput')?.value || '5');
+    const basis = document.getElementById('commCalcBasisSelect')?.value || 'percent_of_total';
+    const orderScope = document.getElementById('commOrderScopeSelect')?.value || 'active';
+    const storeScope = document.getElementById('commStoreScopeSelect')?.value || 'all';
+    const btn = document.getElementById('saveCommConfigBtn');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/analytics/commission-config`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            },
+            body: JSON.stringify({
+                profit_percent: Number.isNaN(pct) ? 5 : pct,
+                calc_basis: basis,
+                order_scope: orderScope,
+                store_scope: storeScope
+            })
+        }, 10000);
+        if (res && res.ok) {
+            showToast(`✅ Saved Dropzyy Profit setting (${pct}%)!`, 'success');
+            await window.loadCommissionProfitAnalytics(false);
+        } else {
+            showToast('Could not save Commission config.', 'error');
+        }
+    } catch (_) {
+        showToast('Network error saving Commission config.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
+window.exportCommissionProfitCSV = function() {
+    const data = window._commissionAnalyticsState.lastData;
+    const rows = (data && Array.isArray(data.rows)) ? data.rows : [];
+    if (rows.length === 0) {
+        showToast('No profit records to export for this filter.', 'info');
+        return;
+    }
+    const pct = (data && data.config && data.config.profit_percent) || 5;
+    const gran = (data && data.granularity) || 'month';
+    const csvLines = [
+        `Period (${gran}),Orders,Total Order Money (INR),Vendor/Base Cost (INR),Dropzyy ${pct}% Profit (INR)`
+    ];
+    rows.forEach(r => {
+        const safeLbl = `"${String(r.label || '').replace(/"/g, '""')}"`;
+        csvLines.push(`${safeLbl},${r.orders || 0},${Number(r.order_money || 0).toFixed(2)},${Number(r.base_cost || 0).toFixed(2)},${Number(r.profit || 0).toFixed(2)}`);
+    });
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Dropzyy_${pct}pct_Profit_${gran}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`📄 Exported ${gran}-wise Commission Profit CSV!`, 'success');
 };
 
 

@@ -12661,3 +12661,272 @@ def undo_last_bulk_price_adjustment(
         "restored_count": len(sql_updates_by_id),
         "reverted_summary": old_summary,
     }
+
+
+# ==============================================================================
+# 💰 ADMIN COMMISSION & PROFIT TRACKER (DAY / WEEK / MONTH / YEAR IN IST)
+# ==============================================================================
+_COMMISSION_CFG_FLAG_KEY = "commission_profit_config"
+_DEFAULT_COMMISSION_CFG: Dict[str, Any] = {
+    "profit_percent": 5.0,
+    "calc_basis": "percent_of_total",   # percent_of_total | markup_included
+    "order_scope": "active",            # active (excl. cancelled/rejected) | delivered_only
+    "store_scope": "all",               # all | kirana | food
+    "updated_at": None,
+}
+_COMMISSION_EXCLUDED_STATUSES = {"cancelled", "canceled", "rejected", "refunded"}
+
+
+def _normalize_commission_cfg(raw: Any) -> Dict[str, Any]:
+    src = raw if isinstance(raw, dict) else {}
+    try:
+        pct = float(src.get("profit_percent", 5.0))
+    except (TypeError, ValueError):
+        pct = 5.0
+    pct = max(0.1, min(90.0, round(pct, 2)))
+    basis = str(src.get("calc_basis") or "percent_of_total").strip().lower()
+    if basis not in ("percent_of_total", "markup_included"):
+        basis = "percent_of_total"
+    o_scope = str(src.get("order_scope") or "active").strip().lower()
+    if o_scope not in ("active", "delivered_only"):
+        o_scope = "active"
+    s_scope = str(src.get("store_scope") or "all").strip().lower()
+    if s_scope not in ("all", "kirana", "food"):
+        s_scope = "all"
+    return {
+        "profit_percent": pct,
+        "calc_basis": basis,
+        "order_scope": o_scope,
+        "store_scope": s_scope,
+        "updated_at": src.get("updated_at") or None,
+    }
+
+
+def _parse_order_ist_datetime(raw_date: Any, fallback_created_at: Any = None) -> Optional[datetime.datetime]:
+    """Parse stored order timestamp cleanly into IST datetime."""
+    ist_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+    utc_tz = datetime.timezone.utc
+    for candidate in (raw_date, fallback_created_at):
+        if candidate is None:
+            continue
+        if isinstance(candidate, datetime.datetime):
+            dt = candidate
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=utc_tz)
+            return dt.astimezone(ist_tz)
+        s = str(candidate).strip()
+        if not s:
+            continue
+        try:
+            iso_s = s[:-1] + "+00:00" if s.endswith("Z") else s
+            dt = datetime.datetime.fromisoformat(iso_s)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=ist_tz if "T" not in s else utc_tz)
+            return dt.astimezone(ist_tz)
+        except Exception:
+            pass
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d %b %Y", "%b %d, %Y"):
+            try:
+                return datetime.datetime.strptime(s[:20], fmt).replace(tzinfo=ist_tz)
+            except Exception:
+                continue
+    return None
+
+
+def _compute_order_scope_amount(order_dict: Dict[str, Any], store_scope: str) -> float:
+    total_val = max(0.0, float(order_dict.get("total") or 0.0))
+    if store_scope == "all":
+        return total_val
+    items = order_dict.get("items") if isinstance(order_dict.get("items"), list) else []
+    if not items:
+        return 0.0
+    scoped_sum = 0.0
+    all_match = True
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        it_id = str(it.get("id") or "")
+        s_comp = str(it.get("supplier_company_name") or "").strip()
+        s_name = str(it.get("supplier_name") or it.get("supplierName") or "").strip()
+        cat_low = str(it.get("category") or "").strip().lower()
+        is_kirana = bool(
+            _is_direct_mandi_product_record(it_id, s_comp, s_name)
+            or it.get("is_parchi")
+            or it_id == "kirana_parchi"
+            or it_id.startswith("kirana_parchi__")
+            or it_id.startswith("km_")
+            or (cat_low in _BULK_KIRANA_CATS)
+        )
+        matches = is_kirana if store_scope == "kirana" else (not is_kirana)
+        if matches:
+            qty = max(1, int(it.get("qty") or it.get("quantity") or 1))
+            scoped_sum += max(0.0, float(it.get("price") or 0.0)) * qty
+        else:
+            all_match = False
+    if all_match and total_val > 0:
+        return total_val
+    return round(scoped_sum, 2)
+
+
+def _compute_commission_profit_amount(amount: float, pct: float, calc_basis: str) -> float:
+    if amount <= 0 or pct <= 0:
+        return 0.0
+    if calc_basis == "markup_included":
+        return round(amount * (pct / (100.0 + pct)), 2)
+    return round(amount * (pct / 100.0), 2)
+
+
+@app.put("/api/admin/analytics/commission-config")
+def save_admin_commission_config(
+    payload: schemas.CommissionConfigUpdate,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    """Persist Admin Dropzyy commission/profit percentage and calculation preferences."""
+    clean = _normalize_commission_cfg(payload.model_dump())
+    return _save_platform_json_setting(_COMMISSION_CFG_FLAG_KEY, clean, db)
+
+
+@app.get("/api/admin/analytics/commission-profit")
+def get_admin_commission_profit_analytics(
+    response: Response,
+    profit_percent: Optional[float] = Query(None, ge=0.1, le=90.0),
+    calc_basis: Optional[str] = Query(None),
+    order_scope: Optional[str] = Query(None),
+    store_scope: Optional[str] = Query(None),
+    granularity: str = Query("month"),
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    """Compute Dropzyy commission & profit summary (Today/Week/Month/Year + Day/Week/Month/Year breakdown)."""
+    response.headers.update(_NO_CACHE_HEADERS)
+    saved_doc = _load_platform_json_setting(_COMMISSION_CFG_FLAG_KEY, db)
+    cfg = _normalize_commission_cfg(saved_doc if isinstance(saved_doc, dict) else _DEFAULT_COMMISSION_CFG)
+
+    eff_pct = max(0.1, min(90.0, round(float(profit_percent), 2))) if profit_percent is not None else cfg["profit_percent"]
+    eff_basis = (
+        calc_basis.strip().lower()
+        if calc_basis and calc_basis.strip().lower() in ("percent_of_total", "markup_included")
+        else cfg["calc_basis"]
+    )
+    eff_order_scope = (
+        order_scope.strip().lower()
+        if order_scope and order_scope.strip().lower() in ("active", "delivered_only")
+        else cfg["order_scope"]
+    )
+    eff_store_scope = (
+        store_scope.strip().lower()
+        if store_scope and store_scope.strip().lower() in ("all", "kirana", "food")
+        else cfg["store_scope"]
+    )
+    gran = granularity.strip().lower() if granularity.strip().lower() in ("day", "week", "month", "year") else "month"
+
+    raw_orders: List[Dict[str, Any]] = []
+    if mongo_db.is_mongo_active():
+        try:
+            m_orders = mongo_db.mongo_get_all_orders()
+            if isinstance(m_orders, list):
+                raw_orders = m_orders
+        except Exception as exc:
+            print(f"[COMMISSION MONGO ERR]: {exc}")
+
+    if not raw_orders:
+        for o in db.query(models.Order).order_by(models.Order.created_at.desc()).all():
+            raw_orders.append({
+                "id": o.id,
+                "date": o.date,
+                "created_at": o.created_at,
+                "status": o.status,
+                "total": o.total,
+                "items": json.loads(o.items_json) if o.items_json else [],
+            })
+
+    now_ist = grocery_slots_engine.get_ist_now()
+    today_key = now_ist.strftime("%Y-%m-%d")
+    cur_week_mon = (now_ist.date() - datetime.timedelta(days=now_ist.weekday())).strftime("%Y-%m-%d")
+    cur_month_key = now_ist.strftime("%Y-%m")
+    cur_year_key = now_ist.strftime("%Y")
+
+    kpi = {
+        "today": {"orders": 0, "order_money": 0.0, "profit": 0.0},
+        "week": {"orders": 0, "order_money": 0.0, "profit": 0.0},
+        "month": {"orders": 0, "order_money": 0.0, "profit": 0.0},
+        "year": {"orders": 0, "order_money": 0.0, "profit": 0.0},
+        "all_time": {"orders": 0, "order_money": 0.0, "profit": 0.0},
+    }
+
+    buckets: Dict[str, Dict[str, Dict[str, Any]]] = {"day": {}, "week": {}, "month": {}, "year": {}}
+
+    for o in raw_orders:
+        st_low = str(o.get("status") or "Placed").strip().lower()
+        if eff_order_scope == "delivered_only":
+            if st_low != "delivered":
+                continue
+        elif st_low in _COMMISSION_EXCLUDED_STATUSES:
+            continue
+
+        amt = _compute_order_scope_amount(o, eff_store_scope)
+        if amt <= 0:
+            continue
+
+        dt_ist = _parse_order_ist_datetime(o.get("date"), o.get("created_at")) or now_ist
+        profit = _compute_commission_profit_amount(amt, eff_pct, eff_basis)
+
+        day_k = dt_ist.strftime("%Y-%m-%d")
+        day_lbl = dt_ist.strftime("%d %b %Y")
+        wk_mon = dt_ist.date() - datetime.timedelta(days=dt_ist.weekday())
+        wk_sun = wk_mon + datetime.timedelta(days=6)
+        wk_k = wk_mon.strftime("%Y-%m-%d")
+        wk_lbl = f"{wk_mon.strftime('%d %b')} – {wk_sun.strftime('%d %b %Y')}"
+        mon_k = dt_ist.strftime("%Y-%m")
+        mon_lbl = dt_ist.strftime("%b %Y")
+        yr_k = dt_ist.strftime("%Y")
+        yr_lbl = yr_k
+
+        for kpi_slot, cond in (
+            ("today", day_k == today_key),
+            ("week", wk_k == cur_week_mon),
+            ("month", mon_k == cur_month_key),
+            ("year", yr_k == cur_year_key),
+            ("all_time", True),
+        ):
+            if cond:
+                kpi[kpi_slot]["orders"] += 1
+                kpi[kpi_slot]["order_money"] = round(kpi[kpi_slot]["order_money"] + amt, 2)
+                kpi[kpi_slot]["profit"] = round(kpi[kpi_slot]["profit"] + profit, 2)
+
+        for g_name, b_key, b_lbl in (
+            ("day", day_k, day_lbl),
+            ("week", wk_k, wk_lbl),
+            ("month", mon_k, mon_lbl),
+            ("year", yr_k, yr_lbl),
+        ):
+            slot = buckets[g_name].get(b_key)
+            if not slot:
+                slot = {
+                    "key": b_key,
+                    "label": b_lbl,
+                    "orders": 0,
+                    "order_money": 0.0,
+                    "base_cost": 0.0,
+                    "profit": 0.0,
+                }
+                buckets[g_name][b_key] = slot
+            slot["orders"] += 1
+            slot["order_money"] = round(slot["order_money"] + amt, 2)
+            slot["profit"] = round(slot["profit"] + profit, 2)
+            slot["base_cost"] = round(max(0.0, slot["order_money"] - slot["profit"]), 2)
+
+    series_rows = sorted(buckets[gran].values(), key=lambda x: x["key"], reverse=True)
+    return {
+        "config": {
+            "profit_percent": eff_pct,
+            "calc_basis": eff_basis,
+            "order_scope": eff_order_scope,
+            "store_scope": eff_store_scope,
+        },
+        "granularity": gran,
+        "today_date": today_key,
+        "kpi": kpi,
+        "rows": series_rows,
+    }

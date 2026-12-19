@@ -736,3 +736,10 @@ class BulkPriceAdjustRequest(BaseModel):
     adjust_mrp_if_exceeded: bool = True
     include_offline: bool = False
 
+
+class CommissionConfigUpdate(BaseModel):
+    profit_percent: float = Field(5.0, ge=0.1, le=90.0)
+    calc_basis: str = Field("percent_of_total", max_length=32)
+    order_scope: str = Field("active", max_length=32)
+    store_scope: str = Field("all", max_length=32)
+
