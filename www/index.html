@@ -24,7 +24,7 @@
     <!-- Chart.js Library for Data Analytics Graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=7.3">
+    <link rel="stylesheet" href="style.css?v=7.4">
     <!-- EmailJS SDK & Configuration -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
@@ -1653,6 +1653,14 @@
                     <span class="admin-tool-text">
                         <strong>Flash Sale Timer</strong>
                         <small>Big Billion countdown &amp; auto-end</small>
+                    </span>
+                </button>
+
+                <button type="button" class="admin-tool-card" id="adminBudgetOffersBtn" onclick="openAdminBudgetOffersModal()">
+                    <span class="admin-tool-icon tool-amber"><i class="fa-solid fa-tags"></i></span>
+                    <span class="admin-tool-text">
+                        <strong>Budget Offers</strong>
+                        <small>Under ₹199 / ₹299 / ₹399 caps</small>
                     </span>
                 </button>
 
@@ -4870,7 +4878,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <!-- JavaScript -->
-    <script src="app.js?v=8.36"></script>
+    <script src="app.js?v=8.37"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>
@@ -5435,6 +5443,72 @@
                         <i class="fa-solid fa-bolt"></i> Save &amp; Launch Flash Sale
                     </button>
                 </div>
+            </div>
+        </form>
+    </div>
+
+    <!-- Admin Budget Offer Badges Manager Modal -->
+    <div class="modal-overlay" id="adminBudgetOffersOverlay" onclick="closeAdminBudgetOffersModal()"></div>
+    <div class="admin-modal" id="adminBudgetOffersModal" style="max-width: 680px; width: 94%; max-height: 92vh; overflow-y: auto;">
+        <div style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openAdminControlCenter()">
+                <i class="fa-solid fa-arrow-left"></i> Back to Admin Panel
+            </button>
+            <button type="button" class="close-modal-btn" onclick="closeAdminBudgetOffersModal()" title="Close" style="position: static;"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <div class="modal-header" style="margin-bottom: 14px;">
+            <h2><i class="fa-solid fa-tags" style="color: #D97706;"></i> Storefront Budget Offer Badges</h2>
+            <p>Customize the compact <strong>Under ₹199 / ₹299 / ₹399</strong> badges shown beside All Stores</p>
+        </div>
+
+        <form class="admin-form" id="adminBudgetOffersForm" onsubmit="handleSaveBudgetOffers(event)" style="background: var(--bg-secondary); padding: 16px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 14px;">
+            <div style="background: #FFFFFF; padding: 12px 14px; border-radius: 12px; border: 1.5px solid #E2E8F0; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                <div>
+                    <div style="font-weight: 800; font-size: 0.9rem; color: #0F172A; display: flex; align-items: center; gap: 8px;">
+                        <span>Budget Badges Visibility:</span>
+                        <span id="budgetAdminStatusBadge" class="badge" style="background: #DCFCE7; color: #065F46; font-weight: 800; font-size: 0.75rem; padding: 3px 9px; border-radius: 999px;">LIVE</span>
+                    </div>
+                    <small style="color: #64748B; font-size: 0.74rem; display: block; margin-top: 2px;">Products with selling price matching each badge appear automatically</small>
+                </div>
+                <label class="switch-veg" style="margin: 0;" title="Show / Hide Budget Offer Badges">
+                    <input type="checkbox" id="budgetEnabledToggle" checked onchange="updateBudgetOffersPreview()">
+                    <span class="slider-veg"></span>
+                </label>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;">
+                <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                    <span style="font-size: 0.76rem; font-weight: 800; color: #475569;">Quick Presets:</span>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="applyBudgetOfferPreset('standard')">🛒 199 / 299 / 399</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="applyBudgetOfferPreset('mega')">🔥 99 / 199 / 499</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="applyBudgetOfferPreset('pocket')">⚡ 49 / 99 / 149</button>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" onclick="addBudgetTierRow()" id="addBudgetTierBtn" style="font-weight: 800;">
+                    <i class="fa-solid fa-plus"></i> Add Badge
+                </button>
+            </div>
+
+            <div class="form-group" style="margin: 0; background: #FFFFFF; padding: 10px 12px; border-radius: 10px; border: 1px solid #E2E8F0;">
+                <label for="budgetBandModeSelect" style="font-size: 0.8rem; font-weight: 800; color: #334155; margin-bottom: 5px; display: block;">How Products Match Each Budget Badge:</label>
+                <select id="budgetBandModeSelect" class="admin-select" onchange="updateBudgetOffersPreview()">
+                    <option value="cumulative">Up to Price Cap (e.g. Under ₹299 includes all items ₹0 – ₹299)</option>
+                    <option value="range">Exact Bracket Ranges Only (e.g. ₹0–199, ₹200–299, ₹300–399)</option>
+                </select>
+            </div>
+
+            <div id="budgetOfferRowsContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
+
+            <div style="background: #FFFFFF; padding: 12px; border-radius: 12px; border: 1.5px solid #E2E8F0;">
+                <label style="display: block; font-size: 0.78rem; font-weight: 800; color: #334155; margin-bottom: 8px;"><i class="fa-solid fa-eye text-primary"></i> Live Storefront Strip Preview:</label>
+                <div id="budgetAdminPreviewStrip" class="quick-stores-strip" style="padding: 4px 2px;"></div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-secondary" onclick="closeAdminBudgetOffersModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-lg" id="budgetOffersSaveBtn">
+                    <i class="fa-solid fa-floppy-disk"></i> Save &amp; Publish Budget Badges
+                </button>
             </div>
         </form>
     </div>

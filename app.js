@@ -880,6 +880,7 @@ window.setStoreMode = function(mode, opts = {}) {
     state.activeShelfFilter = null;
     state.activeSubcategoryFilter = null;
     state.activeBudgetFilter = null;
+    state.activeBudgetMinPrice = 0;
     window._categoriesExpanded = false;
 
     if (opts.closeCategories && typeof window.closeFlipkartCategoriesView === 'function') {
@@ -1380,6 +1381,7 @@ let state = {
     activeSubcategoryFilter: null,
     activeSupplierFilter: null,
     activeBudgetFilter: null,
+    activeBudgetMinPrice: 0,
     searchQuery: '',
     sortBy: 'popular',
     promoDiscount: 0,
@@ -1591,6 +1593,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const startupTasks = [
         typeof window.fetchDeliverySettingsFromAPI === 'function' ? window.fetchDeliverySettingsFromAPI() : Promise.resolve(),
         typeof window.fetchFlashSaleConfig === 'function' ? window.fetchFlashSaleConfig() : Promise.resolve(),
+        typeof window.fetchBudgetOffersConfig === 'function' ? window.fetchBudgetOffersConfig() : Promise.resolve(),
         fetchLocationsFromAPI(),
         fetchProductsFromAPI(),
         fetchRestaurantsFromAPI(),
@@ -3132,14 +3135,22 @@ window.renderRestaurants = function() {
             const activeFKey = state.activeSupplierFilter ? window.getCanonicalStoreKey(state.activeSupplierFilter) : '';
             const activeBudget = Number(state.activeBudgetFilter || 0);
             const allChipActive = !state.activeSupplierFilter && !activeBudget;
-            const budgetBadgesHtml = [
-                { price: 199, variant: 'yellow' },
-                { price: 299, variant: 'red' },
-                { price: 399, variant: 'yellow' }
-            ].map(b => {
-                const isBActive = activeBudget === b.price;
-                return `<button type="button" class="quick-budget-burst quick-budget-${b.variant} ${isBActive ? 'active' : ''}" onclick="window.toggleBudgetOfferFilter(${b.price})" title="Show items under ₹${b.price}"><span class="budget-under-lbl">UNDER</span><span class="budget-price-lbl">₹${b.price}</span></button>`;
-            }).join('');
+            const bCfg = typeof window.getEffectiveBudgetOffersConfig === 'function'
+                ? window.getEffectiveBudgetOffersConfig()
+                : { enabled: true, band_mode: 'cumulative', tiers: [{ label: 'UNDER', max_price: 199, theme: 'yellow' }, { label: 'UNDER', max_price: 299, theme: 'red' }, { label: 'UNDER', max_price: 399, theme: 'yellow' }] };
+            const budgetBadgesHtml = (bCfg.enabled && Array.isArray(bCfg.tiers))
+                ? bCfg.tiers.map((tier, idx) => {
+                    const maxP = Number(tier.max_price) || 0;
+                    if (!maxP) return '';
+                    const minP = (bCfg.band_mode === 'range' && idx > 0) ? (Number(bCfg.tiers[idx - 1].max_price) || 0) : 0;
+                    const isBActive = activeBudget === maxP;
+                    const escFn = window._escapeSlotHtml || (v => String(v || '').replace(/[&<>"']/g, ''));
+                    const lbl = escFn(String(tier.label || 'UNDER').trim().toUpperCase() || 'UNDER');
+                    const th = ['yellow', 'red', 'emerald', 'purple'].includes(tier.theme) ? tier.theme : 'yellow';
+                    const tip = minP > 0 ? `Show items from ₹${minP + 1} to ₹${maxP}` : `Show items under ₹${maxP}`;
+                    return `<button type="button" class="quick-budget-wrap ${isBActive ? 'active' : ''}" onclick="window.toggleBudgetOfferFilter(${maxP}, ${minP})" title="${tip}"><span class="quick-budget-burst quick-budget-${th}"><span class="budget-under-lbl">${lbl}</span><span class="budget-price-lbl">₹${maxP}</span></span></button>`;
+                }).join('')
+                : '';
             const storeChips = displaySuppliers
                 .filter(sup => {
                     const st = window.getStoreType(sup);
@@ -4039,16 +4050,19 @@ window.filterByRestaurant = function(idOrUsername) {
 window.clearRestaurantFilter = function() {
     state.activeSupplierFilter = null;
     state.activeBudgetFilter = null;
+    state.activeBudgetMinPrice = 0;
     renderRestaurants();
     renderProducts();
     renderCategoryPills();
 };
 
-window.toggleBudgetOfferFilter = function(maxPrice) {
+window.toggleBudgetOfferFilter = function(maxPrice, minPrice = 0) {
     const cleanVal = Number(maxPrice) || 0;
+    const cleanMin = Number(minPrice) || 0;
     if (!cleanVal) return;
     const nextVal = (Number(state.activeBudgetFilter) === cleanVal) ? null : cleanVal;
     state.activeBudgetFilter = nextVal;
+    state.activeBudgetMinPrice = nextVal ? cleanMin : 0;
     state.activeShelfFilter = null;
     renderRestaurants();
     renderProducts();
@@ -4437,10 +4451,13 @@ function renderProducts() {
             if (priceVal > 250) return false;
         }
 
-        // Quick Budget Offer Filter (Under ₹199 / ₹299 / ₹399)
+        // Quick Budget Offer Filter (Admin Configurable Under ₹199 / ₹299 / ₹399)
         if (state.activeBudgetFilter) {
             const budgetMax = Number(state.activeBudgetFilter) || 0;
-            if (budgetMax > 0 && (Number(p.price) || 0) > budgetMax) return false;
+            const budgetMin = Number(state.activeBudgetMinPrice) || 0;
+            const pPrice = Number(p.price) || 0;
+            if (budgetMax > 0 && pPrice > budgetMax) return false;
+            if (budgetMin > 0 && pPrice <= budgetMin) return false;
         }
 
         return true;
@@ -4515,7 +4532,9 @@ function renderProducts() {
         const modeLbl = state.storeMode === 'kirana' ? 'Grocery' : (state.storeMode === 'food' ? 'Food' : 'Store');
         productCountText.textContent = `${state.activeSubcategoryFilter.label}: Showing ${filtered.length} ${modeLbl} item${filtered.length === 1 ? '' : 's'}`;
     } else if (state.activeBudgetFilter) {
-        productCountText.textContent = `Under ₹${state.activeBudgetFilter}: Showing ${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
+        const bMin = Number(state.activeBudgetMinPrice) || 0;
+        const bLbl = bMin > 0 ? `₹${bMin + 1} – ₹${state.activeBudgetFilter}` : `Under ₹${state.activeBudgetFilter}`;
+        productCountText.textContent = `${bLbl}: Showing ${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
     } else {
         productCountText.textContent = `Showing ${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
     }
@@ -12765,6 +12784,7 @@ function setupEventListeners() {
         state.activeShelfFilter = null;
         state.activeSubcategoryFilter = null;
         state.activeBudgetFilter = null;
+        state.activeBudgetMinPrice = 0;
         state.searchQuery = '';
         state.sortBy = 'popular';
         if (searchInput) searchInput.value = '';
@@ -25507,6 +25527,7 @@ window.handleFlashSaleClick = function() {
         state.activeShelfFilter = null;
         state.activeSubcategoryFilter = null;
         state.activeBudgetFilter = null;
+        state.activeBudgetMinPrice = 0;
         state.searchQuery = '';
         if (typeof renderCategoryPills === 'function') renderCategoryPills();
         if (typeof renderProducts === 'function') renderProducts();
@@ -25706,6 +25727,303 @@ window.stopFlashSaleNow = async function() {
         }
     } catch (err) {
         showToast('Network error stopping Flash Sale.', 'error');
+    }
+};
+
+
+// ==============================================================================
+// 🏷️ ADMIN CONFIGURABLE BUDGET OFFER BADGES (UNDER ₹199 / ₹299 / ₹399)
+// ==============================================================================
+window._DEFAULT_BUDGET_OFFERS_CFG = {
+    enabled: true,
+    band_mode: 'cumulative',
+    tiers: [
+        { label: 'UNDER', max_price: 199, theme: 'yellow' },
+        { label: 'UNDER', max_price: 299, theme: 'red' },
+        { label: 'UNDER', max_price: 399, theme: 'yellow' }
+    ]
+};
+window._budgetOffersConfig = window._budgetOffersConfig || null;
+window._adminBudgetDraftTiers = window._adminBudgetDraftTiers || [];
+
+window.getEffectiveBudgetOffersConfig = function() {
+    const raw = window._budgetOffersConfig;
+    if (!raw || typeof raw !== 'object') {
+        return {
+            enabled: true,
+            band_mode: 'cumulative',
+            tiers: window._DEFAULT_BUDGET_OFFERS_CFG.tiers.map(t => ({ ...t }))
+        };
+    }
+    const tiers = Array.isArray(raw.tiers) && raw.tiers.length
+        ? raw.tiers.map(t => ({
+            label: String(t.label || 'UNDER').trim().toUpperCase().slice(0, 16) || 'UNDER',
+            max_price: Math.max(1, parseInt(t.max_price, 10) || 199),
+            theme: ['yellow', 'red', 'emerald', 'purple'].includes(t.theme) ? t.theme : 'yellow'
+        })).sort((a, b) => a.max_price - b.max_price)
+        : window._DEFAULT_BUDGET_OFFERS_CFG.tiers.map(t => ({ ...t }));
+    return {
+        enabled: raw.enabled !== false,
+        band_mode: raw.band_mode === 'range' ? 'range' : 'cumulative',
+        tiers
+    };
+};
+
+window.fetchBudgetOffersConfig = async function(forceRefresh = false) {
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/budget-offers${forceRefresh ? `?_t=${Date.now()}` : ''}`, {
+            headers: { 'Cache-Control': 'no-cache' }
+        }, 8000);
+        if (!res || !res.ok) return null;
+        const data = await res.json();
+        if (data && typeof data === 'object') {
+            window._budgetOffersConfig = data;
+            if (typeof renderRestaurants === 'function') renderRestaurants();
+        }
+        return data;
+    } catch (err) {
+        console.warn('[BUDGET OFFERS FETCH NOTICE]:', err);
+        return null;
+    }
+};
+
+function _countProductsMatchingTier(maxP, minP) {
+    const pool = (typeof state !== 'undefined' && Array.isArray(state.products)) ? state.products : [];
+    const curMode = (typeof state !== 'undefined' && state.storeMode) ? state.storeMode : 'kirana';
+    return pool.filter(p => {
+        if (!p || p.is_online === false) return false;
+        if (curMode !== 'all' && typeof window.getProductStoreSegment === 'function' && window.getProductStoreSegment(p) !== curMode) {
+            return false;
+        }
+        const pr = Number(p.price) || 0;
+        if (pr > maxP) return false;
+        if (minP > 0 && pr <= minP) return false;
+        return true;
+    }).length;
+}
+
+window._renderBudgetAdminRows = function() {
+    const box = document.getElementById('budgetOfferRowsContainer');
+    if (!box) return;
+    const bandMode = document.getElementById('budgetBandModeSelect')?.value || 'cumulative';
+    const sortedForCount = window._adminBudgetDraftTiers
+        .map((t, i) => ({ ...t, _idx: i, _mp: parseInt(t.max_price, 10) || 0 }))
+        .sort((a, b) => a._mp - b._mp);
+    const minMap = {};
+    sortedForCount.forEach((item, sIdx) => {
+        minMap[item._idx] = (bandMode === 'range' && sIdx > 0) ? sortedForCount[sIdx - 1]._mp : 0;
+    });
+
+    const escFn = window._escapeSlotHtml || (v => String(v || '').replace(/[&<>"']/g, ''));
+    const themeOptions = [
+        { val: 'yellow', text: '🟡 Gold Yellow' },
+        { val: 'red', text: '🔴 Bright Red' },
+        { val: 'emerald', text: '🟢 Fresh Green' },
+        { val: 'purple', text: '🟣 Royal Purple' }
+    ];
+
+    box.innerHTML = window._adminBudgetDraftTiers.map((tier, idx) => {
+        const mp = Math.max(1, parseInt(tier.max_price, 10) || 199);
+        const minP = minMap[idx] || 0;
+        const matchCnt = _countProductsMatchingTier(mp, minP);
+        const optsHtml = themeOptions.map(o => `<option value="${o.val}" ${tier.theme === o.val ? 'selected' : ''}>${o.text}</option>`).join('');
+        return `
+            <div class="budget-admin-tier-row">
+                <div>
+                    <small style="display:block;font-size:0.68rem;font-weight:700;color:#64748B;margin-bottom:2px;">Badge Text</small>
+                    <input type="text" maxlength="16" value="${escFn(tier.label || 'UNDER')}" oninput="window.onBudgetRowFieldChange(${idx}, 'label', this.value)" placeholder="UNDER" style="text-transform:uppercase;">
+                </div>
+                <div>
+                    <small style="display:block;font-size:0.68rem;font-weight:700;color:#64748B;margin-bottom:2px;">Max Price (₹)</small>
+                    <input type="number" min="1" max="50000" value="${mp}" oninput="window.onBudgetRowFieldChange(${idx}, 'max_price', this.value)" placeholder="199">
+                </div>
+                <div>
+                    <small style="display:block;font-size:0.68rem;font-weight:700;color:#64748B;margin-bottom:2px;">Color (${matchCnt} items)</small>
+                    <select onchange="window.onBudgetRowFieldChange(${idx}, 'theme', this.value)">${optsHtml}</select>
+                </div>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="window.removeBudgetTierRow(${idx})" title="Remove badge" style="color:#DC2626;border-color:#FECACA;background:#FEF2F2;height:36px;padding:0 10px;margin-top:14px;">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </div>
+        `;
+    }).join('');
+
+    const addBtn = document.getElementById('addBudgetTierBtn');
+    if (addBtn) addBtn.disabled = window._adminBudgetDraftTiers.length >= 5;
+};
+
+window.onBudgetRowFieldChange = function(idx, field, val) {
+    if (!window._adminBudgetDraftTiers[idx]) return;
+    if (field === 'max_price') {
+        window._adminBudgetDraftTiers[idx].max_price = Math.max(1, parseInt(val, 10) || 1);
+    } else if (field === 'theme') {
+        window._adminBudgetDraftTiers[idx].theme = ['yellow', 'red', 'emerald', 'purple'].includes(val) ? val : 'yellow';
+    } else {
+        window._adminBudgetDraftTiers[idx].label = String(val || 'UNDER').toUpperCase().slice(0, 16);
+    }
+    window.updateBudgetOffersPreview(false);
+};
+
+window.addBudgetTierRow = function() {
+    if (window._adminBudgetDraftTiers.length >= 5) {
+        showToast('Maximum 5 budget badges allowed cleanly in one row.', 'info');
+        return;
+    }
+    const maxExisting = window._adminBudgetDraftTiers.reduce((m, t) => Math.max(m, Number(t.max_price) || 0), 99);
+    const nextPrice = maxExisting + 100;
+    const themes = ['yellow', 'red', 'emerald', 'purple'];
+    window._adminBudgetDraftTiers.push({
+        label: 'UNDER',
+        max_price: nextPrice,
+        theme: themes[window._adminBudgetDraftTiers.length % themes.length]
+    });
+    window.updateBudgetOffersPreview(true);
+};
+
+window.removeBudgetTierRow = function(idx) {
+    if (window._adminBudgetDraftTiers.length <= 1) {
+        showToast('Keep at least 1 budget badge, or switch Visibility OFF above.', 'info');
+        return;
+    }
+    window._adminBudgetDraftTiers.splice(idx, 1);
+    window.updateBudgetOffersPreview(true);
+};
+
+window.applyBudgetOfferPreset = function(presetKey) {
+    if (presetKey === 'mega') {
+        window._adminBudgetDraftTiers = [
+            { label: 'UNDER', max_price: 99, theme: 'yellow' },
+            { label: 'UNDER', max_price: 199, theme: 'red' },
+            { label: 'UNDER', max_price: 499, theme: 'yellow' }
+        ];
+    } else if (presetKey === 'pocket') {
+        window._adminBudgetDraftTiers = [
+            { label: 'UNDER', max_price: 49, theme: 'emerald' },
+            { label: 'UNDER', max_price: 99, theme: 'red' },
+            { label: 'UNDER', max_price: 149, theme: 'yellow' }
+        ];
+    } else {
+        window._adminBudgetDraftTiers = window._DEFAULT_BUDGET_OFFERS_CFG.tiers.map(t => ({ ...t }));
+    }
+    const tg = document.getElementById('budgetEnabledToggle');
+    if (tg) tg.checked = true;
+    window.updateBudgetOffersPreview(true);
+};
+
+window.updateBudgetOffersPreview = function(reRenderRows = true) {
+    if (reRenderRows) window._renderBudgetAdminRows();
+    const isOn = Boolean(document.getElementById('budgetEnabledToggle')?.checked);
+    const badge = document.getElementById('budgetAdminStatusBadge');
+    if (badge) {
+        badge.textContent = isOn ? 'LIVE' : 'HIDDEN';
+        badge.style.background = isOn ? '#DCFCE7' : '#F1F5F9';
+        badge.style.color = isOn ? '#065F46' : '#64748B';
+    }
+    const preview = document.getElementById('budgetAdminPreviewStrip');
+    if (!preview) return;
+    const escFn = window._escapeSlotHtml || (v => String(v || '').replace(/[&<>"']/g, ''));
+    const sorted = [...window._adminBudgetDraftTiers]
+        .filter(t => (parseInt(t.max_price, 10) || 0) > 0)
+        .sort((a, b) => (Number(a.max_price) || 0) - (Number(b.max_price) || 0));
+    const chipsHtml = isOn
+        ? sorted.map(t => {
+            const mp = parseInt(t.max_price, 10) || 199;
+            const lbl = escFn(String(t.label || 'UNDER').trim().toUpperCase() || 'UNDER');
+            const th = ['yellow', 'red', 'emerald', 'purple'].includes(t.theme) ? t.theme : 'yellow';
+            return `<span class="quick-budget-wrap" style="cursor:default;"><span class="quick-budget-burst quick-budget-${th}"><span class="budget-under-lbl">${lbl}</span><span class="budget-price-lbl">₹${mp}</span></span></span>`;
+        }).join('')
+        : '<span style="font-size:0.76rem;color:#94A3B8;font-weight:700;">Budget badges are turned OFF</span>';
+    preview.innerHTML = `<span class="quick-store-chip active" style="cursor:default;">✨ All Stores</span>${chipsHtml}`;
+};
+
+window.openAdminBudgetOffersModal = async function() {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        showToast('Only administrators can configure Budget Offer badges.', 'info');
+        return;
+    }
+    if (typeof closeModals === 'function') closeModals();
+    const overlay = document.getElementById('adminBudgetOffersOverlay');
+    const modal = document.getElementById('adminBudgetOffersModal');
+    if (overlay) overlay.classList.add('active');
+    if (modal) modal.classList.add('active');
+
+    await window.fetchBudgetOffersConfig(true);
+    const eff = window.getEffectiveBudgetOffersConfig();
+    const tg = document.getElementById('budgetEnabledToggle');
+    const sel = document.getElementById('budgetBandModeSelect');
+    if (tg) tg.checked = eff.enabled !== false;
+    if (sel) sel.value = eff.band_mode === 'range' ? 'range' : 'cumulative';
+    window._adminBudgetDraftTiers = eff.tiers.map(t => ({ ...t }));
+    window.updateBudgetOffersPreview(true);
+};
+
+window.closeAdminBudgetOffersModal = function() {
+    document.getElementById('adminBudgetOffersOverlay')?.classList.remove('active');
+    document.getElementById('adminBudgetOffersModal')?.classList.remove('active');
+};
+
+window.handleSaveBudgetOffers = async function(e) {
+    if (e) e.preventDefault();
+    const isOn = Boolean(document.getElementById('budgetEnabledToggle')?.checked);
+    const bandMode = document.getElementById('budgetBandModeSelect')?.value === 'range' ? 'range' : 'cumulative';
+    const seen = new Set();
+    const cleanTiers = [];
+    for (const rawT of (window._adminBudgetDraftTiers || [])) {
+        const mp = parseInt(rawT.max_price, 10) || 0;
+        if (mp < 1 || mp > 50000 || seen.has(mp)) continue;
+        seen.add(mp);
+        cleanTiers.push({
+            label: (String(rawT.label || 'UNDER').trim().toUpperCase().slice(0, 16)) || 'UNDER',
+            max_price: mp,
+            theme: ['yellow', 'red', 'emerald', 'purple'].includes(rawT.theme) ? rawT.theme : 'yellow'
+        });
+    }
+    if (isOn && cleanTiers.length === 0) {
+        showToast('Add at least one valid budget price (e.g. 199).', 'warning');
+        return;
+    }
+
+    const token = sessionStorage.getItem('dropzyy_auth_token')
+        || localStorage.getItem('dropzyy_auth_token')
+        || (state.currentUser ? (state.currentUser.access_token || state.currentUser.token) : '')
+        || '';
+    const saveBtn = document.getElementById('budgetOffersSaveBtn');
+    if (saveBtn) saveBtn.disabled = true;
+
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/budget-offers`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            },
+            body: JSON.stringify({
+                enabled: isOn,
+                band_mode: bandMode,
+                tiers: cleanTiers
+            })
+        }, 12000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (!res || !res.ok) {
+            showToast(data.detail || 'Could not save Budget Offer badges.', 'error');
+            return;
+        }
+        window._budgetOffersConfig = data;
+        state.activeBudgetFilter = null;
+        state.activeBudgetMinPrice = 0;
+        if (typeof renderRestaurants === 'function') renderRestaurants();
+        if (typeof renderProducts === 'function') renderProducts();
+        window.closeAdminBudgetOffersModal();
+        showToast(
+            data.enabled
+                ? '🏷️ <strong>Budget Offer Badges Updated!</strong> Customers now see the new price caps live.'
+                : 'Budget Offer badges hidden on storefront.',
+            'success'
+        );
+    } catch (err) {
+        showToast('Network error saving Budget Offer badges.', 'error');
+    } finally {
+        if (saveBtn) saveBtn.disabled = false;
     }
 };
 

@@ -12123,51 +12123,63 @@ def _normalize_flash_sale_dict(raw: Any) -> Dict[str, Any]:
     return out
 
 
-def _load_flash_sale_config(db: Session) -> Dict[str, Any]:
+def _load_platform_json_setting(flag_key: str, db: Session) -> Optional[Dict[str, Any]]:
+    """Load a persistent JSON config doc from MongoDB platform_settings or SQLite system_flags."""
     if mongo_db.is_mongo_active():
         try:
             m_db = mongo_db.get_mongo_db()
             if m_db is not None:
-                doc = m_db.platform_settings.find_one({"_id": _FLASH_SALE_FLAG_KEY}, {"_id": 0})
+                doc = m_db.platform_settings.find_one({"_id": flag_key}, {"_id": 0})
                 if isinstance(doc, dict):
-                    return _normalize_flash_sale_dict(doc)
+                    return doc
         except Exception as err:
-            print(f"[FLASH SALE MONGO READ NOTICE] {err}")
+            print(f"[PLATFORM SETTING MONGO READ NOTICE] ({flag_key}): {err}")
     try:
         db.execute(text("CREATE TABLE IF NOT EXISTS system_flags (flag_key VARCHAR PRIMARY KEY, flag_value VARCHAR)"))
-        row = db.execute(text("SELECT flag_value FROM system_flags WHERE flag_key = :k"), {"k": _FLASH_SALE_FLAG_KEY}).fetchone()
+        row = db.execute(text("SELECT flag_value FROM system_flags WHERE flag_key = :k"), {"k": flag_key}).fetchone()
         if row and row[0]:
-            return _normalize_flash_sale_dict(json.loads(row[0]))
+            parsed = json.loads(row[0])
+            if isinstance(parsed, dict):
+                return parsed
     except Exception as err:
-        print(f"[FLASH SALE SQLITE READ NOTICE] {err}")
-    return dict(_DEFAULT_FLASH_SALE_CFG)
+        print(f"[PLATFORM SETTING SQLITE READ NOTICE] ({flag_key}): {err}")
+    return None
 
 
-def _save_flash_sale_config(cfg: Dict[str, Any], db: Session) -> Dict[str, Any]:
-    clean = _normalize_flash_sale_dict(cfg)
+def _save_platform_json_setting(flag_key: str, clean: Dict[str, Any], db: Session) -> Dict[str, Any]:
+    """Persist a JSON config doc to both MongoDB platform_settings and SQLite system_flags."""
     clean["updated_at"] = datetime.datetime.utcnow().isoformat() + "Z"
     if mongo_db.is_mongo_active():
         try:
             m_db = mongo_db.get_mongo_db()
             if m_db is not None:
                 m_db.platform_settings.update_one(
-                    {"_id": _FLASH_SALE_FLAG_KEY},
-                    {"$set": {**clean, "_id": _FLASH_SALE_FLAG_KEY}},
+                    {"_id": flag_key},
+                    {"$set": {**clean, "_id": flag_key}},
                     upsert=True,
                 )
         except Exception as err:
-            print(f"[FLASH SALE MONGO SAVE WARNING] {err}")
+            print(f"[PLATFORM SETTING MONGO SAVE WARNING] ({flag_key}): {err}")
     try:
         db.execute(text("CREATE TABLE IF NOT EXISTS system_flags (flag_key VARCHAR PRIMARY KEY, flag_value VARCHAR)"))
         db.execute(
             text("INSERT OR REPLACE INTO system_flags (flag_key, flag_value) VALUES (:k, :v)"),
-            {"k": _FLASH_SALE_FLAG_KEY, "v": json.dumps(clean)},
+            {"k": flag_key, "v": json.dumps(clean)},
         )
         db.commit()
     except Exception as err:
         db.rollback()
-        print(f"[FLASH SALE SQLITE SAVE WARNING] {err}")
+        print(f"[PLATFORM SETTING SQLITE SAVE WARNING] ({flag_key}): {err}")
     return clean
+
+
+def _load_flash_sale_config(db: Session) -> Dict[str, Any]:
+    doc = _load_platform_json_setting(_FLASH_SALE_FLAG_KEY, db)
+    return _normalize_flash_sale_dict(doc) if isinstance(doc, dict) else dict(_DEFAULT_FLASH_SALE_CFG)
+
+
+def _save_flash_sale_config(cfg: Dict[str, Any], db: Session) -> Dict[str, Any]:
+    return _save_platform_json_setting(_FLASH_SALE_FLAG_KEY, _normalize_flash_sale_dict(cfg), db)
 
 
 def _build_flash_sale_public_payload(raw_cfg: Dict[str, Any]) -> Dict[str, Any]:
@@ -12242,3 +12254,99 @@ def admin_update_flash_sale(
     saved = _save_flash_sale_config(data, db)
     _invalidate_public_cache("flash_sale:")
     return _build_flash_sale_public_payload(saved)
+
+
+# ==============================================================================
+# ADMIN CONFIGURABLE STOREFRONT BUDGET OFFER BADGES (UNDER ₹199 / ₹299 / ₹399)
+# ==============================================================================
+_BUDGET_OFFERS_FLAG_KEY = "budget_offers_config"
+_BUDGET_OFFER_THEMES = ("yellow", "red", "emerald", "purple")
+_DEFAULT_BUDGET_OFFERS_CFG: Dict[str, Any] = {
+    "enabled": True,
+    "band_mode": "cumulative",
+    "tiers": [
+        {"label": "UNDER", "max_price": 199, "theme": "yellow"},
+        {"label": "UNDER", "max_price": 299, "theme": "red"},
+        {"label": "UNDER", "max_price": 399, "theme": "yellow"},
+    ],
+    "updated_at": None,
+}
+
+
+def _normalize_budget_offers_dict(raw: Any) -> Dict[str, Any]:
+    src = raw if isinstance(raw, dict) else {}
+    enabled = bool(src.get("enabled", True))
+    mode_raw = str(src.get("band_mode") or "cumulative").strip().lower()
+    band_mode = mode_raw if mode_raw in ("cumulative", "range") else "cumulative"
+
+    clean_tiers: List[Dict[str, Any]] = []
+    seen_prices = set()
+    raw_tiers = src.get("tiers")
+    if isinstance(raw_tiers, list):
+        for item in raw_tiers[:5]:
+            if not isinstance(item, dict):
+                continue
+            try:
+                mp = int(float(item.get("max_price") or 0))
+            except Exception:
+                continue
+            if mp < 1 or mp > 50000 or mp in seen_prices:
+                continue
+            seen_prices.add(mp)
+            lbl = (str(item.get("label") or "UNDER").strip().upper()[:16]) or "UNDER"
+            th = str(item.get("theme") or "yellow").strip().lower()
+            clean_tiers.append({
+                "label": lbl,
+                "max_price": mp,
+                "theme": th if th in _BUDGET_OFFER_THEMES else "yellow",
+            })
+
+    if not clean_tiers:
+        clean_tiers = [dict(t) for t in _DEFAULT_BUDGET_OFFERS_CFG["tiers"]]
+
+    clean_tiers.sort(key=lambda t: t["max_price"])
+    return {
+        "enabled": enabled,
+        "band_mode": band_mode,
+        "tiers": clean_tiers,
+        "updated_at": src.get("updated_at") or None,
+    }
+
+
+def _load_budget_offers_config(db: Session) -> Dict[str, Any]:
+    doc = _load_platform_json_setting(_BUDGET_OFFERS_FLAG_KEY, db)
+    return _normalize_budget_offers_dict(doc) if isinstance(doc, dict) else {
+        **dict(_DEFAULT_BUDGET_OFFERS_CFG),
+        "tiers": [dict(t) for t in _DEFAULT_BUDGET_OFFERS_CFG["tiers"]],
+    }
+
+
+@app.get("/api/budget-offers")
+def get_budget_offers(response: Response, db: Session = Depends(get_db)):
+    """Public endpoint returning Admin-configured storefront budget badges (e.g. Under ₹199 / ₹299 / ₹399)."""
+    response.headers.update(_NO_CACHE_HEADERS)
+
+    def _build():
+        return _load_budget_offers_config(db)
+
+    return _public_cache_json_response(
+        "budget_offers:cfg",
+        5.0,
+        _build,
+        extra_headers=dict(_NO_CACHE_HEADERS),
+    )
+
+
+@app.put("/api/admin/budget-offers")
+def admin_update_budget_offers(
+    payload: schemas.BudgetOffersConfigUpdate,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    """Configure visibility, price caps, bracket mode, and colors for homepage budget badges (Admin Only)."""
+    data = payload.model_dump()
+    if data.get("enabled") and not data.get("tiers"):
+        raise HTTPException(status_code=400, detail="Add at least one budget price badge or switch Budget Strip OFF.")
+    saved = _save_platform_json_setting(_BUDGET_OFFERS_FLAG_KEY, _normalize_budget_offers_dict(data), db)
+    _invalidate_public_cache("budget_offers:")
+    return saved

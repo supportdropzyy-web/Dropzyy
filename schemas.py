@@ -712,3 +712,15 @@ class FlashSaleConfigUpdate(BaseModel):
     show_on_hero: bool = True
     show_on_grab_shelf: bool = True
 
+
+class BudgetOfferTierItem(BaseModel):
+    label: str = Field("UNDER", max_length=16)
+    max_price: int = Field(..., ge=1, le=50000)
+    theme: str = Field("yellow", max_length=24)
+
+
+class BudgetOffersConfigUpdate(BaseModel):
+    enabled: bool = True
+    band_mode: str = Field("cumulative", max_length=24)
+    tiers: List[BudgetOfferTierItem] = Field(default_factory=list, max_length=5)
+
