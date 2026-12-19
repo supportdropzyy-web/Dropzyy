@@ -12350,3 +12350,314 @@ def admin_update_budget_offers(
     saved = _save_platform_json_setting(_BUDGET_OFFERS_FLAG_KEY, _normalize_budget_offers_dict(data), db)
     _invalidate_public_cache("budget_offers:")
     return saved
+
+
+# ==============================================================================
+# ADMIN BULK CATEGORY / ALL-ITEMS PRICE & OFFER ADJUSTER (+ ONE-CLICK UNDO)
+# ==============================================================================
+_BULK_PRICE_UNDO_FLAG_KEY = "last_bulk_price_undo"
+_BULK_KIRANA_CATS = {
+    "staples", "oil", "dairy", "vegetables", "cleaning", "personal_care", "pooja",
+    "grocery", "kirana", "beverages", "household", "spices", "masala",
+}
+_BULK_FOOD_CATS = {
+    "food", "pizza", "banjos", "burgers", "rolls", "momos_desserts", "biryani",
+    "thali", "fastfood", "chinese", "cafe",
+}
+
+
+def _compute_adjusted_product_pricing(
+    old_price: float,
+    old_mrp: float,
+    action: str,
+    unit: str,
+    val: float,
+    round_rupee: bool,
+    adjust_mrp_if_exceeded: bool,
+) -> Tuple[float, float, str]:
+    """Compute adjusted selling price, MRP, and formatted '% OFF' string cleanly."""
+    cur_p = max(1.0, float(old_price or 1.0))
+    cur_m = max(cur_p, float(old_mrp or cur_p))
+    delta = (cur_p * (val / 100.0)) if unit == "percent" else val
+    raw_new = (cur_p + delta) if action == "increase" else (cur_p - delta)
+    if round_rupee:
+        new_p = float(max(1, round(raw_new)))
+    else:
+        new_p = round(max(1.0, raw_new), 2)
+
+    new_m = max(cur_m, new_p) if adjust_mrp_if_exceeded else cur_m
+    if new_m > new_p and new_m > 0:
+        pct_off = int(round(((new_m - new_p) / new_m) * 100.0))
+        new_disc = f"{pct_off}% OFF" if pct_off > 0 else "Offer"
+    else:
+        new_disc = "Fresh"
+    return (new_p, round(new_m, 2), new_disc)
+
+
+def _match_product_for_bulk(
+    prod: Dict[str, Any],
+    scope: str,
+    category: Optional[str],
+    store_scope: str,
+    include_offline: bool,
+) -> bool:
+    if not include_offline and prod.get("is_online") is False:
+        return False
+
+    pid = str(prod.get("id") or "")
+    s_comp = str(prod.get("supplier_company_name") or "").strip()
+    s_name = str(prod.get("supplier_name") or "").strip()
+    is_direct = _is_direct_mandi_product_record(pid, s_comp, s_name)
+
+    ss_low = str(store_scope or "all").strip().lower()
+    if ss_low == "direct_kirana":
+        if not is_direct:
+            return False
+    elif ss_low != "all":
+        s_uid = str(prod.get("supplier_user_id") or "").strip().lower()
+        if ss_low not in (s_comp.lower(), s_name.lower(), s_uid):
+            return False
+
+    cat_low = str(prod.get("category") or "").strip().lower()
+    sc_low = str(scope or "category").strip().lower()
+    if sc_low == "all_items":
+        return True
+    if sc_low == "all_grocery":
+        return is_direct or (cat_low in _BULK_KIRANA_CATS)
+    if sc_low == "all_food":
+        return (not is_direct) and (cat_low in _BULK_FOOD_CATS or cat_low not in _BULK_KIRANA_CATS)
+    target_cat = str(category or "").strip().lower()
+    if not target_cat or target_cat == "all":
+        return True
+    return cat_low == target_cat
+
+
+@app.get("/api/admin/products/bulk-price-status")
+def get_bulk_price_undo_status(
+    response: Response,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    """Check whether a bulk price adjustment snapshot is available to undo."""
+    response.headers.update(_NO_CACHE_HEADERS)
+    snap = _load_platform_json_setting(_BULK_PRICE_UNDO_FLAG_KEY, db)
+    if isinstance(snap, dict) and isinstance(snap.get("items"), list) and len(snap["items"]) > 0:
+        return {
+            "has_undo": True,
+            "summary": str(snap.get("summary") or ""),
+            "count": len(snap["items"]),
+            "created_at": snap.get("created_at"),
+        }
+    return {"has_undo": False, "summary": "", "count": 0, "created_at": None}
+
+
+@app.post("/api/admin/products/bulk-price-apply")
+def apply_bulk_price_adjustment(
+    payload: schemas.BulkPriceAdjustRequest,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    """Increase or discount product prices & variants across ALL items, all grocery, or one category (Admin Only)."""
+    scope = str(payload.scope or "category").strip().lower()
+    action = "discount" if str(payload.action or "increase").strip().lower() in ("discount", "decrease", "reduce") else "increase"
+    unit = "rupees" if str(payload.unit or "percent").strip().lower() in ("rupees", "rs", "flat") else "percent"
+    val = float(payload.value)
+    if unit == "percent" and action == "discount" and val >= 95.0:
+        raise HTTPException(status_code=400, detail="Bulk percent discount must be below 95%.")
+
+    use_mongo = mongo_db.is_mongo_active()
+    m_db = mongo_db.get_mongo_db() if use_mongo else None
+    source_prods: List[Dict[str, Any]] = []
+    if use_mongo and m_db is not None:
+        for mp in m_db.products.find({}):
+            source_prods.append({
+                "id": str(mp.get("id") or mp.get("_id") or ""),
+                "title": str(mp.get("title") or ""),
+                "category": str(mp.get("category") or ""),
+                "price": float(mp.get("price") or 0.0),
+                "original_price": float(mp.get("original_price") or mp.get("price") or 0.0),
+                "discount": str(mp.get("discount") or ""),
+                "supplier_name": mp.get("supplier_name") or "",
+                "supplier_company_name": mp.get("supplier_company_name") or "",
+                "supplier_user_id": mp.get("supplier_user_id") or "",
+                "is_online": bool(mp.get("is_online", True)),
+                "variants": mp.get("variants") if isinstance(mp.get("variants"), list) else None,
+            })
+    else:
+        for sp in db.query(models.Product).all():
+            source_prods.append({
+                "id": str(sp.id),
+                "title": str(sp.title or ""),
+                "category": str(sp.category or ""),
+                "price": float(sp.price or 0.0),
+                "original_price": float(sp.original_price or sp.price or 0.0),
+                "discount": str(sp.discount or ""),
+                "supplier_name": sp.supplier_name or "",
+                "supplier_company_name": getattr(sp, "supplier_company_name", "") or "",
+                "supplier_user_id": sp.supplier_user_id or "",
+                "is_online": bool(getattr(sp, "is_online", True)),
+                "variants": sp.variants,
+            })
+
+    matched = [
+        p for p in source_prods
+        if _match_product_for_bulk(p, scope, payload.category, payload.store_scope, payload.include_offline)
+    ]
+    if not matched:
+        raise HTTPException(status_code=404, detail="No matching products found for that category/scope filter.")
+
+    undo_snapshots: List[Dict[str, Any]] = []
+    mongo_ops = []
+    sql_updates_by_id: Dict[str, Dict[str, Any]] = {}
+
+    if use_mongo and m_db is not None:
+        from pymongo import UpdateOne
+    else:
+        UpdateOne = None  # type: ignore
+
+    for p in matched:
+        pid = p["id"]
+        old_p = float(p.get("price") or 0.0)
+        old_m = float(p.get("original_price") or old_p)
+        old_disc = str(p.get("discount") or "")
+        old_vars = p.get("variants")
+
+        new_p, new_m, new_disc = _compute_adjusted_product_pricing(
+            old_p, old_m, action, unit, val, bool(payload.round_rupee), bool(payload.adjust_mrp_if_exceeded)
+        )
+
+        new_vars = None
+        if isinstance(old_vars, list) and len(old_vars) > 0:
+            new_vars = []
+            for v in old_vars:
+                if not isinstance(v, dict):
+                    continue
+                vp_old = float(v.get("price") or old_p)
+                vm_old = float(v.get("original_price") or vp_old)
+                vp_new, vm_new, _ = _compute_adjusted_product_pricing(
+                    vp_old, vm_old, action, unit, val, bool(payload.round_rupee), bool(payload.adjust_mrp_if_exceeded)
+                )
+                v_cp = dict(v)
+                v_cp["price"] = vp_new
+                if "original_price" in v or payload.adjust_mrp_if_exceeded:
+                    v_cp["original_price"] = vm_new
+                new_vars.append(v_cp)
+
+        undo_snapshots.append({
+            "id": pid,
+            "price": old_p,
+            "original_price": old_m,
+            "discount": old_disc,
+            "variants": old_vars,
+        })
+
+        upd_fields: Dict[str, Any] = {
+            "price": new_p,
+            "original_price": new_m,
+            "discount": new_disc,
+        }
+        if new_vars is not None:
+            upd_fields["variants"] = new_vars
+
+        sql_updates_by_id[pid] = upd_fields
+        if use_mongo and m_db is not None and UpdateOne is not None:
+            mongo_ops.append(UpdateOne({"id": pid}, {"$set": upd_fields}))
+
+    if mongo_ops and m_db is not None:
+        try:
+            m_db.products.bulk_write(mongo_ops, ordered=False)
+        except Exception as err:
+            raise HTTPException(status_code=500, detail=f"MongoDB bulk price update failed: {err}")
+
+    if sql_updates_by_id:
+        for sp in db.query(models.Product).filter(models.Product.id.in_(list(sql_updates_by_id.keys()))).all():
+            fields = sql_updates_by_id.get(str(sp.id))
+            if not fields:
+                continue
+            sp.price = float(fields["price"])
+            sp.original_price = float(fields["original_price"])
+            sp.discount = str(fields["discount"])
+            if "variants" in fields:
+                sp.variants = fields["variants"]
+        db.commit()
+
+    sign = "+" if action == "increase" else "-"
+    val_lbl = f"{int(val) if val.is_integer() else val}%" if unit == "percent" else f"₹{int(val) if val.is_integer() else val}"
+    scope_lbl = (
+        "ALL Items" if scope == "all_items"
+        else ("All Grocery" if scope == "all_grocery"
+              else ("All Food" if scope == "all_food" else f"Category '{payload.category or 'all'}'"))
+    )
+    summary_str = f"{sign}{val_lbl} on {scope_lbl} ({len(matched)} items)"
+
+    _save_platform_json_setting(
+        _BULK_PRICE_UNDO_FLAG_KEY,
+        {"summary": summary_str, "count": len(undo_snapshots), "items": undo_snapshots},
+        db,
+    )
+    _invalidate_public_cache("products:")
+    return {
+        "ok": True,
+        "updated_count": len(matched),
+        "summary": summary_str,
+        "has_undo": True,
+    }
+
+
+@app.post("/api/admin/products/bulk-price-undo")
+def undo_last_bulk_price_adjustment(
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    """Restore previous prices from the most recent bulk price adjustment (Admin Only)."""
+    snap = _load_platform_json_setting(_BULK_PRICE_UNDO_FLAG_KEY, db)
+    items = snap.get("items") if isinstance(snap, dict) else None
+    if not isinstance(items, list) or len(items) == 0:
+        raise HTTPException(status_code=404, detail="No recent bulk price change available to undo.")
+
+    use_mongo = mongo_db.is_mongo_active()
+    m_db = mongo_db.get_mongo_db() if use_mongo else None
+    mongo_ops = []
+    sql_updates_by_id: Dict[str, Dict[str, Any]] = {}
+
+    if use_mongo and m_db is not None:
+        from pymongo import UpdateOne
+    else:
+        UpdateOne = None  # type: ignore
+
+    for entry in items:
+        if not isinstance(entry, dict) or not entry.get("id"):
+            continue
+        pid = str(entry["id"])
+        restored: Dict[str, Any] = {
+            "price": float(entry.get("price") or 1.0),
+            "original_price": float(entry.get("original_price") or entry.get("price") or 1.0),
+            "discount": str(entry.get("discount") or ""),
+            "variants": entry.get("variants"),
+        }
+        sql_updates_by_id[pid] = restored
+        if use_mongo and m_db is not None and UpdateOne is not None:
+            mongo_ops.append(UpdateOne({"id": pid}, {"$set": restored}))
+
+    if mongo_ops and m_db is not None:
+        m_db.products.bulk_write(mongo_ops, ordered=False)
+
+    if sql_updates_by_id:
+        for sp in db.query(models.Product).filter(models.Product.id.in_(list(sql_updates_by_id.keys()))).all():
+            fields = sql_updates_by_id.get(str(sp.id))
+            if not fields:
+                continue
+            sp.price = float(fields["price"])
+            sp.original_price = float(fields["original_price"])
+            sp.discount = str(fields["discount"])
+            sp.variants = fields.get("variants")
+        db.commit()
+
+    old_summary = str(snap.get("summary") or "")
+    _save_platform_json_setting(_BULK_PRICE_UNDO_FLAG_KEY, {"summary": "", "count": 0, "items": []}, db)
+    _invalidate_public_cache("products:")
+    return {
+        "ok": True,
+        "restored_count": len(sql_updates_by_id),
+        "reverted_summary": old_summary,
+    }

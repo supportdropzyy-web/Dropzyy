@@ -7086,6 +7086,75 @@ body:has(.modal-overlay.active, .cart-overlay.active, .cart-drawer.active, .ai-d
         grid-template-columns: 1fr 1fr;
     }
 }
+.bulk-pill-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    background: #F1F5F9;
+    padding: 3px;
+    border-radius: 10px;
+}
+.bulk-pill-btn {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-size: 0.77rem;
+    font-weight: 800;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+.bulk-pill-btn.active {
+    background: #059669;
+    color: #FFFFFF;
+    box-shadow: 0 2px 5px rgba(5, 150, 105, 0.25);
+}
+.bulk-preview-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.79rem;
+}
+.bulk-preview-table th {
+    background: #F8FAFC;
+    color: #475569;
+    font-weight: 800;
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid #E2E8F0;
+    position: sticky;
+    top: 0;
+}
+.bulk-preview-table td {
+    padding: 7px 10px;
+    border-bottom: 1px solid #F1F5F9;
+    color: #0F172A;
+    font-weight: 600;
+}
+.bulk-cat-pill {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    background: #ECFDF5;
+    color: #065F46;
+}
+.bulk-delta-pill {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    background: #FEF3C7;
+    color: #92400E;
+}
+.bulk-delta-pill.is-offer {
+    background: #DCFCE7;
+    color: #065F46;
+}
 .store-type-badge {
     position: absolute;
     top: 10px;

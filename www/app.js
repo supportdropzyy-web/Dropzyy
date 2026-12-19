@@ -26029,6 +26029,342 @@ window.handleSaveBudgetOffers = async function(e) {
 
 
 // ==============================================================================
+// 📈 ADMIN BULK CATEGORY / ALL-ITEMS PRICE & OFFER ADJUSTER (+ UNDO)
+// ==============================================================================
+window._bulkPriceState = {
+    scope: 'category',
+    action: 'increase',
+    unit: 'percent',
+    hasUndo: false,
+    undoSummary: ''
+};
+
+function _getBulkAuthToken() {
+    return sessionStorage.getItem('dropzyy_auth_token')
+        || localStorage.getItem('dropzyy_auth_token')
+        || (state.currentUser ? (state.currentUser.access_token || state.currentUser.token) : '')
+        || '';
+}
+
+window._populateBulkPriceDropdowns = function() {
+    const catSel = document.getElementById('bulkPriceCategorySelect');
+    const storeSel = document.getElementById('bulkPriceStoreSelect');
+    const pool = Array.isArray(state.products) ? state.products : [];
+
+    if (catSel) {
+        const prev = catSel.value;
+        const counts = new Map();
+        pool.forEach(p => {
+            if (!p) return;
+            const c = String(p.category || '').trim().toLowerCase();
+            if (c) counts.set(c, (counts.get(c) || 0) + 1);
+        });
+        const labelMap = new Map();
+        (typeof CATEGORIES !== 'undefined' ? CATEGORIES : []).forEach(c => {
+            if (c && c.id && c.id !== 'all') labelMap.set(String(c.id).toLowerCase(), c.name);
+        });
+        const escFn = window._escapeSlotHtml || (v => String(v || '').replace(/[&<>"']/g, ''));
+        const keys = Array.from(counts.keys()).sort();
+        catSel.innerHTML = keys.map(k => {
+            const nice = labelMap.get(k) || k.replace(/_/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase());
+            return `<option value="${escFn(k)}">${escFn(nice)} (${counts.get(k)} items)</option>`;
+        }).join('') || '<option value="oil">Oil & Masala</option>';
+        if (prev && keys.includes(prev)) catSel.value = prev;
+    }
+
+    if (storeSel) {
+        const prevS = storeSel.value || 'all';
+        const partnerNames = new Set();
+        pool.forEach(p => {
+            if (!p) return;
+            const pid = String(p.id || '');
+            const sn = String(p.supplier_company_name || p.supplier_name || '').trim();
+            if (!sn) return;
+            if (typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(sn)) return;
+            if (pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid)) return;
+            partnerNames.add(sn);
+        });
+        const escFn = window._escapeSlotHtml || (v => String(v || '').replace(/[&<>"']/g, ''));
+        const extraOpts = Array.from(partnerNames).sort().map(n => `<option value="${escFn(n)}">🍴 ${escFn(n)}</option>`).join('');
+        storeSel.innerHTML = `<option value="all">🏪 All Matching Stores</option><option value="direct_kirana">🛍️ Dropzyy Direct Kirana Only</option>${extraOpts}`;
+        if ([...storeSel.options].some(o => o.value === prevS)) storeSel.value = prevS;
+    }
+};
+
+window.refreshBulkUndoStatus = async function() {
+    const token = _getBulkAuthToken();
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/products/bulk-price-status?_t=${Date.now()}`, {
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        }, 8000);
+        if (res && res.ok) {
+            const data = await res.json();
+            window._bulkPriceState.hasUndo = Boolean(data && data.has_undo);
+            window._bulkPriceState.undoSummary = String((data && data.summary) || '');
+        }
+    } catch (_) {}
+    const btn = document.getElementById('bulkUndoBtn');
+    const txt = document.getElementById('bulkUndoBtnText');
+    if (btn) btn.disabled = !window._bulkPriceState.hasUndo;
+    if (txt) {
+        txt.textContent = window._bulkPriceState.hasUndo
+            ? `Undo: ${window._bulkPriceState.undoSummary}`
+            : 'No Recent Bulk Change to Undo';
+    }
+};
+
+window.openAdminBulkPriceModal = async function() {
+    if (!state.currentUser || !['admin', 'sub_admin'].includes(String(state.currentUser.role || '').toLowerCase())) {
+        showToast('Only administrators can adjust bulk category prices.', 'info');
+        return;
+    }
+    if (typeof closeModals === 'function') closeModals();
+    const overlay = document.getElementById('adminBulkPriceOverlay');
+    const modal = document.getElementById('adminBulkPriceModal');
+    if (overlay) overlay.classList.add('active');
+    if (modal) modal.classList.add('active');
+
+    window._populateBulkPriceDropdowns();
+    window.setBulkPriceScope(window._bulkPriceState.scope || 'category', false);
+    window.setBulkPriceAction(window._bulkPriceState.action || 'increase', false);
+    window.setBulkPriceUnit(window._bulkPriceState.unit || 'percent', false);
+    window.updateBulkPricePreview();
+    await window.refreshBulkUndoStatus();
+};
+
+window.closeAdminBulkPriceModal = function() {
+    document.getElementById('adminBulkPriceOverlay')?.classList.remove('active');
+    document.getElementById('adminBulkPriceModal')?.classList.remove('active');
+};
+
+window.setBulkPriceScope = function(scope, reRender = true) {
+    const clean = ['all_items', 'all_grocery', 'category'].includes(scope) ? scope : 'category';
+    window._bulkPriceState.scope = clean;
+    ['all_items', 'all_grocery', 'category'].forEach(k => {
+        document.getElementById(`bulkScopeBtn_${k}`)?.classList.toggle('active', k === clean);
+    });
+    const catRow = document.getElementById('bulkCategoryPickerRow');
+    if (catRow) catRow.style.display = clean === 'category' ? 'block' : 'none';
+    if (reRender) window.updateBulkPricePreview();
+};
+
+window.setBulkPriceAction = function(action, reRender = true) {
+    const clean = action === 'discount' ? 'discount' : 'increase';
+    window._bulkPriceState.action = clean;
+    document.getElementById('bulkActionBtn_increase')?.classList.toggle('active', clean === 'increase');
+    document.getElementById('bulkActionBtn_discount')?.classList.toggle('active', clean === 'discount');
+    if (reRender) window.updateBulkPricePreview();
+};
+
+window.setBulkPriceUnit = function(unit, reRender = true) {
+    const clean = unit === 'rupees' ? 'rupees' : 'percent';
+    window._bulkPriceState.unit = clean;
+    document.getElementById('bulkUnitBtn_percent')?.classList.toggle('active', clean === 'percent');
+    document.getElementById('bulkUnitBtn_rupees')?.classList.toggle('active', clean === 'rupees');
+    if (reRender) window.updateBulkPricePreview();
+};
+
+window.applyBulkPricePreset = function(unit, val) {
+    window.setBulkPriceUnit(unit, false);
+    const inp = document.getElementById('bulkPriceValueInput');
+    if (inp) inp.value = String(val);
+    window.updateBulkPricePreview();
+};
+
+function _computeBulkPreviewPricing(oldP, oldM, action, unit, val, roundRupee, adjustMrp) {
+    const curP = Math.max(1, Number(oldP) || 1);
+    const curM = Math.max(curP, Number(oldM) || curP);
+    const delta = unit === 'percent' ? curP * (val / 100) : val;
+    const rawNew = action === 'increase' ? (curP + delta) : (curP - delta);
+    const newP = roundRupee ? Math.max(1, Math.round(rawNew)) : Math.round(Math.max(1, rawNew) * 100) / 100;
+    const newM = adjustMrp ? Math.max(curM, newP) : curM;
+    return { curP, curM, newP, newM };
+}
+
+function _getMatchingBulkPreviewProducts() {
+    const pool = Array.isArray(state.products) ? state.products : [];
+    const scope = window._bulkPriceState.scope;
+    const catTarget = String(document.getElementById('bulkPriceCategorySelect')?.value || '').trim().toLowerCase();
+    const storeScope = String(document.getElementById('bulkPriceStoreSelect')?.value || 'all').trim().toLowerCase();
+    const includeOff = Boolean(document.getElementById('bulkIncludeOfflineChk')?.checked);
+
+    return pool.filter(p => {
+        if (!p) return false;
+        if (!includeOff && p.is_online === false) return false;
+        const pid = String(p.id || '');
+        const sComp = String(p.supplier_company_name || '').trim();
+        const sName = String(p.supplier_name || '').trim();
+        const isDirect = Boolean(
+            pid.startsWith('km_') || /^k([1-9]|1[0-2])$/.test(pid)
+            || (typeof window.isPlatformDirectName === 'function' && window.isPlatformDirectName(sComp || sName))
+        );
+        if (storeScope === 'direct_kirana' && !isDirect) return false;
+        if (storeScope !== 'all' && storeScope !== 'direct_kirana') {
+            if (![sComp.toLowerCase(), sName.toLowerCase()].includes(storeScope)) return false;
+        }
+        const pCat = String(p.category || '').trim().toLowerCase();
+        if (scope === 'all_items') return true;
+        if (scope === 'all_grocery') {
+            return typeof window.getProductStoreSegment === 'function' ? window.getProductStoreSegment(p) === 'kirana' : isDirect;
+        }
+        return !catTarget || pCat === catTarget;
+    });
+}
+
+window.updateBulkPricePreview = function() {
+    const scope = window._bulkPriceState.scope;
+    const action = window._bulkPriceState.action;
+    const unit = window._bulkPriceState.unit;
+    const val = Math.max(0, Number(document.getElementById('bulkPriceValueInput')?.value || 0));
+    const roundRupee = Boolean(document.getElementById('bulkRoundRupeeChk')?.checked);
+    const adjustMrp = Boolean(document.getElementById('bulkAdjustMrpChk')?.checked);
+    const matched = _getMatchingBulkPreviewProducts();
+
+    const warnBanner = document.getElementById('bulkGlobalWarnBanner');
+    const warnTxt = document.getElementById('bulkGlobalWarnText');
+    if (warnBanner) {
+        warnBanner.classList.toggle('hidden', scope === 'category');
+        if (warnTxt && scope !== 'category') {
+            const lbl = scope === 'all_items' ? 'Global All-Items Mode' : 'All Grocery Mode';
+            warnTxt.textContent = `${lbl}: Updates all ${matched.length} matching products at once. You can undo in 1 click anytime.`;
+        }
+    }
+
+    const sign = action === 'increase' ? '+' : '-';
+    const valDisp = unit === 'percent' ? `${val}%` : `₹${val}`;
+    const catSelect = document.getElementById('bulkPriceCategorySelect');
+    const catNice = catSelect && catSelect.options[catSelect.selectedIndex]
+        ? catSelect.options[catSelect.selectedIndex].text.replace(/\s*\(\d+\s*items\)$/i, '')
+        : 'Selected Category';
+    const scopeDisp = scope === 'all_items' ? 'ALL Items' : (scope === 'all_grocery' ? 'All Grocery Items' : catNice);
+
+    const cntBadge = document.getElementById('bulkPreviewCountBadge');
+    const titleEl = document.getElementById('bulkPreviewTitleText');
+    const applyBtn = document.getElementById('bulkApplySubmitBtn');
+    if (cntBadge) cntBadge.textContent = `${matched.length} item${matched.length === 1 ? '' : 's'}`;
+    if (titleEl) titleEl.textContent = `Before → After Preview (${scopeDisp})`;
+    if (applyBtn) {
+        applyBtn.disabled = matched.length === 0 || val <= 0;
+        applyBtn.innerHTML = `<i class="fa-solid fa-check"></i> Apply ${sign}${valDisp} to ${scopeDisp} (${matched.length} Items)`;
+    }
+
+    const tbody = document.getElementById('bulkPreviewTableBody');
+    const noteEl = document.getElementById('bulkPreviewOverflowNote');
+    const escFn = window._escapeSlotHtml || (v => String(v || '').replace(/[&<>"']/g, ''));
+
+    if (!tbody) return;
+    if (matched.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748B;padding:18px;">No matching items in this filter.</td></tr>';
+        if (noteEl) noteEl.style.display = 'none';
+        return;
+    }
+
+    const previewSlice = matched.slice(0, 25);
+    tbody.innerHTML = previewSlice.map(p => {
+        const res = _computeBulkPreviewPricing(p.price, p.original_price, action, unit, val, roundRupee, adjustMrp);
+        const diff = Math.round((res.newP - res.curP) * 100) / 100;
+        const diffStr = diff >= 0 ? `+₹${diff}` : `-₹${Math.abs(diff)}`;
+        return `
+            <tr>
+                <td>${escFn(p.title || 'Item')}</td>
+                <td><span class="bulk-cat-pill">${escFn(p.category || '-')}</span></td>
+                <td>₹${res.newM}</td>
+                <td>₹${res.curP}</td>
+                <td><strong>₹${res.newP}</strong> <span class="bulk-delta-pill ${action === 'discount' ? 'is-offer' : ''}">${escFn(diffStr)} / ${sign}${escFn(valDisp)}</span></td>
+            </tr>
+        `;
+    }).join('');
+
+    if (noteEl) {
+        if (matched.length > previewSlice.length) {
+            noteEl.style.display = 'block';
+            noteEl.textContent = `Showing first ${previewSlice.length} items — all ${matched.length} matching products will be updated on Apply.`;
+        } else {
+            noteEl.style.display = 'none';
+        }
+    }
+};
+
+window.handleApplyBulkPrice = async function(e) {
+    if (e) e.preventDefault();
+    const val = Number(document.getElementById('bulkPriceValueInput')?.value || 0);
+    if (val <= 0) {
+        showToast('Please enter an amount greater than zero.', 'warning');
+        return;
+    }
+    const payload = {
+        scope: window._bulkPriceState.scope,
+        category: document.getElementById('bulkPriceCategorySelect')?.value || null,
+        store_scope: document.getElementById('bulkPriceStoreSelect')?.value || 'all',
+        action: window._bulkPriceState.action,
+        unit: window._bulkPriceState.unit,
+        value: val,
+        round_rupee: Boolean(document.getElementById('bulkRoundRupeeChk')?.checked),
+        adjust_mrp_if_exceeded: Boolean(document.getElementById('bulkAdjustMrpChk')?.checked),
+        include_offline: Boolean(document.getElementById('bulkIncludeOfflineChk')?.checked),
+    };
+
+    const btn = document.getElementById('bulkApplySubmitBtn');
+    const token = _getBulkAuthToken();
+    if (btn) btn.disabled = true;
+
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/products/bulk-price-apply`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            },
+            body: JSON.stringify(payload)
+        }, 20000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (!res || !res.ok) {
+            showToast(data.detail || 'Could not apply bulk price update.', 'error');
+            return;
+        }
+        if (typeof fetchProductsFromAPI === 'function') await fetchProductsFromAPI();
+        if (typeof renderProducts === 'function') renderProducts();
+        if (typeof renderRestaurants === 'function') renderRestaurants();
+        window._populateBulkPriceDropdowns();
+        window.updateBulkPricePreview();
+        await window.refreshBulkUndoStatus();
+        showToast(`✅ Updated <strong>${data.updated_count}</strong> products (${data.summary || 'Success'})!`, 'success');
+    } catch (err) {
+        showToast('Network error applying bulk prices.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
+window.handleUndoBulkPrice = async function() {
+    const btn = document.getElementById('bulkUndoBtn');
+    const token = _getBulkAuthToken();
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/products/bulk-price-undo`, {
+            method: 'POST',
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        }, 20000);
+        const data = await (res ? res.json().catch(() => ({})) : {});
+        if (!res || !res.ok) {
+            showToast(data.detail || 'Could not undo last bulk change.', 'error');
+            return;
+        }
+        if (typeof fetchProductsFromAPI === 'function') await fetchProductsFromAPI();
+        if (typeof renderProducts === 'function') renderProducts();
+        if (typeof renderRestaurants === 'function') renderRestaurants();
+        window.updateBulkPricePreview();
+        await window.refreshBulkUndoStatus();
+        showToast(`↺ Restored <strong>${data.restored_count}</strong> products back to original prices!`, 'success');
+    } catch (err) {
+        showToast('Network error undoing bulk change.', 'error');
+    } finally {
+        await window.refreshBulkUndoStatus();
+    }
+};
+
+
+// ==============================================================================
 // 🕒 3-TIMING-SLOT GROCERY DELIVERY SCHEDULER (ADMIN, LOCATIONS & CHECKOUT)
 // ==============================================================================
 const DEFAULT_GROCERY_SLOTS_UI = [

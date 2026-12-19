@@ -724,3 +724,15 @@ class BudgetOffersConfigUpdate(BaseModel):
     band_mode: str = Field("cumulative", max_length=24)
     tiers: List[BudgetOfferTierItem] = Field(default_factory=list, max_length=5)
 
+
+class BulkPriceAdjustRequest(BaseModel):
+    scope: str = Field("category", max_length=32)  # all_items | all_grocery | all_food | category
+    category: Optional[str] = Field(None, max_length=80)
+    store_scope: str = Field("all", max_length=120)
+    action: str = Field("increase", max_length=24)  # increase | discount
+    unit: str = Field("percent", max_length=16)  # percent | rupees
+    value: float = Field(..., gt=0.0, le=50000.0)
+    round_rupee: bool = True
+    adjust_mrp_if_exceeded: bool = True
+    include_offline: bool = False
+
