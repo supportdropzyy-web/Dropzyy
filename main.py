@@ -158,8 +158,8 @@ security_bearer = HTTPBearer(auto_error=False)
 
 def _resolve_live_caller(payload: Optional[Dict[str, Any]], db: Session) -> Optional[Dict[str, Any]]:
     """
-    Re-verify the JWT token's subject against the live SQLite / MongoDB user record
-    so deleted or demoted accounts cannot continue using old tokens.
+    Re-verify the JWT token's subject strictly by username across SQLite and MongoDB
+    so ephemeral SQLite ID resets after deploys can never swap users or elevate privileges.
     """
     if not payload or not isinstance(payload, dict):
         return None
@@ -171,10 +171,25 @@ def _resolve_live_caller(payload: Optional[Dict[str, Any]], db: Session) -> Opti
     user = None
     if uname:
         user = db.query(models.User).filter(models.User.username.ilike(uname)).first()
-    if not user and sub and sub.isdigit():
+        if not user and mongo_db.is_mongo_active():
+            m_u = mongo_db.mongo_find_user_strict(uname)
+            if m_u and str(m_u.get("username") or "").strip().lower() == uname.lower():
+                return {
+                    **payload,
+                    "sub": str(m_u.get("id") or sub or uname),
+                    "user_id": m_u.get("id") or sub,
+                    "username": m_u.get("username") or uname,
+                    "email": m_u.get("email"),
+                    "role": str(m_u.get("role") or "customer").strip().lower(),
+                    "supplier_company_name": m_u.get("supplier_company_name"),
+                }
+            return None
+    elif sub and sub.isdigit():
         user = db.query(models.User).filter(models.User.id == int(sub)).first()
 
     if user:
+        if uname and str(user.username or "").strip().lower() != uname.lower():
+            return None
         live_role = str(user.role or "customer").strip().lower()
         return {
             **payload,
@@ -185,19 +200,6 @@ def _resolve_live_caller(payload: Optional[Dict[str, Any]], db: Session) -> Opti
             "role": live_role,
             "supplier_company_name": user.supplier_company_name,
         }
-
-    if mongo_db.is_mongo_active() and uname:
-        m_u = mongo_db.mongo_find_user(uname)
-        if m_u:
-            return {
-                **payload,
-                "sub": str(m_u.get("id") or sub or uname),
-                "user_id": m_u.get("id") or sub,
-                "username": m_u.get("username") or uname,
-                "email": m_u.get("email"),
-                "role": str(m_u.get("role") or "customer").strip().lower(),
-                "supplier_company_name": m_u.get("supplier_company_name"),
-            }
 
     return None
 
@@ -3597,10 +3599,10 @@ def change_user_password(
     username = (caller.get("username") or "").strip()
 
     user = None
-    if user_id and str(user_id).isdigit():
-        user = db.query(models.User).filter(models.User.id == int(user_id)).first()
-    if not user and username:
+    if username:
         user = db.query(models.User).filter(models.User.username.ilike(username)).first()
+    elif user_id and str(user_id).isdigit():
+        user = db.query(models.User).filter(models.User.id == int(user_id)).first()
 
     if not user:
         raise HTTPException(status_code=404, detail="User account not found!")
@@ -3958,7 +3960,7 @@ def login_user(credentials: schemas.UserLogin, request: Request, db: Session = D
 
     if user and is_valid_pw:
         if mongo_db.is_mongo_active():
-            m_user = mongo_db.mongo_find_user(identifier)
+            m_user = mongo_db.mongo_find_user_strict(user.username or identifier)
             if m_user:
                 if m_user.get("city"): user.city = m_user["city"]
                 if m_user.get("supplier_company_name"): user.supplier_company_name = m_user["supplier_company_name"]
@@ -3985,7 +3987,7 @@ def login_user(credentials: schemas.UserLogin, request: Request, db: Session = D
 
     # If not found or failed in SQLite, check MongoDB Atlas if active
     if mongo_db.is_mongo_active():
-        m_user = mongo_db.mongo_find_user(identifier)
+        m_user = mongo_db.mongo_find_user_strict(identifier)
         if not m_user and "@" not in identifier:
             ident_digits = _clean_phone_digits(identifier)
             if len(ident_digits) == 10:
@@ -4300,14 +4302,15 @@ def google_sign_in_or_register(
     # 1. Look up existing account by verified email (preserves old orders, Coins, and role!)
     user = db.query(models.User).filter(models.User.email.ilike(email_clean)).first()
     if not user and mongo_db.is_mongo_active():
-        m_user = mongo_db.mongo_find_user(email_clean)
+        m_user = mongo_db.mongo_find_user_strict(email_clean)
         if not m_user:
             mdb = mongo_db.get_mongo_db()
             if mdb is not None:
                 m_user = mdb.users.find_one({"email": email_clean})
         if m_user:
             uname_m = (m_user.get("username") or "").strip() or _derive_unique_username(email_clean, db)
-            user = models.User(
+            m_uid_raw = m_user.get("id")
+            mirror_kwargs = dict(
                 username=uname_m,
                 email=email_clean,
                 password_hash=m_user.get("password_hash") or auth.hash_password(secrets.token_urlsafe(32)),
@@ -4331,6 +4334,11 @@ def google_sign_in_or_register(
                 referred_by_code=m_user.get("referred_by_code"),
                 auth_provider=m_user.get("auth_provider") or "password",
             )
+            if m_uid_raw and str(m_uid_raw).isdigit():
+                cand_id = int(m_uid_raw)
+                if not db.query(models.User).filter(models.User.id == cand_id).first():
+                    mirror_kwargs["id"] = cand_id
+            user = models.User(**mirror_kwargs)
             db.add(user)
             db.commit()
             db.refresh(user)
@@ -4457,10 +4465,31 @@ def complete_google_customer_profile(
     uname = str(caller.get("username") or "").strip()
     sub_id = caller.get("sub")
     user = None
-    if sub_id and str(sub_id).isdigit():
-        user = db.query(models.User).filter(models.User.id == int(sub_id)).first()
-    if not user and uname:
+    if uname:
         user = db.query(models.User).filter(models.User.username.ilike(uname)).first()
+    elif sub_id and str(sub_id).isdigit():
+        user = db.query(models.User).filter(models.User.id == int(sub_id)).first()
+    if not user and uname and mongo_db.is_mongo_active():
+        m_u = mongo_db.mongo_find_user_strict(uname)
+        if m_u and str(m_u.get("username") or "").strip().lower() == uname.lower():
+            m_uid_raw = m_u.get("id")
+            mirror_kwargs = dict(
+                username=m_u.get("username") or uname,
+                email=m_u.get("email") or f"{uname}@dropzyy.com",
+                password_hash=m_u.get("password_hash") or auth.hash_password(secrets.token_urlsafe(32)),
+                full_name=m_u.get("full_name") or uname,
+                role=m_u.get("role") or "customer",
+                is_verified=True,
+                auth_provider=m_u.get("auth_provider") or "google",
+            )
+            if m_uid_raw and str(m_uid_raw).isdigit():
+                cand_id = int(m_uid_raw)
+                if not db.query(models.User).filter(models.User.id == cand_id).first():
+                    mirror_kwargs["id"] = cand_id
+            user = models.User(**mirror_kwargs)
+            db.add(user)
+            db.commit()
+            db.refresh(user)
     if not user:
         raise HTTPException(status_code=404, detail="User account not found.")
 
@@ -4544,8 +4573,8 @@ def get_current_user_profile(
     # 1. MongoDB Atlas
     if mongo_db.is_mongo_active():
         try:
-            m_user = mongo_db.mongo_find_user(uname)
-            if m_user:
+            m_user = mongo_db.mongo_find_user_strict(uname)
+            if m_user and (not uname or str(m_user.get("username") or "").strip().lower() == uname.lower()):
                 u_id = m_user.get("id")
                 int_id = int(u_id) if (u_id and str(u_id).isdigit()) else (int(sub_id) if sub_id and str(sub_id).isdigit() else 1)
                 return schemas.UserResponse(
@@ -4574,12 +4603,12 @@ def get_current_user_profile(
         except Exception as e:
             print(f"[AUTH ME MONGO ERR]: {e}")
 
-    # 2. SQLite
+    # 2. SQLite (always match strictly by username first, never cross-match another user's id)
     user = None
-    if sub_id and str(sub_id).isdigit():
-        user = db.query(models.User).filter(models.User.id == int(sub_id)).first()
-    if not user and uname:
+    if uname:
         user = db.query(models.User).filter(models.User.username.ilike(uname)).first()
+    elif sub_id and str(sub_id).isdigit():
+        user = db.query(models.User).filter(models.User.id == int(sub_id)).first()
 
     if not user:
         raise HTTPException(status_code=404, detail="User profile not found")
@@ -4824,22 +4853,23 @@ def update_user_address(
     db: Session = Depends(get_db),
     caller: dict = Depends(require_authenticated_user)
 ):
-    target_ident = str(data.user_id) if data.user_id else (data.username or caller.get("username") or "").strip()
+    is_admin = _is_caller_admin(caller)
+    caller_uname = str(caller.get("username") or "").strip()
+    target_uname = (data.username or caller_uname).strip() if is_admin else caller_uname
+    target_ident = target_uname or (str(data.user_id) if (is_admin and data.user_id) else "")
     if not target_ident or not _caller_matches_user(caller, target_ident, db):
         raise HTTPException(status_code=403, detail="Forbidden: You can only update your own profile address.")
 
     user = None
-    if data.user_id:
+    if target_uname:
+        user = db.query(models.User).filter(models.User.username.ilike(target_uname)).first()
+    if not user and is_admin and data.user_id:
         user = db.query(models.User).filter(models.User.id == data.user_id).first()
-    if not user and data.username:
-        user = db.query(models.User).filter(models.User.username.ilike(data.username.strip())).first()
-    if not user and caller.get("username"):
-        user = db.query(models.User).filter(models.User.username.ilike(str(caller.get("username")).strip())).first()
 
     # If not found in SQLite, check MongoDB Atlas and mirror locally
-    if not user and (data.username or caller.get("username")) and mongo_db.is_mongo_active():
-        lookup_uname = (data.username or caller.get("username")).strip()
-        m_user = mongo_db.mongo_find_user(lookup_uname)
+    if not user and target_uname and mongo_db.is_mongo_active():
+        lookup_uname = target_uname
+        m_user = mongo_db.mongo_find_user_strict(lookup_uname)
         if m_user:
             user = models.User(
                 username=m_user.get("username"),

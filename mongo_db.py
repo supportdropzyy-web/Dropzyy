@@ -104,6 +104,28 @@ def is_mongo_active() -> bool:
 # ==============================================================================
 
 # 1. USER ACCOUNTS
+def mongo_find_user_strict(identifier: str) -> Optional[Dict[str, Any]]:
+    """Strictly find user by exact username or email (never by full_name) for authentication and session resolution."""
+    db = get_mongo_db()
+    if db is None or not identifier:
+        return None
+    import re
+    clean = str(identifier).strip()
+    clean_lower = clean.lower()
+    user = db.users.find_one({
+        "$or": [
+            {"username": clean},
+            {"username": clean_lower},
+            {"username": {"$regex": f"^{re.escape(clean)}$", "$options": "i"}},
+            {"email": clean_lower},
+            {"email": {"$regex": f"^{re.escape(clean)}$", "$options": "i"}},
+        ]
+    })
+    if user and "_id" in user:
+        user["_id"] = str(user["_id"])
+    return user
+
+
 def mongo_find_user(identifier: str) -> Optional[Dict[str, Any]]:
     db = get_mongo_db()
     if db is None or not identifier: return None
@@ -146,12 +168,13 @@ def mongo_get_all_users() -> List[Dict[str, Any]]:
 def mongo_update_user_address(username: str, address_data: dict) -> bool:
     db = get_mongo_db()
     if db is None or not username: return False
+    import re
     clean = str(username).strip().lower()
-    res = db.users.update_one(
+    res = db.users.update_many(
         {"$or": [
             {"username": clean}, 
             {"email": clean},
-            {"username": {"$regex": f"^{clean}$", "$options": "i"}}
+            {"username": {"$regex": f"^{re.escape(clean)}$", "$options": "i"}}
         ]},
         {"$set": {
             "full_name": address_data.get("full_name"),

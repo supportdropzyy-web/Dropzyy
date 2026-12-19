@@ -1268,6 +1268,13 @@ let state = {
                 return null;
             }
 
+            if (storedUsername && tokenUsername && storedUsername.toLowerCase() !== String(tokenUsername).toLowerCase()) {
+                localStorage.removeItem('dropzyy_user');
+                localStorage.removeItem('dropzyy_auth_token');
+                sessionStorage.removeItem('dropzyy_auth_token');
+                return null;
+            }
+
             const activeUsername = tokenUsername || storedUsername;
             if (!activeUsername) return null;
 
@@ -1323,6 +1330,12 @@ let state = {
                         if (res.ok) {
                             const me = await res.json();
                             if (me && state && state.currentUser) {
+                                const curU = String(state.currentUser.username || '').trim().toLowerCase();
+                                const meU = String(me.username || '').trim().toLowerCase();
+                                if (meU && curU && meU !== curU) {
+                                    if (typeof logoutUser === 'function') logoutUser();
+                                    return;
+                                }
                                 state.currentUser.id = me.id || state.currentUser.id;
                                 state.currentUser.full_name = me.full_name || state.currentUser.full_name;
                                 state.currentUser.email = me.email || state.currentUser.email;
