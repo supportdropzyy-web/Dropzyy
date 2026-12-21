@@ -4030,8 +4030,7 @@ input:checked + .slider-veg:before {
 }
 
 .product-badge.badge-discount {
-    background: rgba(17, 24, 39, 0.88) !important;
-    backdrop-filter: blur(4px) !important;
+    background: rgba(17, 24, 39, 0.92) !important;
     color: #FFFFFF !important;
     font-weight: 800 !important;
     font-size: 0.68rem !important;
@@ -9774,5 +9773,80 @@ body.grocery-mode-active .card-qty-stepper span {
     font-size: 1.08rem;
     font-weight: 900;
     margin-top: 2px;
+}
+
+/* Storefront Product Pagination ("Show More") */
+.products-load-more-wrap {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 18px 12px 10px;
+}
+.products-load-more-meta {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #475569;
+}
+.products-load-more-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 24px;
+    border-radius: 999px;
+    border: 1.5px solid #059669;
+    background: #ECFDF5;
+    color: #065F46;
+    font-size: 0.88rem;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(5, 150, 105, 0.12);
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+.products-load-more-btn:active {
+    transform: scale(0.97);
+}
+@media (hover: hover) {
+    .products-load-more-btn:hover {
+        background: #059669;
+        color: #FFFFFF;
+    }
+}
+
+/* Mobile & Old-Android GPU Scroll Smoothness (Blinkit-style 60 FPS optimization) */
+@media (max-width: 768px) {
+    .main-header,
+    .floating-tag,
+    .cart-overlay,
+    .modal-overlay,
+    .ai-drawer-overlay,
+    #parchiPhotoViewerOverlay,
+    .mobile-bottom-nav,
+    .promo-slider-arrow {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+    .main-header,
+    .mobile-bottom-nav {
+        background: #FFFFFF !important;
+    }
+    .cart-overlay,
+    .modal-overlay,
+    .ai-drawer-overlay {
+        background: rgba(15, 23, 42, 0.72) !important;
+    }
+    .product-card,
+    .grocery-shelf-card,
+    .restaurant-card {
+        contain: layout style;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06) !important;
+    }
+    .product-card:hover,
+    .promo-banner-card:hover {
+        transform: none !important;
+    }
 }
 

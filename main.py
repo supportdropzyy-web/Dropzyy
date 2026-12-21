@@ -15,7 +15,12 @@ import time
 import hashlib
 import json
 import threading
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
+try:
+    from PIL import Image, ImageOps
+    _HAS_PIL = True
+except ImportError:
+    _HAS_PIL = False
 from fastapi.encoders import jsonable_encoder
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
@@ -29,6 +34,7 @@ from pydantic import BaseModel
 from fastapi import FastAPI, Depends, HTTPException, status, Query, Response, Request, Body, UploadFile, File
 from fastapi.responses import Response, FileResponse, HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -104,9 +110,17 @@ def _public_cache_json_response(
 
 
 def _is_versioned_static_asset(request: Request) -> bool:
-    """Allow caching for fingerprinted ?v= static bundles so returning users avoid re-downloading 1.4 MB."""
+    """Allow caching for fingerprinted ?v= static bundles so returning users avoid re-downloading large JS/CSS."""
     path = request.url.path.lower()
-    return path in ("/app.js", "/style.css", "/menu_card_data.js") and bool(request.query_params.get("v"))
+    return path in (
+        "/app.js",
+        "/app.min.js",
+        "/admin-tools.js",
+        "/admin-tools.min.js",
+        "/style.css",
+        "/style.min.css",
+        "/menu_card_data.js",
+    ) and bool(request.query_params.get("v"))
 
 
 # ==============================================================================
@@ -537,6 +551,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "HEAD"],
     allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"],
 )
+# Compress JSON/HTML/JS/CSS responses (>=500 bytes) for fast mobile & village 3G/4G loads
+app.add_middleware(GZipMiddleware, minimum_size=500)
 
 # ==============================================================================
 # 💓 ULTRA-FAST KEEP-ALIVE ENDPOINTS (Zero DB/middleware overhead, prevents cold starts)
@@ -748,21 +764,46 @@ def get_delete_account_portal():
 </html>"""
     return HTMLResponse(content=html, headers=dict(_NO_CACHE_HEADERS))
 
+def _serve_root_asset(request: Request, filename: str, media_type: str, fallback_filename: Optional[str] = None) -> FileResponse:
+    """Serve root JS/CSS asset with long cache headers when ?v= is present."""
+    target = _root_asset_path(filename)
+    if not os.path.exists(target) and fallback_filename:
+        target = _root_asset_path(fallback_filename)
+    if os.path.exists(target):
+        hdrs = _STATIC_VER_HEADERS if request.query_params.get("v") else _NO_CACHE_HEADERS
+        return FileResponse(target, media_type=media_type, headers=hdrs)
+    raise HTTPException(status_code=404, detail=f"{filename} not found")
+
+
 @app.get("/style.css")
 def get_css(request: Request):
-    css_path = _root_asset_path("style.css")
-    if os.path.exists(css_path):
-        hdrs = _STATIC_VER_HEADERS if request.query_params.get("v") else _NO_CACHE_HEADERS
-        return FileResponse(css_path, media_type="text/css", headers=hdrs)
-    raise HTTPException(status_code=404, detail="style.css not found")
+    return _serve_root_asset(request, "style.css", "text/css")
+
+
+@app.get("/style.min.css")
+def get_min_css(request: Request):
+    return _serve_root_asset(request, "style.min.css", "text/css", "style.css")
+
 
 @app.get("/app.js")
 def get_js(request: Request):
-    js_path = _root_asset_path("app.js")
-    if os.path.exists(js_path):
-        hdrs = _STATIC_VER_HEADERS if request.query_params.get("v") else _NO_CACHE_HEADERS
-        return FileResponse(js_path, media_type="application/javascript", headers=hdrs)
-    raise HTTPException(status_code=404, detail="app.js not found")
+    return _serve_root_asset(request, "app.js", "application/javascript")
+
+
+@app.get("/app.min.js")
+def get_min_js(request: Request):
+    return _serve_root_asset(request, "app.min.js", "application/javascript", "app.js")
+
+
+@app.get("/admin-tools.js")
+def get_admin_tools_js(request: Request):
+    return _serve_root_asset(request, "admin-tools.js", "application/javascript")
+
+
+@app.get("/admin-tools.min.js")
+def get_admin_tools_min_js(request: Request):
+    return _serve_root_asset(request, "admin-tools.min.js", "application/javascript", "admin-tools.js")
+
 
 @app.get("/sw.js")
 def get_service_worker():
@@ -774,13 +815,15 @@ def get_service_worker():
         })
     raise HTTPException(status_code=404, detail="sw.js not found")
 
+
 @app.get("/menu_card_data.js")
 def get_menu_card_data(request: Request):
-    mc_path = _root_asset_path("menu_card_data.js")
-    if os.path.exists(mc_path):
-        hdrs = _STATIC_VER_HEADERS if request.query_params.get("v") else _NO_CACHE_HEADERS
-        return FileResponse(mc_path, media_type="application/javascript", headers=hdrs)
-    raise HTTPException(status_code=404, detail="menu_card_data.js not found")
+    return _serve_root_asset(request, "menu_card_data.js", "application/javascript")
+
+
+@app.get("/manifest.json")
+def get_manifest(request: Request):
+    return _serve_root_asset(request, "manifest.json", "application/manifest+json")
 
 @app.get("/dropzyy-logo.png")
 def get_dropzyy_logo():
@@ -860,33 +903,118 @@ app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 AUDIO_DIR = _ensure_static_dir("audio")
 app.mount("/audio", StaticFiles(directory=AUDIO_DIR), name="audio")
 
+_IMAGE_THUMB_CACHE: "OrderedDict[Tuple[str, int, str, int], Tuple[bytes, str]]" = OrderedDict()
+_IMAGE_THUMB_CACHE_LOCK = threading.Lock()
+_IMAGE_THUMB_MAX_ITEMS = 180
+
+
+def _resize_image_for_thumbnail(
+    clean_id: str,
+    raw_bytes: bytes,
+    target_w: int,
+    quality: int,
+    accept_header: str,
+) -> Optional[Tuple[bytes, str]]:
+    """Resize and WebP/JPEG-compress image bytes with a bounded LRU cache."""
+    if not _HAS_PIL or target_w <= 0:
+        return None
+    use_webp = "image/webp" in (accept_header or "").lower()
+    out_fmt = "WEBP" if use_webp else "JPEG"
+    out_mime = "image/webp" if use_webp else "image/jpeg"
+    cache_key = (clean_id, target_w, out_fmt, len(raw_bytes))
+
+    with _IMAGE_THUMB_CACHE_LOCK:
+        cached = _IMAGE_THUMB_CACHE.get(cache_key)
+        if cached is not None:
+            _IMAGE_THUMB_CACHE.move_to_end(cache_key)
+            return cached
+
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as src:
+            im = ImageOps.exif_transpose(src)
+            orig_w, _ = im.size
+            if orig_w > target_w:
+                im.thumbnail((target_w, max(target_w * 2, target_w)), Image.LANCZOS)
+            buf = io.BytesIO()
+            if out_fmt == "WEBP":
+                if im.mode not in ("RGB", "RGBA"):
+                    im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
+                im.save(buf, format="WEBP", quality=quality, method=4)
+            else:
+                if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+                    bg = Image.new("RGB", im.size, (255, 255, 255))
+                    rgba = im.convert("RGBA")
+                    bg.paste(rgba, mask=rgba.split()[3])
+                    im = bg
+                elif im.mode != "RGB":
+                    im = im.convert("RGB")
+                im.save(buf, format="JPEG", quality=quality, optimize=True, progressive=True)
+            out_bytes = buf.getvalue()
+            if not out_bytes:
+                return None
+    except Exception:
+        return None
+
+    result = (out_bytes, out_mime)
+    with _IMAGE_THUMB_CACHE_LOCK:
+        _IMAGE_THUMB_CACHE[cache_key] = result
+        _IMAGE_THUMB_CACHE.move_to_end(cache_key)
+        while len(_IMAGE_THUMB_CACHE) > _IMAGE_THUMB_MAX_ITEMS:
+            _IMAGE_THUMB_CACHE.popitem(last=False)
+    return result
+
+
 @app.get("/api/images/{image_id}")
-def get_mongodb_image(image_id: str):
-    """Serve uploaded raster images safely from MongoDB Atlas Cloud Database."""
+def get_mongodb_image(
+    image_id: str,
+    request: Request,
+    w: Optional[int] = Query(default=None, ge=60, le=1200),
+    q: int = Query(default=76, ge=40, le=95),
+):
+    """Serve uploaded raster images safely from MongoDB Atlas Cloud Database (with optional ?w= resize)."""
     clean_id = os.path.basename(str(image_id or "").strip())
     if not clean_id or clean_id != str(image_id or "").strip() or clean_id.lower().endswith(".svg"):
         raise HTTPException(status_code=400, detail="Invalid image identifier")
+
+    img_bytes: Optional[bytes] = None
+    c_type = "image/jpeg"
     doc = mongo_db.mongo_get_image(clean_id)
     if doc and "data" in doc:
         img_bytes = bytes(doc["data"])
         c_type = str(doc.get("content_type", "image/jpeg")).lower()
         if "svg" in c_type or not c_type.startswith("image/"):
             c_type = "application/octet-stream"
-        return Response(
-            content=img_bytes,
-            media_type=c_type,
-            headers={
-                "Cache-Control": "public, max-age=31536000, immutable",
-                "Content-Type": c_type,
-                "X-Content-Type-Options": "nosniff"
-            }
-        )
-    # Fallback to local upload cache safely bounded inside UPLOAD_DIR
-    upload_root = os.path.realpath(UPLOAD_DIR)
-    safe_path = os.path.realpath(os.path.join(upload_root, clean_id))
-    if safe_path.startswith(upload_root + os.sep) and os.path.exists(safe_path):
-        return FileResponse(safe_path)
-    raise HTTPException(status_code=404, detail="Image not found")
+    else:
+        upload_root = os.path.realpath(UPLOAD_DIR)
+        safe_path = os.path.realpath(os.path.join(upload_root, clean_id))
+        if safe_path.startswith(upload_root + os.sep) and os.path.exists(safe_path):
+            with open(safe_path, "rb") as f:
+                img_bytes = f.read()
+            ext = os.path.splitext(clean_id)[1].lower()
+            c_type = {
+                ".png": "image/png",
+                ".webp": "image/webp",
+                ".gif": "image/gif",
+            }.get(ext, "image/jpeg")
+
+    if img_bytes is None:
+        raise HTTPException(status_code=404, detail="Image not found")
+
+    if w is not None and c_type.startswith("image/"):
+        resized = _resize_image_for_thumbnail(clean_id, img_bytes, w, q, request.headers.get("accept", ""))
+        if resized is not None:
+            img_bytes, c_type = resized
+
+    return Response(
+        content=img_bytes,
+        media_type=c_type,
+        headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "Content-Type": c_type,
+            "Vary": "Accept",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 async def _save_verified_image_upload(
     request: Request,

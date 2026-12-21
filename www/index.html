@@ -15,22 +15,17 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Dropzyy">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <!-- Google Fonts -->
+    <!-- Google Fonts & Lazy CDN Preconnect -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Chart.js Library for Data Analytics Graphs -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="style.css?v=7.7">
-    <!-- EmailJS SDK & Configuration -->
-    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+    <!-- Main Stylesheet (Minified for fast mobile loading) -->
+    <link rel="stylesheet" href="style.min.css?v=8.41">
+    <!-- EmailJS Configuration (SDK loaded non-blocking before app bundle) -->
     <script type="text/javascript">
-        (function() {
-            emailjs.init("_p0PL2iAKyPOfO7Op");
-        })();
         window.EMAILJS_PUBLIC_KEY = "_p0PL2iAKyPOfO7Op";
         window.EMAILJS_SERVICE_ID = "default_service";
         window.EMAILJS_OTP_TEMPLATE_ID = "template_j6pyi2d";
@@ -3796,7 +3791,7 @@
             <!-- Track Order ID Search Box & Refund Claims Switcher -->
             <div style="background: #F8FAFC; padding: 12px; border-radius: 10px; margin-bottom: 1rem; border: 1px solid #E2E8F0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                 <input type="text" id="adminTrackSearchInput" placeholder="🔍 Enter Order ID (e.g. FK-123456) or Customer Name..." style="flex: 1; min-width: 200px; padding: 10px 14px; border-radius: 8px; border: 1px solid #CBD5E1; font-size: 0.9rem; background: #FFF;">
-                <select id="trackingSlotFilterSelect" onchange="renderBookingTracking(document.getElementById('adminTrackSearchInput')?.value || '')" style="display: none; padding: 9px 10px; border-radius: 8px; border: 1.5px solid #CBD5E1; font-size: 0.84rem; font-weight: 700; color: #0F172A; background: #FFF; cursor: pointer;">
+                <select id="trackingSlotFilterSelect" onchange="renderBookingTracking((document.getElementById('adminTrackSearchInput') || {}).value || '')" style="display: none; padding: 9px 10px; border-radius: 8px; border: 1.5px solid #CBD5E1; font-size: 0.84rem; font-weight: 700; color: #0F172A; background: #FFF; cursor: pointer;">
                     <option value="all">🕒 All Delivery Slots</option>
                     <option value="morning">🌅 Morning Slot</option>
                     <option value="afternoon">☀️ Afternoon Slot</option>
@@ -3839,12 +3834,12 @@
 
             <!-- Controls shown when Pending Items List tab is active -->
             <div id="trackingPackingControlsBar" class="tracking-packing-controls hidden">
-                <select id="trackingStoreFilterSelect" onchange="renderBookingTracking(document.getElementById('adminTrackSearchInput')?.value || '')" style="padding: 7px 10px; border-radius: 8px; border: 1.5px solid #CBD5E1; font-size: 0.82rem; font-weight: 700; color: #0F172A; background: #FFF; cursor: pointer;">
+                <select id="trackingStoreFilterSelect" onchange="renderBookingTracking((document.getElementById('adminTrackSearchInput') || {}).value || '')" style="padding: 7px 10px; border-radius: 8px; border: 1.5px solid #CBD5E1; font-size: 0.82rem; font-weight: 700; color: #0F172A; background: #FFF; cursor: pointer;">
                     <option value="all">🏪 All Stores (Kirana + Food)</option>
                     <option value="kirana">🛍️ Dropzyy Kirana Only</option>
                     <option value="food">🍽️ Restaurants / Food Only</option>
                 </select>
-                <select id="trackingPendingStatusSelect" onchange="renderBookingTracking(document.getElementById('adminTrackSearchInput')?.value || '')" style="padding: 7px 10px; border-radius: 8px; border: 1.5px solid #CBD5E1; font-size: 0.82rem; font-weight: 700; color: #0F172A; background: #FFF; cursor: pointer;">
+                <select id="trackingPendingStatusSelect" onchange="renderBookingTracking((document.getElementById('adminTrackSearchInput') || {}).value || '')" style="padding: 7px 10px; border-radius: 8px; border: 1.5px solid #CBD5E1; font-size: 0.82rem; font-weight: 700; color: #0F172A; background: #FFF; cursor: pointer;">
                     <option value="pending_pack">📦 Placed &amp; Packing Only</option>
                     <option value="all_pending">🚚 All Active (incl. Shipped)</option>
                 </select>
@@ -5018,15 +5013,13 @@
         </div>
     </footer>
 
-    <!-- EmailJS SDK Integration -->
+    <!-- EmailJS SDK Integration (v4 only; Chart.js, Admin Tools & Menu Card load lazily on demand) -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-    <!-- Menu Card Data (Embedded Base64 for 100% Reliable Offline & File Protocol Display) -->
-    <script src="menu_card_data.js"></script>
     <!-- Firebase Web Auth SDK (1-Tap Google Sign-In) -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-    <!-- JavaScript -->
-    <script src="app.js?v=8.40"></script>
+    <!-- Core Storefront JS (ES2017 chrome58-transpiled + minified for old & new Android phones) -->
+    <script src="app.min.js?v=8.41"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>
