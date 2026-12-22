@@ -45,23 +45,24 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void handleOnBackPressed() {
                 WebView webView = (bridge != null) ? bridge.getWebView() : null;
-                if (webView != null && webView.canGoBack()) {
-                    webView.goBack();
+                if (webView == null) {
+                    handleRootHomeDoubleBackExit();
                     return;
                 }
-                if (webView != null) {
-                    webView.evaluateJavascript(
-                        "(function(){try{return Boolean(window.DropzyyBackNav&&window.DropzyyBackNav.tryStepBack&&window.DropzyyBackNav.tryStepBack());}catch(e){return false;}})()",
-                        result -> {
-                            if ("true".equals(result)) {
-                                return;
-                            }
-                            handleRootHomeDoubleBackExit();
+                webView.evaluateJavascript(
+                    "(function(){try{if(!window.DropzyyBackNav||!window.DropzyyBackNav.handleNativeBack)return 'no_nav';return String(Boolean(window.DropzyyBackNav.handleNativeBack()));}catch(e){return 'no_nav';}})()",
+                    result -> {
+                        String clean = (result == null) ? "" : result.replace("\"", "").trim();
+                        if ("true".equals(clean)) {
+                            return;
                         }
-                    );
-                    return;
-                }
-                handleRootHomeDoubleBackExit();
+                        if ("no_nav".equals(clean) && webView.canGoBack()) {
+                            webView.goBack();
+                            return;
+                        }
+                        handleRootHomeDoubleBackExit();
+                    }
+                );
             }
         });
     }

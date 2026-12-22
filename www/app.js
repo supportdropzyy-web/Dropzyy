@@ -157,16 +157,16 @@ window.ensureChartJsLoaded = function() {
 
 window.ensureMenuCardDataLoaded = function() {
     return window.ensureScriptLoaded(
-        'menu_card_data.js?v=8.43',
+        'menu_card_data.js?v=8.44',
         function() { return Boolean(window.BANJOS_MENU_CARD_DATA); }
     );
 };
 
 window.ensureAdminToolsLoaded = function() {
     return window.ensureScriptLoaded(
-        'admin-tools.min.js?v=8.43',
+        'admin-tools.min.js?v=8.44',
         function() { return Boolean(window._adminToolsBundleLoaded); },
-        'admin-tools.js?v=8.43'
+        'admin-tools.js?v=8.44'
     );
 };
 
@@ -26075,6 +26075,30 @@ window.DropzyyBackNav = (function() {
         return false;
     }
 
+    function handleNativeBack() {
+        if (!_ready) return false;
+        clearTimeout(_syncTimer);
+        try { _syncNow(); } catch (_) {}
+        if (_currentIdx > 0 && _stack.length > 1) {
+            const oldIdx = _currentIdx;
+            let targetIdx = _currentIdx - 1;
+            const liveNow = _captureSnapshot();
+            while (targetIdx > 0 && _snapEquals(liveNow, _stack[targetIdx].snap)) {
+                targetIdx--;
+            }
+            _currentIdx = targetIdx;
+            _stack.length = targetIdx + 1;
+            _restoreToEntry(_stack[targetIdx]);
+            const stepsBack = oldIdx - targetIdx;
+            if (stepsBack > 0) {
+                _ignorePopCount += stepsBack;
+                try { window.history.go(-stepsBack); } catch (_) {}
+            }
+            return true;
+        }
+        return tryStepBack();
+    }
+
     let _origRenderProductsRef = null;
 
     function init() {
@@ -26137,7 +26161,8 @@ window.DropzyyBackNav = (function() {
     return {
         init: init,
         scheduleSync: scheduleSync,
-        tryStepBack: tryStepBack
+        tryStepBack: tryStepBack,
+        handleNativeBack: handleNativeBack
     };
 })();
 
