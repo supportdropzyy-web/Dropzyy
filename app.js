@@ -157,16 +157,16 @@ window.ensureChartJsLoaded = function() {
 
 window.ensureMenuCardDataLoaded = function() {
     return window.ensureScriptLoaded(
-        'menu_card_data.js?v=8.44',
+        'menu_card_data.js?v=8.45',
         function() { return Boolean(window.BANJOS_MENU_CARD_DATA); }
     );
 };
 
 window.ensureAdminToolsLoaded = function() {
     return window.ensureScriptLoaded(
-        'admin-tools.min.js?v=8.44',
+        'admin-tools.min.js?v=8.45',
         function() { return Boolean(window._adminToolsBundleLoaded); },
-        'admin-tools.js?v=8.44'
+        'admin-tools.js?v=8.45'
     );
 };
 
@@ -24857,27 +24857,10 @@ window.syncDeliveryModalSlotSummary = function() {
 window.renderHomeGrocerySlotsHint = function() {
     const el = document.getElementById('grocerySlotsHomeHint');
     if (!el) return;
-    const slotsOn = state.deliverySettings?.grocery_slots_enabled !== false;
-    const kiranaOnline = typeof window.isDirectMandiOnlineForLocation === 'function'
-        ? window.isDirectMandiOnlineForLocation()
-        : true;
-    if (!slotsOn || state.storeMode !== 'kirana' || !kiranaOnline) {
-        el.classList.add('hidden');
-        return;
-    }
-    const selLoc = typeof window.getSelectedCityLocation === 'function' ? window.getSelectedCityLocation() : null;
-    const fb = _buildLocalSlotsFallback(selLoc?.area || selLoc?.city || '');
-    const rec = fb.recommended_slot;
-    if (!rec) {
-        el.classList.add('hidden');
-        return;
-    }
-    el.classList.remove('hidden');
-    el.innerHTML = `<i class="fa-solid fa-clock"></i> Next Grocery Slot: <strong>${window._escapeSlotHtml(rec.day_label)} • ${window._escapeSlotHtml(rec.label)} (${window._escapeSlotHtml(rec.display_window)})</strong>`;
-    el.onclick = () => {
-        const todaySlots = (fb.days[0]?.slots || []).map(s => `${_getSlotIconEmoji(s.id)} ${s.label} (${s.display_window}) — ${s.status_note}`).join('<br>');
-        showToast(`<strong>🕒 Today's Grocery Slots${fb.location_city ? ' (' + window._escapeSlotHtml(fb.location_city) + ')' : ''}:</strong><br>${todaySlots || 'No slots open today'}`, 'info');
-    };
+    // Hidden on storefront by owner request (checkout slot picker remains active)
+    el.classList.add('hidden');
+    el.innerHTML = '';
+    el.onclick = null;
 };
 
 // -------------------- Checkout Slot Picker --------------------
