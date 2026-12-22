@@ -11,7 +11,11 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
+import android.webkit.WebView;
+import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -20,6 +24,8 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private long lastBackPressedAt = 0L;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(DropzyyLocationPlugin.class);
@@ -27,6 +33,51 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         ensureDropzyyNotificationChannels();
         applyDropzyyEdgeToEdgeSafeArea();
+        setupDropzyySmartBackNavigation();
+    }
+
+    /**
+     * Routes Android Back button / predictive gesture through the WebView & Dropzyy SPA
+     * history stack first, then shows a 2-second double-back confirmation toast at Home.
+     */
+    private void setupDropzyySmartBackNavigation() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = (bridge != null) ? bridge.getWebView() : null;
+                if (webView != null && webView.canGoBack()) {
+                    webView.goBack();
+                    return;
+                }
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                        "(function(){try{return Boolean(window.DropzyyBackNav&&window.DropzyyBackNav.tryStepBack&&window.DropzyyBackNav.tryStepBack());}catch(e){return false;}})()",
+                        result -> {
+                            if ("true".equals(result)) {
+                                return;
+                            }
+                            handleRootHomeDoubleBackExit();
+                        }
+                    );
+                    return;
+                }
+                handleRootHomeDoubleBackExit();
+            }
+        });
+    }
+
+    private void handleRootHomeDoubleBackExit() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastBackPressedAt < 2000L) {
+            finish();
+        } else {
+            lastBackPressedAt = now;
+            Toast.makeText(
+                MainActivity.this,
+                "Press Back again to exit Dropzyy",
+                Toast.LENGTH_SHORT
+            ).show();
+        }
     }
 
     @Override

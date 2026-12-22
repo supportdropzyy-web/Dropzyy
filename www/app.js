@@ -157,16 +157,16 @@ window.ensureChartJsLoaded = function() {
 
 window.ensureMenuCardDataLoaded = function() {
     return window.ensureScriptLoaded(
-        'menu_card_data.js?v=8.41',
+        'menu_card_data.js?v=8.42',
         function() { return Boolean(window.BANJOS_MENU_CARD_DATA); }
     );
 };
 
 window.ensureAdminToolsLoaded = function() {
     return window.ensureScriptLoaded(
-        'admin-tools.min.js?v=8.41',
+        'admin-tools.min.js?v=8.42',
         function() { return Boolean(window._adminToolsBundleLoaded); },
-        'admin-tools.js?v=8.41'
+        'admin-tools.js?v=8.42'
     );
 };
 
@@ -3459,6 +3459,7 @@ window.renderRestaurants = function() {
 };
 
 window.openRestaurantMenuModal = function(idOrUsernameOrIdx) {
+    window._lastOpenedRestaurantArg = idOrUsernameOrIdx;
     let target = null;
     
     // 1. Direct index lookup if numeric
@@ -12727,6 +12728,8 @@ window.deleteMyProductRating = async function(productId) {
 };
 
 function openQuickView(productId, opts = {}) {
+    window._lastOpenedQuickViewArg = productId;
+    window._lastOpenedQuickViewOpts = opts || {};
     const cleanTargetId = String(productId || '').replace(/__v_.*$/, '');
     const product = state.products.find(p => String(p.id) === String(productId))
         || state.products.find(p => String(p.id).replace(/__v_.*$/, '') === cleanTargetId);
@@ -25527,7 +25530,616 @@ window.saveAdminGoogleAuthConfig = async function(event) {
     }
 };
 
+// ==============================================================================
+// UNIFIED BROWSER & ANDROID BACK NAVIGATION MANAGER (SPA HISTORY STACK)
+// Prevents Back button / gesture from closing website or app mid-navigation
+// ==============================================================================
+window.DropzyyBackNav = (function() {
+    let _ready = false;
+    let _isRestoring = false;
+    let _hasUserGesture = false;
+    let _ignorePopCount = 0;
+    let _syncTimer = null;
+    let _restoreTimer = null;
+    let _initialMode = 'kirana';
+    let _stack = [];
+    let _currentIdx = 0;
+
+    const LAYER_PRIORITY = {
+        headerLocationDropdown: 10,
+        mobileLocationDropdown: 10,
+        flipkartCategoriesView: 15,
+        supplierDashboardModal: 20,
+        adminControlModal: 20,
+        dataAnalyticsModal: 20,
+        supplierAnalyticsModal: 20,
+        restaurantMenuModal: 22,
+        cartDrawer: 30,
+        quickViewModal: 30,
+        myOrdersModal: 30,
+        bookingTrackingModal: 30,
+        liveNotificationModal: 30,
+        wishlistModal: 30,
+        profileAddressModal: 30,
+        authModal: 30,
+        walletModal: 30,
+        parchiUploadModal: 30,
+        dropzyyAiDrawer: 32,
+        supportModal: 30,
+        refundPolicyModal: 30,
+        checkoutModal: 40,
+        orderSuccessModal: 42,
+        cartAddressPromptModal: 42,
+        adminModal: 44,
+        adminCreateUserModal: 44,
+        adminEditUserModal: 44,
+        supplierDeviceModal: 44,
+        deliverySettingsModal: 44,
+        adminGoogleAuthModal: 44,
+        adminGrocerySlotsModal: 44,
+        adminCouponsModal: 44,
+        adminCategoriesModal: 44,
+        adminLocationsModal: 44,
+        adminEditLocationModal: 46,
+        adminBlockedModal: 44,
+        adminPushModal: 44,
+        adminNoticeModal: 44,
+        adminFlashSaleModal: 44,
+        adminBudgetOffersModal: 44,
+        adminBulkPriceModal: 44,
+        adminPosterModal: 44,
+        adminWalletModal: 44,
+        adminTelegramPreviewModal: 46,
+        forgotPasswordModal: 44,
+        changePasswordModal: 44,
+        googleOnboardingModal: 46,
+        nativeLocationOnboardingModal: 46,
+        minOrderPopupModal: 52,
+        cancelOrderActionModal: 54,
+        cancellationDetailsModal: 54,
+        customConfirmModal: 58,
+        menuCardViewerModal: 60,
+        parchiPhotoViewerModal: 62
+    };
+
+    const OVERLAY_PAIR_MAP = {
+        cartDrawer: 'cartOverlay',
+        dropzyyAiDrawer: 'dropzyyAiOverlay',
+        refundPolicyModal: 'refundOverlay',
+        supplierDeviceModal: 'supplierDeviceOverlay',
+        deliverySettingsModal: 'deliverySettingsOverlay',
+        supportModal: 'supportOverlay',
+        walletModal: 'walletOverlay',
+        wishlistModal: 'wishlistOverlay',
+        myOrdersModal: 'myOrdersOverlay',
+        bookingTrackingModal: 'bookingTrackingOverlay',
+        liveNotificationModal: 'liveNotificationOverlay',
+        parchiUploadModal: 'parchiUploadOverlay',
+        profileAddressModal: 'profileAddressOverlay',
+        orderSuccessModal: 'orderSuccessOverlay'
+    };
+
+    function _cloneSub(sub) {
+        if (!sub || typeof sub !== 'object') return null;
+        return {
+            id: sub.id || '',
+            label: sub.label || '',
+            categories: Array.isArray(sub.categories) ? sub.categories.slice() : [],
+            pattern: sub.pattern ? sub.pattern.source : null,
+            patternFlags: sub.pattern ? sub.pattern.flags : ''
+        };
+    }
+
+    function _restoreSub(subCopy) {
+        if (!subCopy) return null;
+        let pat = null;
+        if (subCopy.pattern) {
+            try { pat = new RegExp(subCopy.pattern, subCopy.patternFlags || 'i'); } catch (_) {}
+        }
+        return {
+            id: subCopy.id || '',
+            label: subCopy.label || '',
+            categories: Array.isArray(subCopy.categories) ? subCopy.categories.slice() : [],
+            pattern: pat
+        };
+    }
+
+    function _captureFilter() {
+        const s = (typeof state !== 'undefined' && state) ? state : {};
+        return {
+            storeMode: s.storeMode || 'kirana',
+            activeCategory: s.activeCategory || 'all',
+            activeSubcategoryFilter: _cloneSub(s.activeSubcategoryFilter),
+            activeSupplierKey: s.activeSupplierFilter ? String(s.activeSupplierFilter.username || s.activeSupplierFilter.id || s.activeSupplierFilter.supplier_company_name || '') : '',
+            activeSupplierObj: s.activeSupplierFilter || null,
+            activeBudgetFilter: s.activeBudgetFilter || null,
+            activeBudgetMinPrice: Number(s.activeBudgetMinPrice) || 0,
+            activeShelfFilter: s.activeShelfFilter || null,
+            searchQuery: String(s.searchQuery || '').trim()
+        };
+    }
+
+    function _filterKey(f) {
+        return JSON.stringify({
+            m: f.storeMode,
+            c: f.activeCategory,
+            sub: f.activeSubcategoryFilter ? f.activeSubcategoryFilter.id : '',
+            sup: f.activeSupplierKey,
+            b: f.activeBudgetFilter,
+            bm: f.activeBudgetMinPrice,
+            sh: f.activeShelfFilter,
+            q: f.searchQuery
+        });
+    }
+
+    function _isNonDefaultFilter(f) {
+        return (
+            f.storeMode !== _initialMode ||
+            f.activeCategory !== 'all' ||
+            Boolean(f.activeSubcategoryFilter) ||
+            Boolean(f.activeSupplierKey) ||
+            Boolean(f.activeBudgetFilter) ||
+            Boolean(f.activeShelfFilter) ||
+            Boolean(f.searchQuery)
+        );
+    }
+
+    function _getActiveLayers() {
+        const found = [];
+        const seen = new Set();
+        const addIfOpen = function(id) {
+            if (!id || seen.has(id)) return;
+            seen.add(id);
+            found.push(id);
+        };
+
+        const fkView = document.getElementById('flipkartCategoriesView');
+        if (fkView && !fkView.classList.contains('hidden')) {
+            addIfOpen('flipkartCategoriesView');
+        }
+        const dLoc = document.getElementById('headerLocationDropdown');
+        if (dLoc && !dLoc.classList.contains('hidden')) {
+            addIfOpen('headerLocationDropdown');
+        }
+        const mLoc = document.getElementById('mobileLocationDropdown');
+        if (mLoc && !mLoc.classList.contains('hidden')) {
+            addIfOpen('mobileLocationDropdown');
+        }
+
+        document.querySelectorAll('.active[id$="Modal"], .active[id$="Drawer"]').forEach(function(el) {
+            if (el.id) addIfOpen(el.id);
+        });
+
+        found.sort(function(a, b) {
+            return (LAYER_PRIORITY[a] || 35) - (LAYER_PRIORITY[b] || 35);
+        });
+        return found;
+    }
+
+    function _captureSnapshot() {
+        return {
+            modals: _getActiveLayers(),
+            filter: _captureFilter()
+        };
+    }
+
+    function _snapEquals(a, b) {
+        if (!a || !b) return false;
+        if (a.modals.length !== b.modals.length) return false;
+        for (let i = 0; i < a.modals.length; i++) {
+            if (a.modals[i] !== b.modals[i]) return false;
+        }
+        return _filterKey(a.filter) === _filterKey(b.filter);
+    }
+
+    function _closeSpecificLayer(layerId) {
+        if (!layerId) return;
+        const explicitClosers = {
+            flipkartCategoriesView: function() { if (typeof window.closeFlipkartCategoriesView === 'function') window.closeFlipkartCategoriesView(false); },
+            headerLocationDropdown: function() { if (typeof window.closeAllLocationDropdowns === 'function') window.closeAllLocationDropdowns(); },
+            mobileLocationDropdown: function() { if (typeof window.closeAllLocationDropdowns === 'function') window.closeAllLocationDropdowns(); },
+            restaurantMenuModal: function() { if (typeof window.closeRestaurantMenuModal === 'function') window.closeRestaurantMenuModal(); },
+            menuCardViewerModal: function() { if (typeof window.closeMenuCardViewerModal === 'function') window.closeMenuCardViewerModal(); },
+            parchiPhotoViewerModal: function() { if (typeof window.closeParchiPhotoViewer === 'function') window.closeParchiPhotoViewer(); },
+            customConfirmModal: function() { if (typeof window.closeCustomConfirmModal === 'function') window.closeCustomConfirmModal(); },
+            minOrderPopupModal: function() { if (typeof window.closeMinOrderPopup === 'function') window.closeMinOrderPopup(false); },
+            cancelOrderActionModal: function() { if (typeof window.closeCancelOrderActionModal === 'function') window.closeCancelOrderActionModal(); },
+            cancellationDetailsModal: function() { if (typeof window.closeCancellationDetailsModal === 'function') window.closeCancellationDetailsModal(); },
+            dropzyyAiDrawer: function() { if (typeof window.closeDropzyyAiAssistant === 'function') window.closeDropzyyAiAssistant(); },
+            dataAnalyticsModal: function() { if (typeof window.closeDataAnalyticsModal === 'function') window.closeDataAnalyticsModal(); },
+            supplierAnalyticsModal: function() { if (typeof window.closeSupplierAnalyticsModal === 'function') window.closeSupplierAnalyticsModal(); },
+            supportModal: function() { if (typeof window.closeSupportModal === 'function') window.closeSupportModal(); },
+            refundPolicyModal: function() { if (typeof window.closeRefundPolicyModal === 'function') window.closeRefundPolicyModal(); },
+            adminPosterModal: function() { if (typeof window.closeAdminPosterModal === 'function') window.closeAdminPosterModal(); },
+            adminNoticeModal: function() { if (typeof window.closeAdminNoticeModal === 'function') window.closeAdminNoticeModal(); },
+            adminPushModal: function() { if (typeof window.closeAdminPushModal === 'function') window.closeAdminPushModal(); },
+            adminFlashSaleModal: function() { if (typeof window.closeAdminFlashSaleModal === 'function') window.closeAdminFlashSaleModal(); },
+            adminBudgetOffersModal: function() { if (typeof window.closeAdminBudgetOffersModal === 'function') window.closeAdminBudgetOffersModal(); },
+            adminBulkPriceModal: function() { if (typeof window.closeAdminBulkPriceModal === 'function') window.closeAdminBulkPriceModal(); },
+            adminTelegramPreviewModal: function() { if (typeof window.closeAdminTelegramPreviewModal === 'function') window.closeAdminTelegramPreviewModal(); },
+            editLocationModal: function() { if (typeof window.closeEditLocationModal === 'function') window.closeEditLocationModal(); },
+            adminEditLocationModal: function() { if (typeof window.closeEditLocationModal === 'function') window.closeEditLocationModal(); },
+            changePasswordModal: function() { if (typeof window.closeChangePasswordModal === 'function') window.closeChangePasswordModal(); },
+            cartAddressPromptModal: function() { if (typeof window.closeCartAddressPromptModal === 'function') window.closeCartAddressPromptModal(); },
+            nativeLocationOnboardingModal: function() { if (typeof window.closeNativeLocationOnboarding === 'function') window.closeNativeLocationOnboarding(true); },
+            googleOnboardingModal: function() { if (typeof window.closeGoogleOnboardingModal === 'function') window.closeGoogleOnboardingModal(); }
+        };
+
+        if (explicitClosers[layerId]) {
+            try { explicitClosers[layerId](); } catch (_) {}
+        }
+
+        document.querySelectorAll('#' + layerId).forEach(function(el) {
+            if (layerId === 'flipkartCategoriesView' || layerId.indexOf('Dropdown') !== -1) {
+                el.classList.add('hidden');
+            } else {
+                el.classList.remove('active');
+            }
+        });
+
+        const overlayId = OVERLAY_PAIR_MAP[layerId] || (layerId.endsWith('Modal') ? layerId.slice(0, -5) + 'Overlay' : '');
+        if (overlayId) {
+            document.querySelectorAll('#' + overlayId).forEach(function(ov) {
+                ov.classList.remove('active');
+            });
+        }
+
+        if (layerId === 'checkoutModal') {
+            document.body.classList.remove('checkout-active');
+        }
+        if (layerId === 'cartDrawer' && typeof updateCartUI === 'function') {
+            updateCartUI();
+        }
+        if (_getActiveLayers().filter(function(x) { return x !== 'flipkartCategoriesView' && x.indexOf('Dropdown') === -1; }).length === 0) {
+            document.body.classList.remove('modal-open', 'checkout-active');
+        }
+    }
+
+    function _reopenModalLayer(layerId, meta) {
+        if (!layerId) return;
+        const cur = _getActiveLayers();
+        if (cur.indexOf(layerId) !== -1) return;
+
+        if (layerId === 'flipkartCategoriesView' && typeof window.openFlipkartCategoriesView === 'function') {
+            window.openFlipkartCategoriesView();
+            return;
+        }
+        if (layerId === 'cartDrawer' && typeof window.openCart === 'function') {
+            window.openCart();
+            return;
+        }
+        if (layerId === 'restaurantMenuModal' && meta && meta.restaurantArg !== undefined && typeof window.openRestaurantMenuModal === 'function') {
+            window.openRestaurantMenuModal(meta.restaurantArg);
+            return;
+        }
+        if (layerId === 'quickViewModal' && meta && meta.quickViewArg && typeof openQuickView === 'function') {
+            openQuickView(meta.quickViewArg, meta.quickViewOpts || {});
+            return;
+        }
+        if (layerId === 'authModal' && typeof window.openAuthModal === 'function') {
+            window.openAuthModal();
+            return;
+        }
+        if (layerId === 'myOrdersModal' && typeof openMyOrdersModal === 'function') {
+            openMyOrdersModal();
+            return;
+        }
+        if (layerId === 'bookingTrackingModal' && typeof openBookingTrackingModal === 'function') {
+            openBookingTrackingModal();
+            return;
+        }
+        if (layerId === 'wishlistModal' && typeof openWishlistModal === 'function') {
+            openWishlistModal();
+            return;
+        }
+        if (layerId === 'profileAddressModal' && typeof window.openProfileAddressModal === 'function') {
+            window.openProfileAddressModal();
+            return;
+        }
+        if (layerId === 'walletModal' && typeof window.openWalletModal === 'function') {
+            window.openWalletModal();
+            return;
+        }
+        if (layerId === 'adminControlModal' && typeof window.openAdminControlCenter === 'function') {
+            window.openAdminControlCenter();
+            return;
+        }
+        if (layerId === 'supplierDashboardModal' && typeof openSupplierDashboard === 'function') {
+            openSupplierDashboard();
+            return;
+        }
+        document.querySelectorAll('#' + layerId).forEach(function(el) { el.classList.add('active'); });
+        const overlayId = OVERLAY_PAIR_MAP[layerId] || (layerId.endsWith('Modal') ? layerId.slice(0, -5) + 'Overlay' : '');
+        if (overlayId) {
+            document.querySelectorAll('#' + overlayId).forEach(function(ov) { ov.classList.add('active'); });
+        }
+        document.body.classList.add('modal-open');
+    }
+
+    function _applyFilterSnapshot(f) {
+        if (typeof state === 'undefined' || !f) return;
+        state.storeMode = f.storeMode || 'kirana';
+        state.activeCategory = f.activeCategory || 'all';
+        state.activeSubcategoryFilter = _restoreSub(f.activeSubcategoryFilter);
+        state.activeSupplierFilter = f.activeSupplierObj || null;
+        state.activeBudgetFilter = f.activeBudgetFilter || null;
+        state.activeBudgetMinPrice = Number(f.activeBudgetMinPrice) || 0;
+        state.activeShelfFilter = f.activeShelfFilter || null;
+        state.searchQuery = f.searchQuery || '';
+
+        const sIn = document.getElementById('searchInput');
+        const mIn = document.getElementById('mobileSearchInput');
+        const clrBtn = document.getElementById('clearSearchBtn');
+        if (sIn) sIn.value = state.searchQuery;
+        if (mIn) mIn.value = state.searchQuery;
+        if (clrBtn) clrBtn.classList.toggle('hidden', state.searchQuery === '');
+
+        document.querySelectorAll('.store-mode-pill').forEach(function(btn) {
+            const active = btn.dataset.mode === state.storeMode;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+
+        if (typeof window.syncGroceryModeBanner === 'function') window.syncGroceryModeBanner();
+        if (typeof renderCategories === 'function') renderCategories();
+        if (typeof renderRestaurants === 'function') renderRestaurants();
+        if (typeof renderCategoryPills === 'function') renderCategoryPills();
+        if (typeof _origRenderProductsRef === 'function') _origRenderProductsRef();
+        else if (typeof renderProducts === 'function') renderProducts();
+
+        if (!_isNonDefaultFilter(f)) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    }
+
+    function _restoreToEntry(entry) {
+        if (!entry || !entry.snap) return;
+        const target = entry.snap;
+        _isRestoring = true;
+        clearTimeout(_restoreTimer);
+
+        // 1. Close layers not present in target snapshot (from top down)
+        const currentModals = _getActiveLayers();
+        for (let i = currentModals.length - 1; i >= 0; i--) {
+            if (target.modals.indexOf(currentModals[i]) === -1) {
+                _closeSpecificLayer(currentModals[i]);
+            }
+        }
+
+        // 2. Restore storefront filter state if it changed
+        const curFilter = _captureFilter();
+        if (_filterKey(curFilter) !== _filterKey(target.filter)) {
+            _applyFilterSnapshot(target.filter);
+        }
+
+        // 3. Re-open any layers in target that aren't open yet (e.g. Checkout -> Basket, Category -> Categories Hub)
+        target.modals.forEach(function(lid) {
+            _reopenModalLayer(lid, entry.meta || {});
+        });
+
+        _restoreTimer = setTimeout(function() {
+            _isRestoring = false;
+        }, 90);
+    }
+
+    function _isSearchOnlyStep(prevSnap, nextSnap) {
+        if (!prevSnap || !nextSnap) return false;
+        if (prevSnap.modals.length > 0 || nextSnap.modals.length > 0) return false;
+        const pf = prevSnap.filter;
+        const nf = nextSnap.filter;
+        if (!pf.searchQuery || !nf.searchQuery) return false;
+        return (
+            pf.storeMode === nf.storeMode &&
+            pf.activeCategory === nf.activeCategory &&
+            (pf.activeSubcategoryFilter ? pf.activeSubcategoryFilter.id : '') === (nf.activeSubcategoryFilter ? nf.activeSubcategoryFilter.id : '') &&
+            pf.activeSupplierKey === nf.activeSupplierKey &&
+            pf.activeBudgetFilter === nf.activeBudgetFilter &&
+            pf.activeShelfFilter === nf.activeShelfFilter &&
+            pf.searchQuery !== nf.searchQuery
+        );
+    }
+
+    function _captureMeta(snap) {
+        return {
+            restaurantArg: snap.modals.indexOf('restaurantMenuModal') !== -1 ? window._lastOpenedRestaurantArg : undefined,
+            quickViewArg: snap.modals.indexOf('quickViewModal') !== -1 ? window._lastOpenedQuickViewArg : undefined,
+            quickViewOpts: snap.modals.indexOf('quickViewModal') !== -1 ? window._lastOpenedQuickViewOpts : undefined
+        };
+    }
+
+    function _syncNow() {
+        if (!_ready || _isRestoring) return;
+        const nextSnap = _captureSnapshot();
+        const curEntry = _stack[_currentIdx];
+        if (!curEntry) return;
+        if (_snapEquals(nextSnap, curEntry.snap)) return;
+
+        // Order Success replaces active Checkout/Cart flow cleanly so Back returns to Home/storefront
+        if (nextSnap.modals.indexOf('orderSuccessModal') !== -1) {
+            const baseIdx = Math.max(0, _currentIdx - 1);
+            if (baseIdx > 0 && _stack[baseIdx] && _stack[baseIdx].snap.modals.some(function(m) { return m === 'checkoutModal' || m === 'cartDrawer'; })) {
+                _stack[_currentIdx] = { snap: nextSnap, meta: _captureMeta(nextSnap) };
+                return;
+            }
+        }
+
+        // Check if DOM moved cleanly BACK to an earlier recorded step (user clicked X / Back arrow / Reset)
+        for (let k = _currentIdx - 1; k >= 0; k--) {
+            if (_snapEquals(nextSnap, _stack[k].snap)) {
+                const delta = k - _currentIdx;
+                _currentIdx = k;
+                _stack.length = k + 1;
+                if (delta < 0) {
+                    _ignorePopCount += (-delta);
+                    try { window.history.go(delta); } catch (_) {}
+                }
+                return;
+            }
+        }
+
+        // Coalesce rapid live search typing into a single search entry
+        if (_isSearchOnlyStep(curEntry.snap, nextSnap)) {
+            _stack[_currentIdx] = { snap: nextSnap, meta: _captureMeta(nextSnap) };
+            return;
+        }
+
+        // Avoid auto-pushing boot filter noise before first user gesture unless a modal explicitly opened
+        if (!_hasUserGesture && nextSnap.modals.length === 0) {
+            _stack[0] = { snap: nextSnap, meta: {} };
+            return;
+        }
+
+        // Cap stack depth sensibly to keep history light
+        if (_currentIdx >= 25) {
+            _stack[_currentIdx] = { snap: nextSnap, meta: _captureMeta(nextSnap) };
+            return;
+        }
+
+        _currentIdx += 1;
+        _stack = _stack.slice(0, _currentIdx);
+        _stack.push({ snap: nextSnap, meta: _captureMeta(nextSnap) });
+        try {
+            window.history.pushState({ dropzyyNavIdx: _currentIdx }, '');
+        } catch (_) {}
+    }
+
+    function scheduleSync() {
+        if (!_ready || _isRestoring) return;
+        clearTimeout(_syncTimer);
+        _syncTimer = setTimeout(_syncNow, 45);
+    }
+
+    function _onPopState(e) {
+        if (_ignorePopCount > 0) {
+            _ignorePopCount--;
+            return;
+        }
+        if (!_ready || _stack.length === 0) return;
+        clearTimeout(_syncTimer);
+
+        let targetIdx = (e && e.state && typeof e.state.dropzyyNavIdx === 'number')
+            ? e.state.dropzyyNavIdx
+            : Math.max(0, _currentIdx - 1);
+        targetIdx = Math.max(0, Math.min(targetIdx, _stack.length - 1));
+
+        // If user already closed top modal manually or stale state points to identical view, walk back to a real change
+        const liveNow = _captureSnapshot();
+        while (targetIdx > 0 && _snapEquals(liveNow, _stack[targetIdx].snap)) {
+            targetIdx--;
+        }
+
+        _currentIdx = targetIdx;
+        _stack.length = targetIdx + 1;
+        _restoreToEntry(_stack[targetIdx]);
+    }
+
+    // Direct native fallback for Android hardware Back if WebView history cannot step back further
+    function tryStepBack() {
+        if (!_ready) return false;
+        const liveNow = _captureSnapshot();
+        if (liveNow.modals.length > 0) {
+            const topId = liveNow.modals[liveNow.modals.length - 1];
+            _isRestoring = true;
+            clearTimeout(_restoreTimer);
+            _closeSpecificLayer(topId);
+            if (_currentIdx > 0) {
+                _currentIdx--;
+                _stack.length = _currentIdx + 1;
+            }
+            _restoreTimer = setTimeout(function() { _isRestoring = false; }, 90);
+            return true;
+        }
+        if (_isNonDefaultFilter(liveNow.filter)) {
+            _isRestoring = true;
+            clearTimeout(_restoreTimer);
+            _applyFilterSnapshot(_stack[0] ? _stack[0].snap.filter : {
+                storeMode: _initialMode,
+                activeCategory: 'all',
+                activeSubcategoryFilter: null,
+                activeSupplierObj: null,
+                activeBudgetFilter: null,
+                activeBudgetMinPrice: 0,
+                activeShelfFilter: null,
+                searchQuery: ''
+            });
+            _currentIdx = 0;
+            _stack.length = 1;
+            _restoreTimer = setTimeout(function() { _isRestoring = false; }, 90);
+            return true;
+        }
+        return false;
+    }
+
+    let _origRenderProductsRef = null;
+
+    function init() {
+        if (_ready) return;
+        _initialMode = (typeof state !== 'undefined' && state.storeMode) ? state.storeMode : 'kirana';
+        const rootSnap = _captureSnapshot();
+        _stack = [{ snap: rootSnap, meta: {} }];
+        _currentIdx = 0;
+        _ready = true;
+
+        try {
+            if (!window.history.state || typeof window.history.state.dropzyyNavIdx !== 'number') {
+                window.history.replaceState({ dropzyyNavIdx: 0 }, '');
+            }
+        } catch (_) {}
+
+        ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function(evtName) {
+            document.addEventListener(evtName, function() {
+                _hasUserGesture = true;
+            }, { capture: true, passive: true });
+        });
+
+        window.addEventListener('popstate', _onPopState);
+
+        if (typeof renderProducts === 'function' && !_origRenderProductsRef) {
+            _origRenderProductsRef = renderProducts;
+            renderProducts = function() {
+                const res = _origRenderProductsRef.apply(this, arguments);
+                scheduleSync();
+                return res;
+            };
+        }
+
+        if (typeof MutationObserver === 'function' && document.body) {
+            const obs = new MutationObserver(function(mutations) {
+                if (_isRestoring) return;
+                for (let i = 0; i < mutations.length; i++) {
+                    const t = mutations[i].target;
+                    if (!t || !t.id) continue;
+                    if (
+                        t.id.endsWith('Modal') ||
+                        t.id.endsWith('Drawer') ||
+                        t.id === 'flipkartCategoriesView' ||
+                        t.id === 'headerLocationDropdown' ||
+                        t.id === 'mobileLocationDropdown'
+                    ) {
+                        scheduleSync();
+                        break;
+                    }
+                }
+            });
+            obs.observe(document.body, {
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['class']
+            });
+        }
+    }
+
+    return {
+        init: init,
+        scheduleSync: scheduleSync,
+        tryStepBack: tryStepBack
+    };
+})();
+
 document.addEventListener('DOMContentLoaded', () => {
+    if (window.DropzyyBackNav && typeof window.DropzyyBackNav.init === 'function') {
+        window.DropzyyBackNav.init();
+    }
     setTimeout(() => {
         if (typeof window.fetchGoogleAuthConfig === 'function') {
             window.fetchGoogleAuthConfig();
