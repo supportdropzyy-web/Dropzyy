@@ -23,7 +23,7 @@
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Main Stylesheet (Minified for fast mobile loading) -->
-    <link rel="stylesheet" href="style.min.css?v=8.45">
+    <link rel="stylesheet" href="style.min.css?v=8.46">
     <!-- EmailJS Configuration (SDK loaded non-blocking before app bundle) -->
     <script type="text/javascript">
         window.EMAILJS_PUBLIC_KEY = "_p0PL2iAKyPOfO7Op";
@@ -366,21 +366,25 @@
                     <span id="mobileTopWalletCoinLabel">₹0</span>
                 </button>
 
-                <!-- Login / Register Button (Same as Desktop View) -->
+                <!-- Login / Register Button (Compact label on mobile so location stays legible) -->
                 <div class="user-auth-wrapper mobile-auth-wrapper" id="mobileUserAuthWrapper" style="flex-shrink: 0;">
                     <button class="action-btn login-trigger-btn" id="mobileOpenAuthBtn" onclick="openAuthModal()" title="Login / Register" style="padding: 6px 10px; font-size: 0.75rem; font-weight: 700; background: #10B981; color: #FFF; border-radius: 20px; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 2px 8px rgba(16,185,129,0.3); white-space: nowrap;">
                         <i class="fa-regular fa-user"></i>
-                        <span class="auth-btn-text">Login / Register</span>
+                        <span class="auth-btn-text"><span class="mode-label-full">Login / Register</span><span class="mode-label-short">Login</span></span>
                     </button>
                 </div>
             </div>
 
-            <!-- Mobile Search + VEG Toggle Row (No Mic, Clean Legible UI) -->
+            <!-- Mobile Search + Parchi List Pill + VEG Toggle Row -->
             <div class="mobile-search-controls-row">
-                <div class="search-box mobile-search-box" style="position: relative; flex: 1;">
+                <div class="search-box mobile-search-box" id="mobileSearchBox" style="position: relative; flex: 1;">
                     <i class="fa-solid fa-magnifying-glass search-icon"></i>
-                    <input type="text" id="mobileSearchInput" placeholder='Search Pizza, Biryani, Atta, Groceries, Snacks...' autocomplete="off">
+                    <input type="text" id="mobileSearchInput" placeholder='Search "atta, oil, sugar, soap..."' autocomplete="off">
                     <button type="button" class="search-ai-mic-btn hidden" onclick="openDropzyyAiAssistant(true)" title="Speak with AI Chef" style="right: 12px; display: none !important;"><i class="fa-solid fa-microphone"></i></button>
+                    <button type="button" class="search-parchi-pill-btn hidden" id="mobileSearchParchiBtn" onclick="event.stopPropagation(); openParchiUploadModal()" title="Upload Kirana List (Parchi)">
+                        <i class="fa-solid fa-camera"></i>
+                        <span>List</span>
+                    </button>
                     <div class="search-suggestions hidden" id="mobileSearchSuggestions"></div>
                 </div>
 
@@ -5019,7 +5023,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <!-- Core Storefront JS (ES2017 chrome58-transpiled + minified for old & new Android phones) -->
-    <script src="app.min.js?v=8.45"></script>
+    <script src="app.min.js?v=8.46"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

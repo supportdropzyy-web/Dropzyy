@@ -157,16 +157,16 @@ window.ensureChartJsLoaded = function() {
 
 window.ensureMenuCardDataLoaded = function() {
     return window.ensureScriptLoaded(
-        'menu_card_data.js?v=8.45',
+        'menu_card_data.js?v=8.46',
         function() { return Boolean(window.BANJOS_MENU_CARD_DATA); }
     );
 };
 
 window.ensureAdminToolsLoaded = function() {
     return window.ensureScriptLoaded(
-        'admin-tools.min.js?v=8.45',
+        'admin-tools.min.js?v=8.46',
         function() { return Boolean(window._adminToolsBundleLoaded); },
-        'admin-tools.js?v=8.45'
+        'admin-tools.js?v=8.46'
     );
 };
 
@@ -867,9 +867,22 @@ window.isProductAvailableForLocation = function(product) {
 
 window.syncParchiVisibilityUI = function() {
     const parchiOn = window.isParchiFeatureEnabled();
+    const isSupplier = typeof state !== 'undefined' && state.currentUser && state.currentUser.role === 'supplier';
+    const isFood = typeof state !== 'undefined' && state.storeMode === 'food';
+    const showQuick = parchiOn && !isSupplier;
+    const showSearchList = parchiOn && !isSupplier && !isFood;
+
     const quickBtn = document.getElementById('openParchiQuickBtn');
     if (quickBtn) {
-        quickBtn.classList.toggle('hidden', !parchiOn);
+        quickBtn.classList.toggle('hidden', !showQuick);
+    }
+    const mobileSearchBtn = document.getElementById('mobileSearchParchiBtn');
+    const mobileSearchBox = document.getElementById('mobileSearchBox');
+    if (mobileSearchBtn) {
+        mobileSearchBtn.classList.toggle('hidden', !showSearchList);
+    }
+    if (mobileSearchBox) {
+        mobileSearchBox.classList.toggle('has-parchi-btn', showSearchList);
     }
 };
 
@@ -1031,6 +1044,7 @@ window.setStoreMode = function(mode, opts = {}) {
     });
 
     window.syncGroceryModeBanner();
+    if (typeof window.syncParchiVisibilityUI === 'function') window.syncParchiVisibilityUI();
     if (typeof renderCategories === 'function') renderCategories();
     if (typeof renderRestaurants === 'function') renderRestaurants();
     if (typeof renderCategoryPills === 'function') renderCategoryPills();
