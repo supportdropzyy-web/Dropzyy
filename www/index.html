@@ -23,7 +23,7 @@
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Main Stylesheet (Minified for fast mobile loading) -->
-    <link rel="stylesheet" href="style.min.css?v=8.42">
+    <link rel="stylesheet" href="style.min.css?v=8.43">
     <!-- EmailJS Configuration (SDK loaded non-blocking before app bundle) -->
     <script type="text/javascript">
         window.EMAILJS_PUBLIC_KEY = "_p0PL2iAKyPOfO7Op";
@@ -242,7 +242,7 @@
                         <i class="fa-solid fa-magnifying-glass search-icon"></i>
                         <input type="text" id="searchInput" placeholder='Search "comfort food", groceries, biryani, milk...' autocomplete="off">
                         <button class="clear-search-btn hidden" id="clearSearchBtn"><i class="fa-solid fa-xmark"></i></button>
-                        <button type="button" class="search-ai-mic-btn" onclick="openDropzyyAiAssistant(true)" title="Speak with AI Chef"><i class="fa-solid fa-microphone"></i></button>
+                        <button type="button" class="search-ai-mic-btn hidden" onclick="openDropzyyAiAssistant(true)" title="Speak with AI Chef" style="display: none !important;"><i class="fa-solid fa-microphone"></i></button>
                         <div class="search-suggestions hidden" id="searchSuggestions"></div>
                     </div>
 
@@ -380,7 +380,7 @@
                 <div class="search-box mobile-search-box" style="position: relative; flex: 1;">
                     <i class="fa-solid fa-magnifying-glass search-icon"></i>
                     <input type="text" id="mobileSearchInput" placeholder='Search Pizza, Biryani, Atta, Groceries, Snacks...' autocomplete="off">
-                    <button type="button" class="search-ai-mic-btn" onclick="openDropzyyAiAssistant(true)" title="Speak with AI Chef" style="right: 12px;"><i class="fa-solid fa-microphone"></i></button>
+                    <button type="button" class="search-ai-mic-btn hidden" onclick="openDropzyyAiAssistant(true)" title="Speak with AI Chef" style="right: 12px; display: none !important;"><i class="fa-solid fa-microphone"></i></button>
                     <div class="search-suggestions hidden" id="mobileSearchSuggestions"></div>
                 </div>
 
@@ -4588,9 +4588,9 @@
 
     
     <!-- ============================================================================== -->
-    <!-- 🤖 DROPZYY CONVERSATIONAL AI FOOD AGENT FLOATING BUTTON & DRAWER -->
+    <!-- 🤖 DROPZYY CONVERSATIONAL AI FOOD AGENT FLOATING BUTTON & DRAWER (Currently Disabled) -->
     <!-- ============================================================================== -->
-    <button id="dropzyyAiTriggerBtn" class="dropzyy-ai-fab" onclick="openDropzyyAiAssistant()" title="Ask Dropzyy AI Chef (Voice & Chat)">
+    <button id="dropzyyAiTriggerBtn" class="dropzyy-ai-fab hidden" onclick="openDropzyyAiAssistant()" title="Ask Dropzyy AI Chef (Voice & Chat)" style="display: none !important;" aria-hidden="true">
         <div class="ai-fab-badge">
             <span>👨‍🍳</span>
             <span class="ai-fab-pulse-dot"></span>
@@ -5019,7 +5019,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <!-- Core Storefront JS (ES2017 chrome58-transpiled + minified for old & new Android phones) -->
-    <script src="app.min.js?v=8.42"></script>
+    <script src="app.min.js?v=8.43"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

@@ -157,16 +157,16 @@ window.ensureChartJsLoaded = function() {
 
 window.ensureMenuCardDataLoaded = function() {
     return window.ensureScriptLoaded(
-        'menu_card_data.js?v=8.42',
+        'menu_card_data.js?v=8.43',
         function() { return Boolean(window.BANJOS_MENU_CARD_DATA); }
     );
 };
 
 window.ensureAdminToolsLoaded = function() {
     return window.ensureScriptLoaded(
-        'admin-tools.min.js?v=8.42',
+        'admin-tools.min.js?v=8.43',
         function() { return Boolean(window._adminToolsBundleLoaded); },
-        'admin-tools.js?v=8.42'
+        'admin-tools.js?v=8.43'
     );
 };
 
@@ -22351,8 +22351,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (indicator) indicator.style.display = 'none';
     }
 
+    window.DROPZYY_AI_CHEF_ENABLED = false;
+
     // Open AI Assistant
     window.openDropzyyAiAssistant = function(startVoice = false) {
+        if (!window.DROPZYY_AI_CHEF_ENABLED) {
+            return;
+        }
         aiState.isOpen = true;
         const overlay = document.getElementById('dropzyyAiOverlay');
         const drawer = document.getElementById('dropzyyAiDrawer');
