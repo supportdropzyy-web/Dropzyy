@@ -157,16 +157,16 @@ window.ensureChartJsLoaded = function() {
 
 window.ensureMenuCardDataLoaded = function() {
     return window.ensureScriptLoaded(
-        'menu_card_data.js?v=8.46',
+        'menu_card_data.js?v=8.47',
         function() { return Boolean(window.BANJOS_MENU_CARD_DATA); }
     );
 };
 
 window.ensureAdminToolsLoaded = function() {
     return window.ensureScriptLoaded(
-        'admin-tools.min.js?v=8.46',
+        'admin-tools.min.js?v=8.47',
         function() { return Boolean(window._adminToolsBundleLoaded); },
-        'admin-tools.js?v=8.46'
+        'admin-tools.js?v=8.47'
     );
 };
 

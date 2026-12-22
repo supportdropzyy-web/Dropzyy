@@ -9843,22 +9843,24 @@ body.grocery-mode-active .card-qty-stepper span {
     padding-right: 78px !important;
 }
 
-/* Grocery Mode: Direct Product Grid FIRST at the top, curated shelves neatly below */
+/* Grocery Mode: Top Picks / Grab or Gone shelves FIRST at top, no top Categories filter bar clutter */
 body.grocery-mode-active #productsSection > .container {
     display: flex;
     flex-direction: column;
 }
 body.grocery-mode-active #activeRestaurantBanner { order: 1; }
 body.grocery-mode-active #stealDealBannerSlot { order: 2; }
-body.grocery-mode-active #productsSection .filter-bar { order: 3; }
+body.grocery-mode-active #groceryShowcaseSection {
+    order: 3;
+    margin-top: 2px;
+    margin-bottom: 14px;
+}
+body.grocery-mode-active #productsSection .filter-bar {
+    display: none !important;
+}
 body.grocery-mode-active #productsSection .results-info { order: 4; }
 body.grocery-mode-active #productGrid { order: 5; }
 body.grocery-mode-active #emptyState { order: 6; }
-body.grocery-mode-active #groceryShowcaseSection {
-    order: 7;
-    margin-top: 20px;
-    margin-bottom: 8px;
-}
 
 @media (max-width: 768px) {
     .mobile-search-wrapper {
@@ -9913,39 +9915,12 @@ body.grocery-mode-active #groceryShowcaseSection {
     body.grocery-mode-active .storefront-flow-wrap #productsSection {
         padding-top: 8px !important;
     }
-    body.grocery-mode-active #productsSection .filter-bar {
-        flex-direction: row !important;
-        align-items: center !important;
-        padding: 6px 8px !important;
-        margin-bottom: 8px !important;
-        gap: 6px !important;
+    body.grocery-mode-active .grocery-showcase-section {
+        gap: 12px !important;
+        margin-bottom: 12px !important;
     }
-    body.grocery-mode-active #productsSection .filter-group {
-        flex: 1 !important;
-        width: auto !important;
-        min-width: 0 !important;
-    }
-    body.grocery-mode-active #productsSection .category-pills {
-        padding-bottom: 0 !important;
-        gap: 6px !important;
-    }
-    body.grocery-mode-active #productsSection .pill-btn {
-        padding: 5px 10px !important;
-        font-size: 0.74rem !important;
-    }
-    body.grocery-mode-active #productsSection .sort-group {
-        width: auto !important;
-        flex-shrink: 0 !important;
-        padding-top: 0 !important;
-        border-top: none !important;
-    }
-    body.grocery-mode-active #productsSection .sort-group label {
-        display: none !important;
-    }
-    body.grocery-mode-active #productsSection .sort-dropdown {
-        max-width: 112px !important;
-        padding: 5px 8px !important;
-        font-size: 0.74rem !important;
+    body.grocery-mode-active .grocery-shelf-block {
+        padding: 10px 10px 12px !important;
     }
     body.grocery-mode-active #productsSection .results-info {
         margin-bottom: 8px !important;
