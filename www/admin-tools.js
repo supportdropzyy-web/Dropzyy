@@ -155,16 +155,39 @@ window.syncDeliveryChargeTypeRadio = function(val) {
     window.toggleDeliveryConfigInputs();
 };
 
+function _numSettingOr(val, fallback) {
+    if (val === undefined || val === null || val === '') return fallback;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+}
+
 window.syncDeliveryInputs = function(type, val) {
+    const syncTextPair = (idA, idB) => {
+        [idA, idB].forEach(id => {
+            const el = document.getElementById(id);
+            if (el && String(el.value) !== String(val)) el.value = val;
+        });
+    };
+    const syncCheckPair = (idA, idB) => {
+        [idA, idB].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.checked = Boolean(val);
+        });
+    };
     if (type === 'threshold') {
-        const el = document.getElementById('adminFreeDeliveryThreshold');
-        if (el) el.value = val;
+        syncTextPair('adminFreeDeliveryThreshold', 'modalFreeDeliveryThreshold');
     } else if (type === 'fee') {
-        const el = document.getElementById('adminStandardDeliveryFee');
-        if (el) el.value = val;
+        syncTextPair('adminStandardDeliveryFee', 'modalStandardDeliveryFee');
     } else if (type === 'min') {
-        const el = document.getElementById('adminMinOrderValue');
-        if (el) el.value = val;
+        syncTextPair('adminMinOrderValue', 'modalMinOrderValue');
+    } else if (type === 'food_threshold') {
+        syncTextPair('adminFoodFreeDeliveryThreshold', 'modalFoodFreeDeliveryThreshold');
+    } else if (type === 'food_fee') {
+        syncTextPair('adminFoodStandardDeliveryFee', 'modalFoodStandardDeliveryFee');
+    } else if (type === 'food_min') {
+        syncTextPair('adminFoodMinOrderValue', 'modalFoodMinOrderValue');
+    } else if (type === 'food_instant') {
+        syncCheckPair('adminFoodInstantDeliveryEnabled', 'modalFoodInstantDeliveryEnabled');
     }
 };
 
@@ -178,35 +201,62 @@ window.openDeliverySettingsModal = function() {
 };
 
 function populateDeliveryConfigForms() {
-    const s = state.deliverySettings || { 
-        free_delivery_threshold: 300, 
-        standard_delivery_fee: 30, 
-        charge_type: 'threshold', 
+    const s = state.deliverySettings || {
+        free_delivery_threshold: 300,
+        standard_delivery_fee: 30,
+        charge_type: 'threshold',
         min_order_value: 50,
         per_km_rate: 10,
         base_km: 2,
-        base_delivery_fee: 20
+        base_delivery_fee: 20,
+        food_free_delivery_threshold: 299,
+        food_standard_delivery_fee: 29,
+        food_min_order_value: 99,
+        food_instant_delivery_enabled: true
     };
     const cType = s.charge_type || 'threshold';
+    const grocThresh = _numSettingOr(s.free_delivery_threshold, 300);
+    const grocFee = _numSettingOr(s.standard_delivery_fee, 30);
+    const grocMin = _numSettingOr(s.min_order_value, 50);
+    const foodThresh = _numSettingOr(s.food_free_delivery_threshold, 299);
+    const foodFee = _numSettingOr(s.food_standard_delivery_fee, 29);
+    const foodMin = _numSettingOr(s.food_min_order_value, 99);
+    const foodInstant = s.food_instant_delivery_enabled !== false;
 
-    // Populate Analytics Dashboard Form
+    // Populate Analytics Dashboard Form (Grocery + Food)
     const adminThresh = document.getElementById('adminFreeDeliveryThreshold');
     const adminFee = document.getElementById('adminStandardDeliveryFee');
     const adminMin = document.getElementById('adminMinOrderValue');
-    if (adminThresh) adminThresh.value = s.free_delivery_threshold;
-    if (adminFee) adminFee.value = s.standard_delivery_fee;
-    if (adminMin) adminMin.value = s.min_order_value || 50;
+    const adminFoodThresh = document.getElementById('adminFoodFreeDeliveryThreshold');
+    const adminFoodFee = document.getElementById('adminFoodStandardDeliveryFee');
+    const adminFoodMin = document.getElementById('adminFoodMinOrderValue');
+    const adminFoodInstant = document.getElementById('adminFoodInstantDeliveryEnabled');
+    if (adminThresh) adminThresh.value = grocThresh;
+    if (adminFee) adminFee.value = grocFee;
+    if (adminMin) adminMin.value = grocMin;
+    if (adminFoodThresh) adminFoodThresh.value = foodThresh;
+    if (adminFoodFee) adminFoodFee.value = foodFee;
+    if (adminFoodMin) adminFoodMin.value = foodMin;
+    if (adminFoodInstant) adminFoodInstant.checked = foodInstant;
 
     const adminRadios = document.querySelectorAll('input[name="adminDeliveryChargeType"]');
     adminRadios.forEach(r => { r.checked = (r.value === cType); });
 
-    // Populate Standalone Modal Form
+    // Populate Standalone Modal Form (Grocery + Food)
     const modalThresh = document.getElementById('modalFreeDeliveryThreshold');
     const modalFee = document.getElementById('modalStandardDeliveryFee');
     const modalMin = document.getElementById('modalMinOrderValue');
-    if (modalThresh) modalThresh.value = s.free_delivery_threshold;
-    if (modalFee) modalFee.value = s.standard_delivery_fee;
-    if (modalMin) modalMin.value = s.min_order_value || 50;
+    const modalFoodThresh = document.getElementById('modalFoodFreeDeliveryThreshold');
+    const modalFoodFee = document.getElementById('modalFoodStandardDeliveryFee');
+    const modalFoodMin = document.getElementById('modalFoodMinOrderValue');
+    const modalFoodInstant = document.getElementById('modalFoodInstantDeliveryEnabled');
+    if (modalThresh) modalThresh.value = grocThresh;
+    if (modalFee) modalFee.value = grocFee;
+    if (modalMin) modalMin.value = grocMin;
+    if (modalFoodThresh) modalFoodThresh.value = foodThresh;
+    if (modalFoodFee) modalFoodFee.value = foodFee;
+    if (modalFoodMin) modalFoodMin.value = foodMin;
+    if (modalFoodInstant) modalFoodInstant.checked = foodInstant;
 
     const modalRadios = document.querySelectorAll('input[name="modalDeliveryChargeType"]');
     modalRadios.forEach(r => { r.checked = (r.value === cType); });
@@ -215,25 +265,28 @@ function populateDeliveryConfigForms() {
     const baseDist = document.getElementById('modalBaseDistanceKm');
     const baseFee = document.getElementById('modalBaseDeliveryFee');
     const perKmRate = document.getElementById('modalPerKmRate');
-    if (baseDist) baseDist.value = s.base_km !== undefined ? s.base_km : 2;
-    if (baseFee) baseFee.value = s.base_delivery_fee !== undefined ? s.base_delivery_fee : 20;
-    if (perKmRate) perKmRate.value = s.per_km_rate !== undefined ? s.per_km_rate : 10;
+    if (baseDist) baseDist.value = _numSettingOr(s.base_km, 2);
+    if (baseFee) baseFee.value = _numSettingOr(s.base_delivery_fee, 20);
+    if (perKmRate) perKmRate.value = _numSettingOr(s.per_km_rate, 10);
 
     window.toggleDeliveryConfigInputs();
 
-    // Update Policy Summary Banners
-    let summaryText = '';
+    // Update Policy Summary Banners (Grocery + Food split clearly)
+    let grocSummary = '';
     if (cType === 'free') {
-        summaryText = 'Active Policy: 100% Free Home Delivery active on ALL orders (Zero delivery charge).';
+        grocSummary = '🛒 Grocery: 100% Free Delivery on all Grocery orders';
     } else if (cType === 'fixed') {
-        summaryText = `Active Policy: Fixed mandatory delivery charge of ₹${s.standard_delivery_fee} applied to every order.`;
+        grocSummary = `🛒 Grocery: Fixed ₹${grocFee} delivery fee (Min: ₹${grocMin})`;
     } else if (cType === 'location') {
-        summaryText = 'Active Policy: Location-Based Pricing. Delivery charge is dynamically applied based on each area in Serviceable Locations.';
+        grocSummary = `🛒 Grocery: Village-wise fee & min limit (Default Min: ₹${grocMin})`;
     } else if (cType === 'per_km') {
-        summaryText = `Active Policy: Per-KM Distance Fee: ₹${s.base_delivery_fee || 20} for first ${s.base_km || 2} KM + ₹${s.per_km_rate || 10}/KM extra distance.`;
+        grocSummary = `🛒 Grocery: Per-KM ₹${_numSettingOr(s.base_delivery_fee, 20)} for ${_numSettingOr(s.base_km, 2)}KM + ₹${_numSettingOr(s.per_km_rate, 10)}/KM (Min: ₹${grocMin})`;
     } else {
-        summaryText = `Active Policy: FREE Home Delivery on orders ₹${s.free_delivery_threshold} and above. Orders below ₹${s.free_delivery_threshold} are charged ₹${s.standard_delivery_fee}. (Min checkout: ₹${s.min_order_value || 50})`;
+        grocSummary = `🛒 Grocery: FREE >= ₹${grocThresh}, else ₹${grocFee} (Min: ₹${grocMin})`;
     }
+    const foodModeLabel = foodInstant ? 'Instant 25-40m (No Slots)' : 'Follows Delivery Mode';
+    const foodSummary = `🍽️ Food: ${foodModeLabel} • FREE >= ₹${foodThresh}, else ₹${foodFee} (Min: ₹${foodMin})`;
+    const summaryText = `${grocSummary}   |   ${foodSummary}`;
 
     const bannerText1 = document.getElementById('adminDeliveryRuleSummaryText');
     const bannerText2 = document.getElementById('modalDeliveryActiveRuleText');
@@ -244,28 +297,43 @@ function populateDeliveryConfigForms() {
 
 window.saveDeliverySettings = async function(event) {
     if (event) event.preventDefault();
+    const fromAnalytics = Boolean(event && event.target && event.target.id === 'deliveryConfigForm');
 
     let cType = 'threshold';
-    const modalRadios = document.querySelectorAll('input[name="modalDeliveryChargeType"]:checked');
-    if (modalRadios.length) cType = modalRadios[0].value;
+    const preferredRadioName = fromAnalytics ? 'adminDeliveryChargeType' : 'modalDeliveryChargeType';
+    const fallbackRadioName = fromAnalytics ? 'modalDeliveryChargeType' : 'adminDeliveryChargeType';
+    const primaryRadios = document.querySelectorAll(`input[name="${preferredRadioName}"]:checked`);
+    if (primaryRadios.length) cType = primaryRadios[0].value;
     else {
-        const adminRadios = document.querySelectorAll('input[name="adminDeliveryChargeType"]:checked');
-        if (adminRadios.length) cType = adminRadios[0].value;
+        const secondaryRadios = document.querySelectorAll(`input[name="${fallbackRadioName}"]:checked`);
+        if (secondaryRadios.length) cType = secondaryRadios[0].value;
     }
 
-    const threshInput = document.getElementById('modalFreeDeliveryThreshold') || document.getElementById('adminFreeDeliveryThreshold');
-    const feeInput = document.getElementById('modalStandardDeliveryFee') || document.getElementById('adminStandardDeliveryFee');
-    const minInput = document.getElementById('modalMinOrderValue') || document.getElementById('adminMinOrderValue');
+    const pickEl = (modalId, adminId) => fromAnalytics
+        ? (document.getElementById(adminId) || document.getElementById(modalId))
+        : (document.getElementById(modalId) || document.getElementById(adminId));
+
+    const threshInput = pickEl('modalFreeDeliveryThreshold', 'adminFreeDeliveryThreshold');
+    const feeInput = pickEl('modalStandardDeliveryFee', 'adminStandardDeliveryFee');
+    const minInput = pickEl('modalMinOrderValue', 'adminMinOrderValue');
+    const foodThreshInput = pickEl('modalFoodFreeDeliveryThreshold', 'adminFoodFreeDeliveryThreshold');
+    const foodFeeInput = pickEl('modalFoodStandardDeliveryFee', 'adminFoodStandardDeliveryFee');
+    const foodMinInput = pickEl('modalFoodMinOrderValue', 'adminFoodMinOrderValue');
+    const foodInstantInput = pickEl('modalFoodInstantDeliveryEnabled', 'adminFoodInstantDeliveryEnabled');
     const baseDistInput = document.getElementById('modalBaseDistanceKm');
     const baseFeeInput = document.getElementById('modalBaseDeliveryFee');
     const perKmRateInput = document.getElementById('modalPerKmRate');
 
-    const thresholdVal = parseFloat(threshInput ? threshInput.value : 300) || 300;
-    const feeVal = parseFloat(feeInput ? feeInput.value : 30) || 30;
-    const minVal = parseFloat(minInput ? minInput.value : 50) || 50;
-    const baseKmVal = parseFloat(baseDistInput ? baseDistInput.value : 2) || 2;
-    const baseFeeVal = parseFloat(baseFeeInput ? baseFeeInput.value : 20) || 20;
-    const perKmRateVal = parseFloat(perKmRateInput ? perKmRateInput.value : 10) || 10;
+    const thresholdVal = _numSettingOr(threshInput ? threshInput.value : undefined, 300);
+    const feeVal = _numSettingOr(feeInput ? feeInput.value : undefined, 30);
+    const minVal = _numSettingOr(minInput ? minInput.value : undefined, 50);
+    const foodThresholdVal = _numSettingOr(foodThreshInput ? foodThreshInput.value : undefined, 299);
+    const foodFeeVal = _numSettingOr(foodFeeInput ? foodFeeInput.value : undefined, 29);
+    const foodMinVal = _numSettingOr(foodMinInput ? foodMinInput.value : undefined, 99);
+    const foodInstantVal = foodInstantInput ? Boolean(foodInstantInput.checked) : true;
+    const baseKmVal = _numSettingOr(baseDistInput ? baseDistInput.value : undefined, 2);
+    const baseFeeVal = _numSettingOr(baseFeeInput ? baseFeeInput.value : undefined, 20);
+    const perKmRateVal = _numSettingOr(perKmRateInput ? perKmRateInput.value : undefined, 10);
 
     state.deliverySettings = {
         free_delivery_threshold: thresholdVal,
@@ -276,25 +344,28 @@ window.saveDeliverySettings = async function(event) {
         base_km: baseKmVal,
         base_delivery_fee: baseFeeVal,
         per_km_rate: perKmRateVal,
+        food_free_delivery_threshold: foodThresholdVal,
+        food_standard_delivery_fee: foodFeeVal,
+        food_min_order_value: foodMinVal,
+        food_instant_delivery_enabled: foodInstantVal,
         direct_mandi_open: (typeof window.isDirectMandiOnline === 'function') ? window.isDirectMandiOnline() : true,
         parchi_enabled: (typeof window.isParchiFeatureEnabled === 'function') ? window.isParchiFeatureEnabled() : true,
         grocery_slots_enabled: state.deliverySettings?.grocery_slots_enabled !== false,
         grocery_slots_allow_next_day: state.deliverySettings?.grocery_slots_allow_next_day !== false,
         grocery_slots: state.deliverySettings?.grocery_slots || [],
-        description: `Configured: ${cType} mode (Threshold: ${thresholdVal}, Fee: ${feeVal}, PerKM: ${perKmRateVal}/km)`
+        description: `Configured: ${cType} mode (Grocery: ₹${feeVal}/free>=₹${thresholdVal}/min₹${minVal}; Food: ₹${foodFeeVal}/free>=₹${foodThresholdVal}/min₹${foodMinVal})`
     };
 
-    /* cleaned */
-const status1 = document.getElementById('deliveryConfigSaveStatus');
+    const status1 = document.getElementById('deliveryConfigSaveStatus');
     const status2 = document.getElementById('modalDeliverySaveStatus');
-    const msg = '<span style="color: #059669;"><i class="fa-solid fa-circle-check"></i> Delivery configuration saved successfully!</span>';
+    const msg = '<span style="color: #059669;"><i class="fa-solid fa-circle-check"></i> Grocery & Food delivery settings saved!</span>';
     if (status1) status1.innerHTML = msg;
     if (status2) status2.innerHTML = msg;
 
     populateDeliveryConfigForms();
     if (typeof updateCartUI === 'function') updateCartUI();
 
-    showToast('🚚 Delivery & Free Shipping settings saved and active!', 'success');
+    showToast('🚚 Grocery & Food Delivery settings saved and active!', 'success');
 
     // Sync to Backend Database (Admin required)
     try {
@@ -302,11 +373,19 @@ const status1 = document.getElementById('deliveryConfigSaveStatus');
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
-        await fetch(`${API_BASE_URL}/admin/delivery-settings`, {
+        const res = await fetch(`${API_BASE_URL}/admin/delivery-settings`, {
             method: 'PUT',
             headers: headers,
             body: JSON.stringify(state.deliverySettings)
         });
+        if (res && res.ok) {
+            const saved = await res.json();
+            if (saved && typeof saved === 'object') {
+                state.deliverySettings = Object.assign({}, state.deliverySettings, saved);
+                populateDeliveryConfigForms();
+                if (typeof updateCartUI === 'function') updateCartUI();
+            }
+        }
     } catch (err) {
         console.warn('Backend sync for delivery settings notice:', err);
     }

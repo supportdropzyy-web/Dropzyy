@@ -23,7 +23,7 @@
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Main Stylesheet (Minified for fast mobile loading) -->
-    <link rel="stylesheet" href="style.min.css?v=8.47">
+    <link rel="stylesheet" href="style.min.css?v=8.48">
     <!-- EmailJS Configuration (SDK loaded non-blocking before app bundle) -->
     <script type="text/javascript">
         window.EMAILJS_PUBLIC_KEY = "_p0PL2iAKyPOfO7Op";
@@ -1966,18 +1966,47 @@
                 </div>
             </div>
 
+            <div style="font-size: 0.8rem; font-weight: 800; color: #166534; background: #ECFDF5; border: 1px solid #BBF7D0; border-radius: 8px; padding: 6px 10px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-basket-shopping"></i> 🛒 Grocery / Kirana Delivery Rules (Scheduled 3 Slots)
+            </div>
             <div class="form-grid" style="margin-bottom: 14px;">
                 <div class="form-group" id="wrapModalFreeThreshold">
-                    <label for="modalFreeDeliveryThreshold">Free Delivery Minimum Order (₹)</label>
-                    <input type="number" id="modalFreeDeliveryThreshold" min="0" step="10" value="300" required placeholder="e.g. 300" oninput="syncDeliveryInputs('threshold', this.value)">
+                    <label for="modalFreeDeliveryThreshold">Grocery Free Delivery Order (₹)</label>
+                    <input type="number" id="modalFreeDeliveryThreshold" min="0" step="10" value="300" required placeholder="e.g. 999" oninput="syncDeliveryInputs('threshold', this.value)">
                 </div>
                 <div class="form-group" id="wrapModalStandardFee">
-                    <label for="modalStandardDeliveryFee">Standard Delivery Fee (₹)</label>
+                    <label for="modalStandardDeliveryFee">Grocery Delivery Fee (₹)</label>
                     <input type="number" id="modalStandardDeliveryFee" min="0" step="1" value="30" required placeholder="e.g. 30" oninput="syncDeliveryInputs('fee', this.value)">
                 </div>
                 <div class="form-group">
-                    <label for="modalMinOrderValue">Minimum Checkout Value (₹)</label>
-                    <input type="number" id="modalMinOrderValue" min="0" step="10" value="50" required placeholder="e.g. 50" oninput="syncDeliveryInputs('min', this.value)">
+                    <label for="modalMinOrderValue">Grocery Min Checkout Value (₹)</label>
+                    <input type="number" id="modalMinOrderValue" min="0" step="10" value="50" required placeholder="e.g. 999" oninput="syncDeliveryInputs('min', this.value)">
+                </div>
+            </div>
+
+            <div style="background: #FFF7ED; border: 1.5px solid #FED7AA; border-radius: 10px; padding: 12px; margin-bottom: 14px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                    <div style="font-size: 0.82rem; font-weight: 800; color: #9A3412; display: flex; align-items: center; gap: 6px;">
+                        <i class="fa-solid fa-utensils"></i> 🍽️ Food / Restaurant Instant Delivery Rules (No 3-Slot Wait)
+                    </div>
+                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 700; color: #7C2D12; cursor: pointer;">
+                        <input type="checkbox" id="modalFoodInstantDeliveryEnabled" checked onchange="syncDeliveryInputs('food_instant', this.checked)">
+                        <span>⚡ Instant Express Delivery</span>
+                    </label>
+                </div>
+                <div class="form-grid" style="margin-bottom: 0;">
+                    <div class="form-group">
+                        <label for="modalFoodMinOrderValue">Food Min Checkout Value (₹)</label>
+                        <input type="number" id="modalFoodMinOrderValue" min="0" step="10" value="99" required placeholder="e.g. 99" oninput="syncDeliveryInputs('food_min', this.value)">
+                    </div>
+                    <div class="form-group">
+                        <label for="modalFoodFreeDeliveryThreshold">Food Free Delivery Order (₹)</label>
+                        <input type="number" id="modalFoodFreeDeliveryThreshold" min="0" step="10" value="299" required placeholder="e.g. 299" oninput="syncDeliveryInputs('food_threshold', this.value)">
+                    </div>
+                    <div class="form-group">
+                        <label for="modalFoodStandardDeliveryFee">Food Delivery Fee (₹)</label>
+                        <input type="number" id="modalFoodStandardDeliveryFee" min="0" step="1" value="29" required placeholder="e.g. 29" oninput="syncDeliveryInputs('food_fee', this.value)">
+                    </div>
                 </div>
             </div>
 
@@ -2433,9 +2462,9 @@
             </div>
             <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
                 <div class="form-group">
-                    <label for="locationDeliveryChargeInput">Delivery Charge (₹)</label>
+                    <label for="locationDeliveryChargeInput">Grocery Delivery Charge (₹)</label>
                     <input type="number" id="locationDeliveryChargeInput" min="0" step="1" placeholder="e.g. 29, 65 (Auto from KM if blank)">
-                    <small style="font-size: 0.72rem; color: #64748B;">Custom fee for this village/area</small>
+                    <small style="font-size: 0.72rem; color: #64748B;">Kirana/Grocery fee for this village</small>
                 </div>
                 <div class="form-group">
                     <label for="locationDistanceKmInput">Distance from Hub (KM)</label>
@@ -2443,9 +2472,19 @@
                     <small style="font-size: 0.72rem; color: #64748B;">0-5 KM: ₹29 • 11 KM: ₹65</small>
                 </div>
                 <div class="form-group">
-                    <label for="locationMinOrderInput">Custom Min Order (₹)</label>
-                    <input type="number" id="locationMinOrderInput" min="0" step="1" placeholder="Blank = Global Min (e.g. ₹200)">
-                    <small style="font-size: 0.72rem; color: #64748B;">e.g. 80 or 100 for nearby villages</small>
+                    <label for="locationMinOrderInput">Grocery Min Order (₹)</label>
+                    <input type="number" id="locationMinOrderInput" min="0" step="1" placeholder="Blank = Global Grocery Min (e.g. ₹999)">
+                    <small style="font-size: 0.72rem; color: #64748B;">Village limit for Grocery / Kirana only</small>
+                </div>
+                <div class="form-group">
+                    <label for="locationFoodDeliveryChargeInput">🍽️ Food Delivery Charge (₹)</label>
+                    <input type="number" id="locationFoodDeliveryChargeInput" min="0" step="1" placeholder="Blank = Global Food Fee">
+                    <small style="font-size: 0.72rem; color: #9A3412;">Optional Food fee override for this village</small>
+                </div>
+                <div class="form-group">
+                    <label for="locationFoodMinOrderInput">🍽️ Food Min Order (₹)</label>
+                    <input type="number" id="locationFoodMinOrderInput" min="0" step="1" placeholder="Blank = Global Food Min (e.g. ₹99)">
+                    <small style="font-size: 0.72rem; color: #9A3412;">Village limit for Restaurant/Food only</small>
                 </div>
                 <div class="form-group">
                     <label for="locationDeliveryTimeInput">Delivery Note</label>
@@ -2531,13 +2570,23 @@
             </div>
             <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                 <div class="form-group">
-                    <label for="editLocationMinOrderInput"><strong>Custom Min Order (₹)</strong></label>
-                    <input type="number" id="editLocationMinOrderInput" min="0" step="1" placeholder="Blank = Global Min" class="form-control">
-                    <small style="font-size: 0.72rem; color: #64748B;">e.g. 80 or 100 for nearby; leave blank for global</small>
+                    <label for="editLocationMinOrderInput"><strong>🛒 Grocery Min Order (₹)</strong></label>
+                    <input type="number" id="editLocationMinOrderInput" min="0" step="1" placeholder="Blank = Global Grocery Min" class="form-control">
+                    <small style="font-size: 0.72rem; color: #64748B;">Applies to Kirana / Grocery only; leave blank for global</small>
                 </div>
                 <div class="form-group">
                     <label for="editLocationTimeInput"><strong>Delivery Note</strong></label>
                     <input type="text" id="editLocationTimeInput" placeholder="e.g. Standard Delivery" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label for="editLocationFoodChargeInput"><strong>🍽️ Food Delivery Fee (₹)</strong></label>
+                    <input type="number" id="editLocationFoodChargeInput" min="0" step="1" placeholder="Blank = Global Food Fee" class="form-control">
+                    <small style="font-size: 0.72rem; color: #9A3412;">Optional Restaurant / Food fee for this village</small>
+                </div>
+                <div class="form-group">
+                    <label for="editLocationFoodMinOrderInput"><strong>🍽️ Food Min Order (₹)</strong></label>
+                    <input type="number" id="editLocationFoodMinOrderInput" min="0" step="1" placeholder="Blank = Global Food Min" class="form-control">
+                    <small style="font-size: 0.72rem; color: #9A3412;">Applies to Restaurant / Food only; leave blank for global</small>
                 </div>
             </div>
             <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 12px;">
@@ -3621,6 +3670,17 @@
                     </div>
                 </div>
 
+                <!-- Instant Delivery Notice for Food / Restaurant Orders (No 3-Slot Wait) -->
+                <div class="hidden" id="checkoutFoodInstantBanner" style="margin-bottom: 14px; padding: 10px 14px; background: linear-gradient(135deg, #FFF7ED 0%, #FFEDD5 100%); border: 1.5px solid #FDBA74; border-radius: 12px; color: #9A3412; font-size: 0.82rem; font-weight: 700; display: flex; align-items: center; gap: 10px;">
+                    <span style="width: 30px; height: 30px; border-radius: 50%; background: #EA580C; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                        <i class="fa-solid fa-bolt"></i>
+                    </span>
+                    <div>
+                        <div style="font-weight: 800; color: #7C2D12;">Instant Food / Hotel Delivery (25–40 mins)</div>
+                        <div id="checkoutFoodInstantSubtext" style="font-size: 0.74rem; font-weight: 600; color: #9A3412;">Freshly prepared food dispatches right away — no Grocery slot waiting!</div>
+                    </div>
+                </div>
+
                 <!-- Grocery Delivery Time Slot Picker (Visible for Grocery / Parchi orders when enabled) -->
                 <div class="form-section checkout-slot-section hidden" id="checkoutGrocerySlotSection">
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
@@ -4259,30 +4319,69 @@
                         </div>
                     </div>
 
-                    <!-- Config Input Row -->
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px;">
+                    <!-- Config Input Row (Grocery / Kirana) -->
+                    <div style="font-size: 0.78rem; font-weight: 800; color: #166534; background: #ECFDF5; border: 1px solid #BBF7D0; border-radius: 8px; padding: 5px 10px; margin-bottom: 10px; display: inline-flex; align-items: center; gap: 6px;">
+                        <i class="fa-solid fa-basket-shopping"></i> 🛒 Grocery / Kirana Delivery Rules
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 14px;">
                         <div id="wrapFreeDeliveryThreshold">
                             <label for="adminFreeDeliveryThreshold" style="display: block; font-weight: 700; color: #0F172A; font-size: 0.82rem; margin-bottom: 6px;">
-                                <i class="fa-solid fa-gift text-success"></i> Minimum Order Value for Free Delivery (₹):
+                                <i class="fa-solid fa-gift text-success"></i> Grocery Free Delivery Minimum Order (₹):
                             </label>
-                            <input type="number" id="adminFreeDeliveryThreshold" min="0" step="10" value="300" placeholder="e.g. 300" style="width: 100%; padding: 9px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.9rem; font-weight: 700;">
-                            <span style="font-size: 0.72rem; color: #64748B;">Orders >= ₹300 unlock 100% Free Delivery.</span>
+                            <input type="number" id="adminFreeDeliveryThreshold" min="0" step="10" value="300" placeholder="e.g. 999" oninput="syncDeliveryInputs('threshold', this.value)" style="width: 100%; padding: 9px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.9rem; font-weight: 700;">
+                            <span style="font-size: 0.72rem; color: #64748B;">Grocery orders >= this amount unlock Free Delivery.</span>
                         </div>
 
                         <div id="wrapStandardDeliveryFee">
                             <label for="adminStandardDeliveryFee" style="display: block; font-weight: 700; color: #0F172A; font-size: 0.82rem; margin-bottom: 6px;">
-                                <i class="fa-solid fa-motorcycle text-primary"></i> Standard Delivery Charge (₹):
+                                <i class="fa-solid fa-motorcycle text-primary"></i> Grocery Standard Delivery Charge (₹):
                             </label>
-                            <input type="number" id="adminStandardDeliveryFee" min="0" step="1" value="30" placeholder="e.g. 30" style="width: 100%; padding: 9px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.9rem; font-weight: 700;">
-                            <span style="font-size: 0.72rem; color: #64748B;">Applied when order does not qualify for free delivery.</span>
+                            <input type="number" id="adminStandardDeliveryFee" min="0" step="1" value="30" placeholder="e.g. 30" oninput="syncDeliveryInputs('fee', this.value)" style="width: 100%; padding: 9px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.9rem; font-weight: 700;">
+                            <span style="font-size: 0.72rem; color: #64748B;">Applied when Grocery order does not qualify for free delivery.</span>
                         </div>
 
                         <div>
                             <label for="adminMinOrderValue" style="display: block; font-weight: 700; color: #0F172A; font-size: 0.82rem; margin-bottom: 6px;">
-                                <i class="fa-solid fa-bag-shopping text-warning"></i> Minimum Checkout Cart Value (₹):
+                                <i class="fa-solid fa-bag-shopping text-warning"></i> Grocery Minimum Checkout Value (₹):
                             </label>
-                            <input type="number" id="adminMinOrderValue" min="0" step="10" value="50" placeholder="e.g. 50" style="width: 100%; padding: 9px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.9rem; font-weight: 700;">
-                            <span style="font-size: 0.72rem; color: #64748B;">Minimum cart required to place an order.</span>
+                            <input type="number" id="adminMinOrderValue" min="0" step="10" value="50" placeholder="e.g. 999" oninput="syncDeliveryInputs('min', this.value)" style="width: 100%; padding: 9px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 0.9rem; font-weight: 700;">
+                            <span style="font-size: 0.72rem; color: #64748B;">Minimum Kirana cart required to place a Grocery order.</span>
+                        </div>
+                    </div>
+
+                    <!-- Config Input Row (Food / Restaurant Instant Delivery) -->
+                    <div style="background: #FFF7ED; border: 1.5px solid #FED7AA; border-radius: 10px; padding: 12px; margin-bottom: 16px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                            <div style="font-size: 0.78rem; font-weight: 800; color: #9A3412; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-utensils"></i> 🍽️ Food / Restaurant Instant Delivery Rules
+                            </div>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; font-weight: 700; color: #7C2D12; cursor: pointer;">
+                                <input type="checkbox" id="adminFoodInstantDeliveryEnabled" checked onchange="syncDeliveryInputs('food_instant', this.checked)">
+                                <span>⚡ Instant Delivery (No 3-Slot Wait)</span>
+                            </label>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+                            <div>
+                                <label for="adminFoodMinOrderValue" style="display: block; font-weight: 700; color: #7C2D12; font-size: 0.8rem; margin-bottom: 5px;">
+                                    Food Minimum Checkout Value (₹):
+                                </label>
+                                <input type="number" id="adminFoodMinOrderValue" min="0" step="10" value="99" placeholder="e.g. 99" oninput="syncDeliveryInputs('food_min', this.value)" style="width: 100%; padding: 8px 10px; border: 1.5px solid #FDBA74; border-radius: 8px; font-size: 0.88rem; font-weight: 700;">
+                                <span style="font-size: 0.7rem; color: #9A3412;">Separate minimum for Hot Food / Hotel orders.</span>
+                            </div>
+                            <div>
+                                <label for="adminFoodFreeDeliveryThreshold" style="display: block; font-weight: 700; color: #7C2D12; font-size: 0.8rem; margin-bottom: 5px;">
+                                    Food Free Delivery Minimum Order (₹):
+                                </label>
+                                <input type="number" id="adminFoodFreeDeliveryThreshold" min="0" step="10" value="299" placeholder="e.g. 299" oninput="syncDeliveryInputs('food_threshold', this.value)" style="width: 100%; padding: 8px 10px; border: 1.5px solid #FDBA74; border-radius: 8px; font-size: 0.88rem; font-weight: 700;">
+                                <span style="font-size: 0.7rem; color: #9A3412;">Food orders >= this amount get Free Delivery.</span>
+                            </div>
+                            <div>
+                                <label for="adminFoodStandardDeliveryFee" style="display: block; font-weight: 700; color: #7C2D12; font-size: 0.8rem; margin-bottom: 5px;">
+                                    Food Standard Delivery Charge (₹):
+                                </label>
+                                <input type="number" id="adminFoodStandardDeliveryFee" min="0" step="1" value="29" placeholder="e.g. 29" oninput="syncDeliveryInputs('food_fee', this.value)" style="width: 100%; padding: 8px 10px; border: 1.5px solid #FDBA74; border-radius: 8px; font-size: 0.88rem; font-weight: 700;">
+                                <span style="font-size: 0.7rem; color: #9A3412;">Default fee for Food orders below threshold.</span>
+                            </div>
                         </div>
                     </div>
 
@@ -5023,7 +5122,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <!-- Core Storefront JS (ES2017 chrome58-transpiled + minified for old & new Android phones) -->
-    <script src="app.min.js?v=8.47"></script>
+    <script src="app.min.js?v=8.48"></script>
         <!-- Dedicated Change Password Modal -->
 
     <div class="modal-overlay" id="changePasswordOverlay" onclick="closeChangePasswordModal()"></div>

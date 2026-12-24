@@ -396,8 +396,10 @@ class LocationCreate(BaseModel):
     longitude: Optional[float] = None
     delivery_time: Optional[str] = "Standard Delivery"
     delivery_charge: Optional[float] = None
+    food_delivery_charge: Optional[float] = None
     distance_km: Optional[float] = None
     min_order_value: Optional[float] = None
+    food_min_order_value: Optional[float] = None
     is_active: Optional[bool] = True
     kirana_enabled: Optional[bool] = True
     parchi_enabled: Optional[bool] = True
@@ -411,8 +413,10 @@ class LocationUpdate(BaseModel):
     longitude: Optional[float] = None
     delivery_time: Optional[str] = None
     delivery_charge: Optional[float] = None
+    food_delivery_charge: Optional[float] = None
     distance_km: Optional[float] = None
     min_order_value: Optional[float] = None
+    food_min_order_value: Optional[float] = None
     is_active: Optional[bool] = None
     kirana_enabled: Optional[bool] = None
     parchi_enabled: Optional[bool] = None
@@ -432,8 +436,10 @@ class LocationResponse(BaseModel):
     longitude: Optional[float] = None
     delivery_time: str
     delivery_charge: Optional[float] = None
+    food_delivery_charge: Optional[float] = None
     distance_km: Optional[float] = None
     min_order_value: Optional[float] = None
+    food_min_order_value: Optional[float] = None
     is_active: bool = True
     kirana_enabled: bool = True
     parchi_enabled: bool = True
@@ -513,6 +519,10 @@ class DeliverySettingsUpdate(BaseModel):
     is_free_delivery_enabled: bool = True
     charge_type: str = "threshold" # 'threshold', 'fixed', 'free', 'location', 'per_km'
     min_order_value: float = 50.0
+    food_free_delivery_threshold: float = 299.0
+    food_standard_delivery_fee: float = 29.0
+    food_min_order_value: float = 99.0
+    food_instant_delivery_enabled: bool = True
     description: Optional[str] = None
     per_km_rate: Optional[float] = 10.0
     base_km: Optional[float] = 2.0
@@ -547,6 +557,10 @@ class DeliverySettingsResponse(BaseModel):
     is_free_delivery_enabled: bool = True
     charge_type: str = "threshold"
     min_order_value: float = 50.0
+    food_free_delivery_threshold: float = 299.0
+    food_standard_delivery_fee: float = 29.0
+    food_min_order_value: float = 99.0
+    food_instant_delivery_enabled: bool = True
     description: Optional[str] = None
     per_km_rate: Optional[float] = 10.0
     base_km: Optional[float] = 2.0

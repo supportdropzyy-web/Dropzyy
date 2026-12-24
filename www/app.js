@@ -157,16 +157,16 @@ window.ensureChartJsLoaded = function() {
 
 window.ensureMenuCardDataLoaded = function() {
     return window.ensureScriptLoaded(
-        'menu_card_data.js?v=8.47',
+        'menu_card_data.js?v=8.48',
         function() { return Boolean(window.BANJOS_MENU_CARD_DATA); }
     );
 };
 
 window.ensureAdminToolsLoaded = function() {
     return window.ensureScriptLoaded(
-        'admin-tools.min.js?v=8.47',
+        'admin-tools.min.js?v=8.48',
         function() { return Boolean(window._adminToolsBundleLoaded); },
-        'admin-tools.js?v=8.47'
+        'admin-tools.js?v=8.48'
     );
 };
 
@@ -1536,6 +1536,10 @@ let state = {
         is_free_delivery_enabled: true,
         charge_type: 'threshold', // 'threshold' (waived above), 'fixed' (mandatory for all), 'free' (always 0)
         min_order_value: 50,
+        food_free_delivery_threshold: 299,
+        food_standard_delivery_fee: 29,
+        food_min_order_value: 99,
+        food_instant_delivery_enabled: true,
         direct_mandi_open: false,
         parchi_enabled: true,
         grocery_slots_enabled: true,
@@ -2064,6 +2068,8 @@ async function fetchLocationsFromAPI() {
                         delivery_charge: (l.delivery_charge !== undefined && l.delivery_charge !== null && l.delivery_charge !== '') ? parseFloat(l.delivery_charge) : null,
                         distance_km: (l.distance_km !== undefined && l.distance_km !== null && l.distance_km !== '') ? parseFloat(l.distance_km) : null,
                         min_order_value: (l.min_order_value !== undefined && l.min_order_value !== null && l.min_order_value !== '') ? parseFloat(l.min_order_value) : null,
+                        food_delivery_charge: (l.food_delivery_charge !== undefined && l.food_delivery_charge !== null && l.food_delivery_charge !== '') ? parseFloat(l.food_delivery_charge) : null,
+                        food_min_order_value: (l.food_min_order_value !== undefined && l.food_min_order_value !== null && l.food_min_order_value !== '') ? parseFloat(l.food_min_order_value) : null,
                         is_active: l.is_active !== false && l.is_active !== 0 && l.is_active !== 'false',
                         kirana_enabled: l.kirana_enabled !== false && l.kirana_enabled !== 0 && l.kirana_enabled !== 'false',
                         parchi_enabled: l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false',
@@ -5399,90 +5405,175 @@ window.getActiveOrderDestination = function() {
     return locations[0] || fallbackAll[0] || null;
 };
 
-window.calculateOrderDeliveryFee = function(subtotal, totalItems, destination) {
-    if (totalItems === 0 || subtotal <= 0) return 0;
-    const settings = (typeof state !== 'undefined' && state.deliverySettings) ? state.deliverySettings : { 
-        free_delivery_threshold: 300, 
-        standard_delivery_fee: 30, 
-        charge_type: 'threshold', 
+function _numValOr(val, fallback) {
+    if (val === undefined || val === null || val === '') return fallback;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+}
+
+window.getCartDeliveryBreakdown = function() {
+    const items = (typeof state !== 'undefined' && Array.isArray(state.cart)) ? state.cart : [];
+    let hasGrocery = false;
+    let hasGroceryRegular = false;
+    let hasFood = false;
+    let hasParchi = false;
+    let grocerySubtotal = 0;
+    let foodSubtotal = 0;
+    let groceryQty = 0;
+    let foodQty = 0;
+
+    items.forEach(item => {
+        if (!item) return;
+        const pid = String(item.id || item.baseProductId || '').trim();
+        const isParchi = pid === 'kirana_parchi' || pid.startsWith('kirana_parchi__');
+        const qty = Math.max(0, Number(item.qty || 0));
+        const lineAmt = Math.max(0, Number(item.price || 0)) * qty;
+
+        const isGroc = isParchi
+            || pid.startsWith('km_')
+            || /^k([1-9]|1[0-2])$/.test(pid)
+            || (typeof window.getProductStoreSegment === 'function' && window.getProductStoreSegment(item) === 'kirana');
+
+        if (isGroc) {
+            hasGrocery = true;
+            groceryQty += qty;
+            if (isParchi) {
+                hasParchi = true;
+            } else {
+                hasGroceryRegular = true;
+                grocerySubtotal += lineAmt;
+            }
+        } else {
+            hasFood = true;
+            foodQty += qty;
+            foodSubtotal += lineAmt;
+        }
+    });
+
+    return {
+        hasGrocery,
+        hasGroceryRegular,
+        hasFood,
+        hasParchi,
+        isMixed: Boolean(hasGrocery && hasFood),
+        grocerySubtotal: Math.round(grocerySubtotal * 100) / 100,
+        foodSubtotal: Math.round(foodSubtotal * 100) / 100,
+        groceryQty,
+        foodQty,
+        subtotal: Math.round((grocerySubtotal + foodSubtotal) * 100) / 100,
+        totalItems: groceryQty + foodQty
+    };
+};
+
+window.calculateSegmentDeliveryFee = function(segment, segSubtotal, segQty, destination) {
+    if (!segQty || segSubtotal <= 0) return 0;
+    const settings = (typeof state !== 'undefined' && state.deliverySettings) ? state.deliverySettings : {
+        free_delivery_threshold: 300,
+        standard_delivery_fee: 30,
+        charge_type: 'threshold',
         is_free_delivery_enabled: true,
         per_km_rate: 10,
         base_km: 2,
-        base_delivery_fee: 20
+        base_delivery_fee: 20,
+        food_free_delivery_threshold: 299,
+        food_standard_delivery_fee: 29,
+        food_min_order_value: 99,
+        food_instant_delivery_enabled: true
     };
+    const isFood = (segment === 'food');
     const chargeType = String(settings.charge_type || 'threshold').toLowerCase();
 
-    // 1. FREE MODE: Zero charge on all orders
     if (chargeType === 'free') {
         return 0;
     }
 
-    // 2. THRESHOLD-BASED WAIVER: If cart value meets free shipping threshold, delivery is free
-    const threshold = parseFloat(settings.free_delivery_threshold || 300);
-    if (settings.is_free_delivery_enabled !== false && threshold > 0 && subtotal >= threshold) {
+    const threshold = _numValOr(
+        isFood ? settings.food_free_delivery_threshold : settings.free_delivery_threshold,
+        isFood ? 299 : 300
+    );
+    const stdFee = _numValOr(
+        isFood ? settings.food_standard_delivery_fee : settings.standard_delivery_fee,
+        isFood ? 29 : 30
+    );
+    if (settings.is_free_delivery_enabled !== false && threshold > 0 && segSubtotal >= threshold) {
         return 0;
     }
 
-    // Resolve destination location
-    let loc = null;
-    if (destination && typeof destination === 'object') {
-        loc = destination;
-    } else {
-        loc = window.getActiveOrderDestination();
-    }
-
-    // 3. LOCATION-BASED CHARGE MODE
-    if (chargeType === 'location') {
-        if (loc && loc.delivery_charge !== undefined && loc.delivery_charge !== null && loc.delivery_charge !== '' && !isNaN(Number(loc.delivery_charge))) {
-            return parseFloat(loc.delivery_charge);
-        }
-        return parseFloat(settings.standard_delivery_fee || 30);
-    }
-
-    // 4. DISTANCE / PER-KILOMETER CHARGE MODE
-    if (chargeType === 'per_km') {
-        const baseFee = parseFloat(settings.base_delivery_fee !== undefined ? settings.base_delivery_fee : 20);
-        const baseKm = parseFloat(settings.base_km !== undefined ? settings.base_km : 2);
-        const perKmRate = parseFloat(settings.per_km_rate !== undefined ? settings.per_km_rate : 10);
-
-        let distanceKm = null;
-        if (loc && loc.distance_km !== undefined && loc.distance_km !== null && loc.distance_km !== '' && !isNaN(Number(loc.distance_km))) {
-            distanceKm = parseFloat(loc.distance_km);
-        }
-
-        if (distanceKm === null || distanceKm <= 0) {
-            return baseFee;
-        }
-
-        if (distanceKm <= baseKm) {
-            return baseFee;
-        }
-
-        const extraKm = distanceKm - baseKm;
-        return Math.round(baseFee + (extraKm * perKmRate));
-    }
-
-    // 5. If target location has explicit custom delivery fee set, respect it
-    if (loc && loc.delivery_charge !== undefined && loc.delivery_charge !== null && loc.delivery_charge !== '' && !isNaN(Number(loc.delivery_charge))) {
-        return parseFloat(loc.delivery_charge);
-    }
-
-    // 6. FIXED / STANDARD CHARGE MODE
-    return parseFloat(settings.standard_delivery_fee || 30);
-};
-
-// Resolve effective minimum order value (per-village override first, falling back to global min_order_value)
-window.getEffectiveMinOrderValue = function(destination) {
     const loc = (destination && typeof destination === 'object')
         ? destination
         : (typeof window.getActiveOrderDestination === 'function' ? window.getActiveOrderDestination() : null);
 
-    if (loc && loc.min_order_value !== undefined && loc.min_order_value !== null && loc.min_order_value !== '' && !isNaN(Number(loc.min_order_value))) {
-        return parseFloat(loc.min_order_value);
+    const rawLocCharge = loc ? (isFood ? loc.food_delivery_charge : loc.delivery_charge) : null;
+    const hasLocCharge = (rawLocCharge !== undefined && rawLocCharge !== null && rawLocCharge !== '' && !isNaN(Number(rawLocCharge)));
+
+    if (chargeType === 'location') {
+        return hasLocCharge ? parseFloat(rawLocCharge) : stdFee;
+    }
+
+    if (chargeType === 'per_km') {
+        const baseFee = _numValOr(settings.base_delivery_fee, 20);
+        const baseKm = _numValOr(settings.base_km, 2);
+        const perKmRate = _numValOr(settings.per_km_rate, 10);
+        let distanceKm = null;
+        if (loc && loc.distance_km !== undefined && loc.distance_km !== null && loc.distance_km !== '' && !isNaN(Number(loc.distance_km))) {
+            distanceKm = parseFloat(loc.distance_km);
+        }
+        if (distanceKm === null || distanceKm <= 0 || distanceKm <= baseKm) {
+            return baseFee;
+        }
+        return Math.round(baseFee + ((distanceKm - baseKm) * perKmRate));
+    }
+
+    if (hasLocCharge) {
+        return parseFloat(rawLocCharge);
+    }
+
+    return stdFee;
+};
+
+window.calculateOrderDeliveryFee = function(subtotal, totalItems, destination, forceSegment = null) {
+    if (totalItems === 0 || subtotal <= 0) return 0;
+    if (forceSegment === 'food' || forceSegment === 'grocery') {
+        return window.calculateSegmentDeliveryFee(forceSegment, subtotal, totalItems, destination);
+    }
+    const bd = window.getCartDeliveryBreakdown();
+    if (bd.isMixed) {
+        const gFee = window.calculateSegmentDeliveryFee('grocery', bd.grocerySubtotal, bd.groceryQty, destination);
+        const fFee = window.calculateSegmentDeliveryFee('food', bd.foodSubtotal, bd.foodQty, destination);
+        return Math.round((gFee + fFee) * 100) / 100;
+    }
+    if (bd.hasFood && !bd.hasGrocery) {
+        return window.calculateSegmentDeliveryFee('food', subtotal, totalItems, destination);
+    }
+    return window.calculateSegmentDeliveryFee('grocery', subtotal, totalItems, destination);
+};
+
+// Resolve effective minimum order value independently for Grocery vs Food
+window.getEffectiveMinOrderValue = function(destination, segment = null) {
+    const loc = (destination && typeof destination === 'object')
+        ? destination
+        : (typeof window.getActiveOrderDestination === 'function' ? window.getActiveOrderDestination() : null);
+
+    let resolvedSeg = segment ? String(segment).toLowerCase() : '';
+    if (resolvedSeg === 'kirana') resolvedSeg = 'grocery';
+    if (resolvedSeg !== 'food' && resolvedSeg !== 'grocery') {
+        const bd = window.getCartDeliveryBreakdown();
+        if (bd.hasFood && !bd.hasGrocery) resolvedSeg = 'food';
+        else if (bd.hasGrocery) resolvedSeg = 'grocery';
+        else resolvedSeg = (typeof state !== 'undefined' && state.storeMode === 'food') ? 'food' : 'grocery';
+    }
+
+    const isFood = (resolvedSeg === 'food');
+    const locMin = loc ? (isFood ? loc.food_min_order_value : loc.min_order_value) : null;
+    if (locMin !== undefined && locMin !== null && locMin !== '' && !isNaN(Number(locMin))) {
+        return parseFloat(locMin);
     }
 
     const settings = (typeof state !== 'undefined' && state.deliverySettings) ? state.deliverySettings : null;
-    return parseFloat((settings && settings.min_order_value !== undefined && settings.min_order_value !== null) ? settings.min_order_value : 50);
+    return _numValOr(
+        isFood ? (settings ? settings.food_min_order_value : undefined) : (settings ? settings.min_order_value : undefined),
+        isFood ? 99 : 50
+    );
 };
 
 function updateCartUI() {
@@ -5540,9 +5631,12 @@ function updateCartUI() {
     const activeDestPin = activeDest ? (activeDest.pincode || '') : '';
     const activeDestKm = (activeDest && activeDest.distance_km !== undefined && activeDest.distance_km !== null && activeDest.distance_km !== '') ? activeDest.distance_km : null;
     const activeMinOrder = window.getEffectiveMinOrderValue(activeDest);
-    const hasParchiInCart = state.cart.some(item => item && (item.id === 'kirana_parchi' || String(item.id || '').startsWith('kirana_parchi__')));
+    const groceryMinOrder = window.getEffectiveMinOrderValue(activeDest, 'grocery');
+    const foodMinOrder = window.getEffectiveMinOrderValue(activeDest, 'food');
+    const cartBd = window.getCartDeliveryBreakdown();
+    const hasParchiInCart = cartBd.hasParchi;
 
-    const shipping = window.calculateOrderDeliveryFee(subtotal > 0 ? subtotal : (hasParchiInCart ? 1 : 0), totalItems, activeDest);
+    const shipping = window.calculateOrderDeliveryFee(subtotal, totalItems, activeDest);
     const prePartnerTotal = Math.max(0, subtotal - discountAmount - walletDiscount + (totalItems > 0 ? shipping : 0));
     const partnerWalletInfo = (typeof window._computePartnerWalletCartState === 'function')
         ? window._computePartnerWalletCartState(prePartnerTotal)
@@ -5550,7 +5644,7 @@ function updateCartUI() {
     const partnerWalletDiscount = Number(partnerWalletInfo.appliedRupees || 0);
     const grandTotal = Math.max(0, Math.round((prePartnerTotal - partnerWalletDiscount) * 100) / 100);
 
-    // Sync Cart Drawer Delivery Village Bar & Min Order Notice
+    // Sync Cart Drawer Delivery Village Bar & Segment-Aware Min Order Notice
     const cVName = document.getElementById('cartSelectedVillageName');
     const cVPin = document.getElementById('cartSelectedVillagePin');
     const cVMinText = document.getElementById('cartSelectedVillageMinText');
@@ -5558,11 +5652,29 @@ function updateCartUI() {
     const cShipLabel = document.getElementById('cartShippingLabel');
     if (cVName) cVName.textContent = activeDestName;
     if (cVPin) cVPin.textContent = activeDestPin;
-    if (cVMinText) cVMinText.textContent = hasParchiInCart ? 'Parchi Order Active' : `Min Order: ₹${activeMinOrder}`;
+    if (cVMinText) {
+        if (cartBd.isMixed) {
+            cVMinText.textContent = `🛒 Min ₹${groceryMinOrder} • 🍽️ Food Min ₹${foodMinOrder}`;
+        } else if (cartBd.hasFood && !cartBd.hasGrocery) {
+            cVMinText.textContent = `🍽️ Food Min Order: ₹${foodMinOrder}`;
+        } else if (hasParchiInCart && !cartBd.hasGroceryRegular) {
+            cVMinText.textContent = 'Parchi Order Active';
+        } else {
+            cVMinText.textContent = `🛒 Min Order: ₹${groceryMinOrder}`;
+        }
+    }
     if (cMinNotice) {
-        if (!hasParchiInCart && totalItems > 0 && subtotal < activeMinOrder) {
-            const needAmt = Math.ceil(activeMinOrder - subtotal);
-            cMinNotice.innerHTML = `<i class="fa-solid fa-circle-info"></i> Min order for <strong>${activeDestName}</strong> is <strong>₹${activeMinOrder}</strong> — add ₹${needAmt} more to checkout`;
+        const missingMsgs = [];
+        if (cartBd.hasGroceryRegular && cartBd.grocerySubtotal < groceryMinOrder) {
+            const needG = Math.ceil(groceryMinOrder - cartBd.grocerySubtotal);
+            missingMsgs.push(`🛒 Grocery min for <strong>${activeDestName}</strong> is <strong>₹${groceryMinOrder}</strong> (add ₹${needG} more Kirana items)`);
+        }
+        if (cartBd.hasFood && cartBd.foodSubtotal < foodMinOrder) {
+            const needF = Math.ceil(foodMinOrder - cartBd.foodSubtotal);
+            missingMsgs.push(`🍽️ Food min for <strong>${activeDestName}</strong> is <strong>₹${foodMinOrder}</strong> (add ₹${needF} more Food items)`);
+        }
+        if (missingMsgs.length > 0 && totalItems > 0) {
+            cMinNotice.innerHTML = `<i class="fa-solid fa-circle-info"></i> ${missingMsgs.join('<br>')}`;
             cMinNotice.classList.remove('hidden');
         } else {
             cMinNotice.classList.add('hidden');
@@ -5570,10 +5682,26 @@ function updateCartUI() {
     }
     if (cShipLabel) cShipLabel.textContent = `Delivery Fee (${activeDestName})`;
 
-    const settings = state.deliverySettings || { free_delivery_threshold: 300, standard_delivery_fee: 30, charge_type: 'threshold' };
+    const settings = state.deliverySettings || {
+        free_delivery_threshold: 300,
+        standard_delivery_fee: 30,
+        charge_type: 'threshold',
+        food_free_delivery_threshold: 299,
+        food_standard_delivery_fee: 29
+    };
     const chargeType = String(settings.charge_type || 'threshold').toLowerCase();
-    const threshold = parseFloat(settings.free_delivery_threshold || 300);
+    const isFoodOnlyCart = cartBd.hasFood && !cartBd.hasGrocery;
+    const isMixedCart = cartBd.isMixed;
+    const threshold = _numValOr(
+        isFoodOnlyCart ? settings.food_free_delivery_threshold : settings.free_delivery_threshold,
+        isFoodOnlyCart ? 299 : 300
+    );
+    const activeSegSubtotal = isFoodOnlyCart ? cartBd.foodSubtotal : cartBd.grocerySubtotal;
     const freeEnabled = settings.is_free_delivery_enabled !== false && threshold > 0;
+    const activeSegFeeLabel = _numValOr(
+        isFoodOnlyCart ? settings.food_standard_delivery_fee : settings.standard_delivery_fee,
+        isFoodOnlyCart ? 29 : 30
+    );
 
     if (cartBadge) cartBadge.textContent = totalItems;
     if (mobileCartBadge) mobileCartBadge.textContent = totalItems;
@@ -5593,10 +5721,12 @@ function updateCartUI() {
             if (mCountEl) mCountEl.textContent = `${totalItems} ${totalItems === 1 ? 'Item' : 'Items'}`;
             if (mTotalEl) mTotalEl.textContent = `₹${grandTotal}`;
             if (mSubEl) {
-                if (chargeType === 'free' || (freeEnabled && subtotal >= threshold)) {
-                    mSubEl.innerHTML = `<span style="color:#A7F3D0; font-weight:700;"><i class="fa-solid fa-bolt"></i> Free Delivery • ${activeDestName}</span>`;
+                if (chargeType === 'free' || (shipping === 0 && subtotal > 0)) {
+                    const modeTxt = isFoodOnlyCart ? '⚡ Free Express Food' : 'Free Delivery';
+                    mSubEl.innerHTML = `<span style="color:#A7F3D0; font-weight:700;"><i class="fa-solid fa-bolt"></i> ${modeTxt} • ${activeDestName}</span>`;
                 } else {
-                    mSubEl.textContent = `${activeDestName}: ₹${shipping} delivery`;
+                    const prefix = isFoodOnlyCart ? '🍽️ ' : '';
+                    mSubEl.textContent = `${prefix}${activeDestName}: ₹${shipping} delivery`;
                 }
             }
         } else {
@@ -5623,20 +5753,26 @@ function updateCartUI() {
     if (chargeType === 'free') {
         shippingProgressText.innerHTML = `<i class="fa-solid fa-circle-check text-success"></i> <strong>100% FREE Home Delivery</strong> on all orders! 🎉`;
         shippingProgressBar.style.width = '100%';
+    } else if (isMixedCart) {
+        const gFee = window.calculateSegmentDeliveryFee('grocery', cartBd.grocerySubtotal, cartBd.groceryQty, activeDest);
+        const fFee = window.calculateSegmentDeliveryFee('food', cartBd.foodSubtotal, cartBd.foodQty, activeDest);
+        shippingProgressText.innerHTML = `🛒 Grocery Fee: <strong>${gFee === 0 && cartBd.grocerySubtotal > 0 ? 'FREE' : '₹' + gFee}</strong> • 🍽️ Food Express: <strong>${fFee === 0 ? 'FREE' : '₹' + fFee}</strong>`;
+        shippingProgressBar.style.width = (gFee === 0 && fFee === 0) ? '100%' : '60%';
     } else if (chargeType === 'fixed') {
-        shippingProgressText.innerHTML = `<i class="fa-solid fa-motorcycle text-primary"></i> Standard Delivery Fee: <strong>₹${settings.standard_delivery_fee}</strong>`;
+        shippingProgressText.innerHTML = `<i class="fa-solid fa-motorcycle text-primary"></i> ${isFoodOnlyCart ? 'Food ' : 'Grocery '}Delivery Fee: <strong>₹${activeSegFeeLabel}</strong>`;
         shippingProgressBar.style.width = '100%';
     } else if (!freeEnabled) {
         shippingProgressText.innerHTML = `<i class="fa-solid fa-motorcycle text-primary"></i> Delivery to <strong>${activeDestName}</strong>: <strong>₹${shipping}</strong>`;
         shippingProgressBar.style.width = '100%';
     } else {
-        if (subtotal >= threshold) {
-            shippingProgressText.innerHTML = `<i class="fa-solid fa-circle-check text-success"></i> You unlocked <strong>FREE Home Delivery</strong>! 🎉`;
+        const segWord = isFoodOnlyCart ? 'Food Delivery' : 'Home Delivery';
+        if (activeSegSubtotal >= threshold) {
+            shippingProgressText.innerHTML = `<i class="fa-solid fa-circle-check text-success"></i> You unlocked <strong>FREE ${segWord}</strong>! 🎉`;
             shippingProgressBar.style.width = '100%';
         } else {
-            const remaining = Math.round(threshold - subtotal);
-            const percent = Math.min(100, (subtotal / threshold) * 100);
-            shippingProgressText.innerHTML = `Add <strong>₹${remaining}</strong> more for FREE Home Delivery! (${activeDestName}: ₹${shipping})`;
+            const remaining = Math.round(threshold - activeSegSubtotal);
+            const percent = Math.min(100, (activeSegSubtotal / threshold) * 100);
+            shippingProgressText.innerHTML = `Add <strong>₹${remaining}</strong> more for FREE ${segWord}! (${activeDestName}: ₹${shipping})`;
             shippingProgressBar.style.width = `${percent}%`;
         }
     }
@@ -7481,8 +7617,14 @@ function renderAdminLocationsList() {
 
         const hasMinOrder = (l.min_order_value !== null && l.min_order_value !== undefined && l.min_order_value !== '' && !isNaN(Number(l.min_order_value)));
         const minOrderBadge = hasMinOrder
-            ? `<span style="background: #FEF3C7; color: #92400E; font-weight: 700; font-size: 0.76rem; padding: 3px 8px; border-radius: 6px; border: 1px solid #FDE68A;"><i class="fa-solid fa-cart-shopping"></i> Min: ₹${l.min_order_value}</span>`
-            : `<span style="background: #F8FAFC; color: #64748B; font-weight: 600; font-size: 0.72rem; padding: 3px 6px; border-radius: 6px; border: 1px solid #E2E8F0;">Min: Global</span>`;
+            ? `<span style="background: #FEF3C7; color: #92400E; font-weight: 700; font-size: 0.76rem; padding: 3px 8px; border-radius: 6px; border: 1px solid #FDE68A;"><i class="fa-solid fa-cart-shopping"></i> 🛒 Min: ₹${l.min_order_value}</span>`
+            : `<span style="background: #F8FAFC; color: #64748B; font-weight: 600; font-size: 0.72rem; padding: 3px 6px; border-radius: 6px; border: 1px solid #E2E8F0;">🛒 Min: Global</span>`;
+
+        const hasFoodFee = (l.food_delivery_charge !== null && l.food_delivery_charge !== undefined && l.food_delivery_charge !== '' && !isNaN(Number(l.food_delivery_charge)));
+        const hasFoodMin = (l.food_min_order_value !== null && l.food_min_order_value !== undefined && l.food_min_order_value !== '' && !isNaN(Number(l.food_min_order_value)));
+        const foodRuleBadges = (hasFoodFee || hasFoodMin)
+            ? `<span style="background: #FFF7ED; color: #9A3412; font-weight: 700; font-size: 0.74rem; padding: 3px 8px; border-radius: 6px; border: 1px solid #FDBA74;">🍽️ ${hasFoodFee ? 'Fee ₹' + l.food_delivery_charge : 'Fee Global'}${hasFoodMin ? ' • Min ₹' + l.food_min_order_value : ''}</span>`
+            : '';
 
         const isKiranaCityOn = l.kirana_enabled !== false && l.kirana_enabled !== 0 && l.kirana_enabled !== 'false';
         const isParchiCityOn = l.parchi_enabled !== false && l.parchi_enabled !== 0 && l.parchi_enabled !== 'false';
@@ -7501,6 +7643,7 @@ function renderAdminLocationsList() {
                         ${chargeBadge}
                         ${distanceBadge}
                         ${minOrderBadge}
+                        ${foodRuleBadges}
                         ${gpsBadge}
                         ${slotSummaryBadge}
                         <button type="button" onclick="toggleLocationFeatureStatus('${safeEditId}', 'kirana', ${isKiranaCityOn ? 'false' : 'true'})" style="border: 1px solid ${isKiranaCityOn ? '#A7F3D0' : '#FECACA'}; background: ${isKiranaCityOn ? '#ECFDF5' : '#FEF2F2'}; color: ${isKiranaCityOn ? '#047857' : '#DC2626'}; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; cursor: pointer;" title="Toggle Kirana Mart (Direct Mandi) for this city">
@@ -7673,6 +7816,8 @@ window.openEditLocationModal = function(locIdOrArea) {
     const chargeInput = document.getElementById('editLocationChargeInput');
     const distInput = document.getElementById('editLocationDistanceInput');
     const minOrderInput = document.getElementById('editLocationMinOrderInput');
+    const foodChargeInput = document.getElementById('editLocationFoodChargeInput');
+    const foodMinOrderInput = document.getElementById('editLocationFoodMinOrderInput');
     const timeInput = document.getElementById('editLocationTimeInput');
     const latInput = document.getElementById('editLocationLatInput');
     const lngInput = document.getElementById('editLocationLngInput');
@@ -7686,6 +7831,8 @@ window.openEditLocationModal = function(locIdOrArea) {
     if (chargeInput) chargeInput.value = (loc.delivery_charge !== null && loc.delivery_charge !== undefined) ? loc.delivery_charge : '';
     if (distInput) distInput.value = (loc.distance_km !== null && loc.distance_km !== undefined) ? loc.distance_km : '';
     if (minOrderInput) minOrderInput.value = (loc.min_order_value !== null && loc.min_order_value !== undefined) ? loc.min_order_value : '';
+    if (foodChargeInput) foodChargeInput.value = (loc.food_delivery_charge !== null && loc.food_delivery_charge !== undefined) ? loc.food_delivery_charge : '';
+    if (foodMinOrderInput) foodMinOrderInput.value = (loc.food_min_order_value !== null && loc.food_min_order_value !== undefined) ? loc.food_min_order_value : '';
     if (timeInput) timeInput.value = loc.delivery_time || 'Standard Delivery';
     if (latInput) latInput.value = (loc.latitude !== null && loc.latitude !== undefined) ? loc.latitude : '';
     if (lngInput) lngInput.value = (loc.longitude !== null && loc.longitude !== undefined) ? loc.longitude : '';
@@ -7726,6 +7873,10 @@ window.handleUpdateLocationSubmit = async function(e) {
     const distVal = document.getElementById('editLocationDistanceInput').value.trim();
     const minOrderEl = document.getElementById('editLocationMinOrderInput');
     const minOrderVal = minOrderEl ? minOrderEl.value.trim() : '';
+    const foodChargeEl = document.getElementById('editLocationFoodChargeInput');
+    const foodMinOrderEl = document.getElementById('editLocationFoodMinOrderInput');
+    const foodChargeVal = foodChargeEl ? foodChargeEl.value.trim() : '';
+    const foodMinOrderVal = foodMinOrderEl ? foodMinOrderEl.value.trim() : '';
     const latEl = document.getElementById('editLocationLatInput');
     const lngEl = document.getElementById('editLocationLngInput');
     const latVal = latEl ? latEl.value.trim() : '';
@@ -7748,6 +7899,8 @@ window.handleUpdateLocationSubmit = async function(e) {
     const delivery_charge = chargeVal !== '' ? parseFloat(chargeVal) : null;
     const distance_km = distVal !== '' ? parseFloat(distVal) : null;
     const min_order_value = minOrderVal !== '' ? parseFloat(minOrderVal) : null;
+    const food_delivery_charge = foodChargeVal !== '' ? parseFloat(foodChargeVal) : null;
+    const food_min_order_value = foodMinOrderVal !== '' ? parseFloat(foodMinOrderVal) : null;
     const latitude = latVal !== '' ? parseFloat(latVal) : null;
     const longitude = lngVal !== '' ? parseFloat(lngVal) : null;
     const delivery_time = timeVal || 'Standard Delivery';
@@ -7762,6 +7915,8 @@ window.handleUpdateLocationSubmit = async function(e) {
         delivery_charge: delivery_charge,
         distance_km: distance_km,
         min_order_value: min_order_value,
+        food_delivery_charge: food_delivery_charge,
+        food_min_order_value: food_min_order_value,
         is_active: is_active,
         kirana_enabled: kirana_enabled,
         parchi_enabled: parchi_enabled,
@@ -7793,6 +7948,8 @@ window.handleUpdateLocationSubmit = async function(e) {
                     delivery_charge: delivery_charge,
                     distance_km: distance_km,
                     min_order_value: min_order_value,
+                    food_delivery_charge: food_delivery_charge,
+                    food_min_order_value: food_min_order_value,
                     is_active: is_active,
                     kirana_enabled: kirana_enabled,
                     parchi_enabled: parchi_enabled,
@@ -7811,9 +7968,10 @@ window.handleUpdateLocationSubmit = async function(e) {
             if (typeof updateCartUI === 'function') updateCartUI();
             const chargeTxt = delivery_charge !== null ? `₹${delivery_charge}` : 'Standard';
             const distTxt = distance_km !== null ? `${distance_km} KM` : 'No KM';
-            const minTxt = min_order_value !== null ? `, Min ₹${min_order_value}` : ', Min Global';
+            const minTxt = min_order_value !== null ? `, Grocery Min ₹${min_order_value}` : ', Grocery Min Global';
+            const foodMinTxt = food_min_order_value !== null ? `, Food Min ₹${food_min_order_value}` : '';
             const stTxt = is_active ? '🟢 Online' : '🔴 Offline';
-            showToast(` Updated <strong>${area}</strong> [${region}]: Fee ${chargeTxt}, ${distTxt}${minTxt} (${stTxt})!`, 'success');
+            showToast(` Updated <strong>${area}</strong> [${region}]: Fee ${chargeTxt}, ${distTxt}${minTxt}${foodMinTxt} (${stTxt})!`, 'success');
         } else {
             showToast('Failed to update location pricing on server.', 'error');
         }
@@ -8241,6 +8399,8 @@ window.handleCreateLocationSubmit = async function(e) {
     const chargeInput = document.getElementById('locationDeliveryChargeInput');
     const distInput = document.getElementById('locationDistanceKmInput');
     const minOrderInput = document.getElementById('locationMinOrderInput');
+    const foodChargeInput = document.getElementById('locationFoodDeliveryChargeInput');
+    const foodMinOrderInput = document.getElementById('locationFoodMinOrderInput');
     const latInput = document.getElementById('locationLatInput');
     const lngInput = document.getElementById('locationLngInput');
     const timeInput = document.getElementById('locationDeliveryTimeInput');
@@ -8251,6 +8411,8 @@ window.handleCreateLocationSubmit = async function(e) {
     const chargeVal = chargeInput ? chargeInput.value.trim() : '';
     const distVal = distInput ? distInput.value.trim() : '';
     const minOrderVal = minOrderInput ? minOrderInput.value.trim() : '';
+    const foodChargeVal = foodChargeInput ? foodChargeInput.value.trim() : '';
+    const foodMinOrderVal = foodMinOrderInput ? foodMinOrderInput.value.trim() : '';
     const latVal = latInput ? latInput.value.trim() : '';
     const lngVal = lngInput ? lngInput.value.trim() : '';
     const timeVal = timeInput ? timeInput.value.trim() : '';
@@ -8275,6 +8437,8 @@ window.handleCreateLocationSubmit = async function(e) {
         delivery_charge = computeVillageFeeFromKm(distance_km);
     }
     const min_order_value = minOrderVal !== '' ? parseFloat(minOrderVal) : null;
+    const food_delivery_charge = foodChargeVal !== '' ? parseFloat(foodChargeVal) : null;
+    const food_min_order_value = foodMinOrderVal !== '' ? parseFloat(foodMinOrderVal) : null;
     const latitude = latVal !== '' ? parseFloat(latVal) : null;
     const longitude = lngVal !== '' ? parseFloat(lngVal) : null;
     const delivery_time = timeVal || 'Standard Delivery';
@@ -8293,6 +8457,8 @@ window.handleCreateLocationSubmit = async function(e) {
         delivery_charge,
         distance_km,
         min_order_value,
+        food_delivery_charge,
+        food_min_order_value,
         is_active: true,
         grocery_slot_ids
     };
@@ -8305,9 +8471,9 @@ window.handleCreateLocationSubmit = async function(e) {
         const response = await fetchWithTimeout(`${API_BASE_URL}/locations`, {
             method: 'POST',
             headers: headers,
-            body: JSON.stringify({ 
-                city: area, 
-                pincode: pincode, 
+            body: JSON.stringify({
+                city: area,
+                pincode: pincode,
                 region: region,
                 latitude: latitude,
                 longitude: longitude,
@@ -8315,6 +8481,8 @@ window.handleCreateLocationSubmit = async function(e) {
                 delivery_charge: delivery_charge,
                 distance_km: distance_km,
                 min_order_value: min_order_value,
+                food_delivery_charge: food_delivery_charge,
+                food_min_order_value: food_min_order_value,
                 is_active: true,
                 grocery_slot_ids: grocery_slot_ids
             })
@@ -13569,11 +13737,28 @@ window.selectAdminCreateStoreType = function(val) {
                     return;
                 }
             }
-            if (!hasParchiCheckout && subtotal < minCartVal) {
+            const cartBd = (typeof window.getCartDeliveryBreakdown === 'function')
+                ? window.getCartDeliveryBreakdown()
+                : { hasGrocery: true, hasGroceryRegular: !hasParchiCheckout, hasFood: false, grocerySubtotal: subtotal, foodSubtotal: 0 };
+            const groceryMinVal = typeof window.getEffectiveMinOrderValue === 'function'
+                ? window.getEffectiveMinOrderValue(checkoutDest, 'grocery')
+                : minCartVal;
+            const foodMinVal = typeof window.getEffectiveMinOrderValue === 'function'
+                ? window.getEffectiveMinOrderValue(checkoutDest, 'food')
+                : 99;
+            if (cartBd.hasGroceryRegular && cartBd.grocerySubtotal < groceryMinVal) {
                 if (typeof window.openMinOrderPopup === 'function') {
-                    window.openMinOrderPopup(destLabel, minCartVal, subtotal, pincode);
+                    window.openMinOrderPopup(destLabel, groceryMinVal, cartBd.grocerySubtotal, pincode, 'grocery');
                 } else {
-                    showToast(`Minimum order amount for <strong>${destLabel}</strong> is <strong>₹${minCartVal}</strong>! Please add ₹${Math.ceil(minCartVal - subtotal)} more items.`, 'warning');
+                    showToast(`Minimum Grocery order amount for <strong>${destLabel}</strong> is <strong>₹${groceryMinVal}</strong>! Please add ₹${Math.ceil(groceryMinVal - cartBd.grocerySubtotal)} more Kirana items.`, 'warning');
+                }
+                return;
+            }
+            if (cartBd.hasFood && cartBd.foodSubtotal < foodMinVal) {
+                if (typeof window.openMinOrderPopup === 'function') {
+                    window.openMinOrderPopup(destLabel, foodMinVal, cartBd.foodSubtotal, pincode, 'food');
+                } else {
+                    showToast(`Minimum Food order amount for <strong>${destLabel}</strong> is <strong>₹${foodMinVal}</strong>! Please add ₹${Math.ceil(foodMinVal - cartBd.foodSubtotal)} more Food items.`, 'warning');
                 }
                 return;
             }
@@ -13600,8 +13785,8 @@ window.selectAdminCreateStoreType = function(val) {
                 : { appliedCoins: 0, appliedRupees: 0 };
             const walletDiscount = Number(wState.appliedRupees || 0);
             const walletCoinsUsed = Number(wState.appliedCoins || 0);
-            const shipping = window.calculateOrderDeliveryFee(subtotal > 0 ? subtotal : (hasParchiCheckout ? 1 : 0), totalItems, checkoutDest);
-            const prePartnerTotal = Math.max(0, subtotal - discountAmount - walletDiscount + ((subtotal > 0 || hasParchiCheckout) ? shipping : 0));
+            const shipping = window.calculateOrderDeliveryFee(subtotal, totalItems, checkoutDest);
+            const prePartnerTotal = Math.max(0, subtotal - discountAmount - walletDiscount + (subtotal > 0 ? shipping : 0));
             const pwState = (typeof window._computePartnerWalletCartState === 'function')
                 ? window._computePartnerWalletCartState(prePartnerTotal)
                 : { availableRupees: 0, appliedRupees: 0 };
@@ -13693,9 +13878,11 @@ window.selectAdminCreateStoreType = function(val) {
                         submitBtn.disabled = false;
                         submitBtn.innerHTML = submitBtn.dataset.origHtml || 'Place Order Now <i class="fa-solid fa-check"></i>';
                     }
-                    const minMatch = String(errMsg || '').match(/Minimum order amount for\s+(.+?)\s+is\s+₹(\d+(?:\.\d+)?)/i);
+                    const minMatch = String(errMsg || '').match(/Minimum\s*(?:(Grocery|Food)\s+)?order amount for\s+(.+?)\s+is\s+₹(\d+(?:\.\d+)?)/i);
                     if (minMatch && typeof window.openMinOrderPopup === 'function') {
-                        window.openMinOrderPopup(minMatch[1].trim(), parseFloat(minMatch[2]), subtotal, pincode);
+                        const segType = (minMatch[1] || 'grocery').toLowerCase();
+                        const segCurVal = segType === 'food' ? cartBd.foodSubtotal : (cartBd.hasGrocery ? cartBd.grocerySubtotal : subtotal);
+                        window.openMinOrderPopup(minMatch[2].trim(), parseFloat(minMatch[3]), segCurVal, pincode, segType);
                     } else {
                         showToast(errMsg, 'error');
                     }
@@ -14195,24 +14382,31 @@ window.handleForgotPasswordSubmit = async function(e) {
     }
 };
 
-window.openMinOrderPopup = function(villageName, minAmount, cartSubtotal, villagePin) {
+window.openMinOrderPopup = function(villageName, minAmount, cartSubtotal, villagePin, segmentType = 'grocery') {
     const vName = String(villageName || 'Selected Village').trim();
     const minVal = Math.max(0, Math.round(Number(minAmount || 0)));
     const curVal = Math.max(0, Math.round(Number(cartSubtotal || 0) * 100) / 100);
     const needVal = Math.max(1, Math.ceil(minVal - curVal));
     const pinTxt = villagePin ? ` (${String(villagePin).trim()})` : '';
+    const isFoodSeg = String(segmentType || '').toLowerCase() === 'food';
+    const segTitle = isFoodSeg ? '🍽️ Minimum Food Order Needed!' : '🛒 Minimum Grocery Order Needed!';
+    const segLabel = isFoodSeg ? 'Food' : 'Grocery';
+    const segItemWord = isFoodSeg ? 'Food / Restaurant items' : 'Kirana / Grocery items';
+    const safeEscName = window._escapeSlotHtml ? window._escapeSlotHtml(vName) : vName;
 
+    const titleEl = document.getElementById('minOrderPopupTitle');
     const rulePill = document.getElementById('minOrderPopupRulePill');
     const cartEl = document.getElementById('minOrderPopupCartAmt');
     const needEl = document.getElementById('minOrderPopupNeedAmt');
     const msgEl = document.getElementById('minOrderPopupMessage');
     const addBtn = document.getElementById('minOrderPopupAddBtn');
 
-    if (rulePill) rulePill.innerHTML = `<i class="fa-solid fa-location-dot" style="color:#DC2626;"></i> Minimum order for <strong>${window._escapeSlotHtml ? window._escapeSlotHtml(vName) : vName}${pinTxt}</strong> is <strong>₹${minVal}</strong>`;
+    if (titleEl) titleEl.textContent = segTitle;
+    if (rulePill) rulePill.innerHTML = `<i class="fa-solid fa-location-dot" style="color:#DC2626;"></i> Minimum ${segLabel} order for <strong>${safeEscName}${pinTxt}</strong> is <strong>₹${minVal}</strong>`;
     if (cartEl) cartEl.textContent = `₹${curVal}`;
     if (needEl) needEl.textContent = `+ ₹${needVal}`;
-    if (msgEl) msgEl.innerHTML = `Please add <strong>₹${needVal}</strong> more items for delivery to <strong>${window._escapeSlotHtml ? window._escapeSlotHtml(vName) : vName}</strong>, or switch to another village.`;
-    if (addBtn) addBtn.innerHTML = `<i class="fa-solid fa-plus"></i> Add ₹${needVal} More Items`;
+    if (msgEl) msgEl.innerHTML = `Please add <strong>₹${needVal}</strong> more ${segItemWord} for delivery to <strong>${safeEscName}</strong>, or switch to another village.`;
+    if (addBtn) addBtn.innerHTML = `<i class="fa-solid fa-plus"></i> Add ₹${needVal} More ${isFoodSeg ? 'Food' : 'Items'}`;
 
     document.getElementById('minOrderPopupOverlay')?.classList.add('active');
     document.getElementById('minOrderPopupModal')?.classList.add('active');
@@ -18691,15 +18885,19 @@ window.fetchDeliverySettingsFromAPI = async function() {
             const data = await res.json();
             if (data && data.free_delivery_threshold !== undefined) {
                 state.deliverySettings = {
-                    free_delivery_threshold: parseFloat(data.free_delivery_threshold || 300),
-                    standard_delivery_fee: parseFloat(data.standard_delivery_fee || 30),
+                    free_delivery_threshold: _numValOr(data.free_delivery_threshold, 300),
+                    standard_delivery_fee: _numValOr(data.standard_delivery_fee, 30),
                     is_free_delivery_enabled: Boolean(data.is_free_delivery_enabled),
                     charge_type: data.charge_type || 'threshold',
-                    min_order_value: parseFloat(data.min_order_value || 50),
+                    min_order_value: _numValOr(data.min_order_value, 50),
                     description: data.description || '',
-                    per_km_rate: parseFloat(data.per_km_rate !== undefined ? data.per_km_rate : 10),
-                    base_km: parseFloat(data.base_km !== undefined ? data.base_km : 2),
-                    base_delivery_fee: parseFloat(data.base_delivery_fee !== undefined ? data.base_delivery_fee : 20),
+                    per_km_rate: _numValOr(data.per_km_rate, 10),
+                    base_km: _numValOr(data.base_km, 2),
+                    base_delivery_fee: _numValOr(data.base_delivery_fee, 20),
+                    food_free_delivery_threshold: _numValOr(data.food_free_delivery_threshold, 299),
+                    food_standard_delivery_fee: _numValOr(data.food_standard_delivery_fee, 29),
+                    food_min_order_value: _numValOr(data.food_min_order_value, 99),
+                    food_instant_delivery_enabled: data.food_instant_delivery_enabled !== false,
                     direct_mandi_open: data.direct_mandi_open !== false,
                     parchi_enabled: data.parchi_enabled !== false,
                     grocery_slots_enabled: data.grocery_slots_enabled !== false,
@@ -19666,10 +19864,17 @@ window.renderCartAddressPromptList = function() {
         return;
     }
 
+    const cartBdPrompt = typeof window.getCartDeliveryBreakdown === 'function' ? window.getCartDeliveryBreakdown() : { hasGrocery: true, hasFood: false, isMixed: false };
     listEl.innerHTML = filtered.map(loc => {
         const aName = loc.area || loc.city;
         const locReg = window.getLocationRegion(loc);
-        const minOrderVal = typeof window.getEffectiveMinOrderValue === 'function' ? window.getEffectiveMinOrderValue(loc) : null;
+        const grocMinVal = typeof window.getEffectiveMinOrderValue === 'function' ? window.getEffectiveMinOrderValue(loc, 'grocery') : null;
+        const foodMinVal = typeof window.getEffectiveMinOrderValue === 'function' ? window.getEffectiveMinOrderValue(loc, 'food') : null;
+        const minSummaryText = cartBdPrompt.isMixed
+            ? ` • 🛒 Min ₹${grocMinVal} | 🍽️ Food ₹${foodMinVal}`
+            : (cartBdPrompt.hasFood && !cartBdPrompt.hasGrocery)
+                ? (foodMinVal !== null ? ` • 🍽️ Food Min: <strong>₹${foodMinVal}</strong>` : '')
+                : (grocMinVal !== null ? ` • 🛒 Min Order: <strong>₹${grocMinVal}</strong>` : '');
         const isSel = activeDest && (String(activeDest.id) === String(loc.id) || (String(activeDest.pincode) === String(loc.pincode) && String(activeDest.area || activeDest.city).toLowerCase() === String(aName).toLowerCase()));
         const safeId = String(loc.id || '').replace(/'/g, "\\'");
         const safeName = String(aName).replace(/'/g, "\\'");
@@ -19689,7 +19894,7 @@ window.renderCartAddressPromptList = function() {
                         ${isSel ? '<i class="fa-solid fa-circle-check text-primary" style="font-size: 0.8rem;"></i>' : ''}
                     </div>
                     <div style="font-size: 0.75rem; color: #64748B; margin-top: 2px;">
-                        Pincode: <strong>${loc.pincode}</strong>${minOrderVal !== null ? ` • Min Order: <strong>₹${minOrderVal}</strong>` : ''}
+                        Pincode: <strong>${loc.pincode}</strong>${minSummaryText}
                     </div>
                 </div>
                 <div style="flex-shrink: 0; text-align: right;">
@@ -24883,7 +25088,25 @@ window._selectedCheckoutSlot = null; // { day_key, slot_date, slot_id }
 
 function _renderCheckoutGrocerySlotsUI() {
     const section = document.getElementById('checkoutGrocerySlotSection');
+    const foodBanner = document.getElementById('checkoutFoodInstantBanner');
+    const foodBannerSub = document.getElementById('checkoutFoodInstantSubtext');
     const payHeading = document.getElementById('checkoutPaymentSectionHeading');
+    const hasFoodItems = typeof window.cartHasFoodItems === 'function' && window.cartHasFoodItems();
+    const foodInstantOn = state.deliverySettings?.food_instant_delivery_enabled !== false;
+
+    if (foodBanner) {
+        if (hasFoodItems && foodInstantOn) {
+            foodBanner.classList.remove('hidden');
+            if (foodBannerSub) {
+                foodBannerSub.textContent = (typeof window.cartHasGroceryOrParchi === 'function' && window.cartHasGroceryOrParchi())
+                    ? 'Hot Restaurant Food dispatches immediately (25–40 mins); Grocery follows your slot below.'
+                    : 'Hot Restaurant Food dispatches immediately — zero 3-slot Grocery waiting!';
+            }
+        } else {
+            foodBanner.classList.add('hidden');
+        }
+    }
+
     if (!section) return;
 
     const required = window.isCheckoutGrocerySlotRequired();

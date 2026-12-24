@@ -197,9 +197,11 @@ class Location(Base):
     latitude = Column(Float, nullable=True, default=None)
     longitude = Column(Float, nullable=True, default=None)
     delivery_time = Column(String, default="Standard Delivery")
-    delivery_charge = Column(Float, nullable=True, default=None)  # Custom delivery fee for this location in INR
+    delivery_charge = Column(Float, nullable=True, default=None)  # Custom grocery/kirana delivery fee for this location in INR
+    food_delivery_charge = Column(Float, nullable=True, default=None)  # Optional per-location food/hotel delivery fee
     distance_km = Column(Float, nullable=True, default=None)      # Distance from store/hub in KM
-    min_order_value = Column(Float, nullable=True, default=None)  # Optional per-location minimum order amount (falls back to global)
+    min_order_value = Column(Float, nullable=True, default=None)  # Optional per-location grocery minimum order amount
+    food_min_order_value = Column(Float, nullable=True, default=None)  # Optional per-location food minimum order amount
     is_active = Column(Boolean, default=True)                     # True = Online for delivery, False = Temporarily Offline
     kirana_enabled = Column(Boolean, default=True)                # True = Dropzyy Direct / Kirana Mart active in this city
     parchi_enabled = Column(Boolean, default=True)                # True = Kirana Parchi uploads & orders active in this city
@@ -245,7 +247,11 @@ class DeliverySetting(Base):
     standard_delivery_fee = Column(Float, default=30.0)      # Delivery fee when below threshold or fixed (e.g. ₹30)
     is_free_delivery_enabled = Column(Boolean, default=True) # Whether threshold-based free delivery is enabled
     charge_type = Column(String, default="threshold")        # 'threshold', 'fixed', 'free', 'location', 'per_km'
-    min_order_value = Column(Float, default=50.0)            # Minimum order amount to proceed to checkout
+    min_order_value = Column(Float, default=50.0)            # Minimum grocery/kirana order amount to proceed to checkout
+    food_free_delivery_threshold = Column(Float, default=299.0) # Free food delivery threshold (e.g. ₹299)
+    food_standard_delivery_fee = Column(Float, default=29.0)    # Food delivery fee below threshold / standard (e.g. ₹29)
+    food_min_order_value = Column(Float, default=99.0)          # Minimum food/hotel order amount (independent of grocery)
+    food_instant_delivery_enabled = Column(Boolean, default=True) # Food orders dispatch immediately (no grocery slots)
     description = Column(String, nullable=True)
     per_km_rate = Column(Float, default=10.0)                # Additional fee per KM (e.g. 10/km)
     base_km = Column(Float, default=2.0)                     # Base distance included in base fee (e.g. up to 2 KM)

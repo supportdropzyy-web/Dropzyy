@@ -424,8 +424,10 @@ def auto_migrate_db():
                 pass
         for col, col_type in [
             ("delivery_charge", "FLOAT DEFAULT NULL"),
+            ("food_delivery_charge", "FLOAT DEFAULT NULL"),
             ("distance_km", "FLOAT DEFAULT NULL"),
             ("min_order_value", "FLOAT DEFAULT NULL"),
+            ("food_min_order_value", "FLOAT DEFAULT NULL"),
             ("is_active", "BOOLEAN DEFAULT 1"),
             ("region", "VARCHAR DEFAULT 'Jalgaon'"),
             ("latitude", "FLOAT DEFAULT NULL"),
@@ -440,6 +442,10 @@ def auto_migrate_db():
             except Exception:
                 pass
         for col, col_type in [
+            ("food_free_delivery_threshold", "FLOAT DEFAULT 299.0"),
+            ("food_standard_delivery_fee", "FLOAT DEFAULT 29.0"),
+            ("food_min_order_value", "FLOAT DEFAULT 99.0"),
+            ("food_instant_delivery_enabled", "BOOLEAN DEFAULT 1"),
             ("direct_mandi_open", "BOOLEAN DEFAULT 1"),
             ("parchi_enabled", "BOOLEAN DEFAULT 1"),
             ("grocery_slots_enabled", "BOOLEAN DEFAULT 1"),
@@ -7788,8 +7794,10 @@ def _match_location_for_order(city_val: str, pin_val: str, db: Session, loc_id: 
                     "pincode": str(l.get("pincode") or "").strip(),
                     "region": region_name,
                     "delivery_charge": _parse_opt_float(l.get("delivery_charge")),
+                    "food_delivery_charge": _parse_opt_float(l.get("food_delivery_charge")),
                     "distance_km": _parse_opt_float(l.get("distance_km")),
                     "min_order_value": _parse_opt_float(l.get("min_order_value")),
+                    "food_min_order_value": _parse_opt_float(l.get("food_min_order_value")),
                     "is_active": _parse_loc_is_active(l.get("is_active", True)),
                     "kirana_enabled": _parse_bool_flag(l.get("kirana_enabled"), True),
                     "parchi_enabled": _parse_bool_flag(l.get("parchi_enabled"), True),
@@ -7806,8 +7814,10 @@ def _match_location_for_order(city_val: str, pin_val: str, db: Session, loc_id: 
                 "pincode": str(l.pincode or "").strip(),
                 "region": region_name,
                 "delivery_charge": l.delivery_charge,
+                "food_delivery_charge": getattr(l, "food_delivery_charge", None),
                 "distance_km": l.distance_km,
                 "min_order_value": getattr(l, "min_order_value", None),
+                "food_min_order_value": getattr(l, "food_min_order_value", None),
                 "is_active": _parse_loc_is_active(getattr(l, "is_active", True)),
                 "kirana_enabled": _parse_bool_flag(getattr(l, "kirana_enabled", True), True),
                 "parchi_enabled": _parse_bool_flag(getattr(l, "parchi_enabled", True), True),
@@ -7844,43 +7854,78 @@ def _match_location_for_order(city_val: str, pin_val: str, db: Session, loc_id: 
                 return l
     return None
 
-def _compute_server_delivery_fee(subtotal: float, item_count: int, loc: Optional[Dict[str, Any]], db: Session) -> float:
+def _compute_segment_delivery_fee(
+    segment: str,
+    subtotal: float,
+    item_count: int,
+    loc: Optional[Dict[str, Any]],
+    eff_settings: Dict[str, Any],
+) -> float:
+    """Compute delivery fee independently for Grocery vs Food segments."""
     if item_count <= 0 or subtotal <= 0:
         return 0.0
-    m_settings = mongo_db.mongo_get_delivery_settings() if mongo_db.is_mongo_active() else None
-    if m_settings:
-        charge_type = str(m_settings.get("charge_type") or "threshold").lower()
-        threshold = float(m_settings.get("free_delivery_threshold") or 300.0)
-        std_fee = float(m_settings.get("standard_delivery_fee") or 30.0)
-        free_enabled = bool(m_settings.get("is_free_delivery_enabled", True))
-        per_km_rate = float(m_settings.get("per_km_rate") or 10.0)
-        base_km = float(m_settings.get("base_km") or 2.0)
-        base_fee = float(m_settings.get("base_delivery_fee") or 20.0)
-    else:
-        setting = get_or_create_delivery_settings(db)
-        charge_type = str(setting.charge_type or "threshold").lower()
-        threshold = float(setting.free_delivery_threshold or 300.0)
-        std_fee = float(setting.standard_delivery_fee or 30.0)
-        free_enabled = bool(setting.is_free_delivery_enabled)
-        per_km_rate = float(getattr(setting, "per_km_rate", 10.0) or 10.0)
-        base_km = float(getattr(setting, "base_km", 2.0) or 2.0)
-        base_fee = float(getattr(setting, "base_delivery_fee", 20.0) or 20.0)
-
+    charge_type = str(eff_settings.get("charge_type") or "threshold").lower()
     if charge_type == "free":
         return 0.0
+
+    is_food = (segment == "food")
+    threshold = float(
+        eff_settings.get("food_free_delivery_threshold", 299.0)
+        if is_food
+        else eff_settings.get("free_delivery_threshold", 300.0)
+    )
+    std_fee = float(
+        eff_settings.get("food_standard_delivery_fee", 29.0)
+        if is_food
+        else eff_settings.get("standard_delivery_fee", 30.0)
+    )
+    free_enabled = bool(eff_settings.get("is_free_delivery_enabled", True))
     if free_enabled and threshold > 0 and subtotal >= threshold:
         return 0.0
-    loc_charge = loc.get("delivery_charge") if loc else None
+
+    loc_charge = None
+    if loc:
+        loc_charge = _parse_opt_float(
+            loc.get("food_delivery_charge") if is_food else loc.get("delivery_charge")
+        )
+
     if charge_type == "location":
         return float(loc_charge) if loc_charge is not None else std_fee
     if charge_type == "per_km":
         dist = loc.get("distance_km") if loc else None
+        base_km = float(eff_settings.get("base_km", 2.0))
+        base_fee = float(eff_settings.get("base_delivery_fee", 20.0))
+        per_km_rate = float(eff_settings.get("per_km_rate", 10.0))
         if dist is None or dist <= 0 or dist <= base_km:
             return base_fee
         return float(round(base_fee + ((dist - base_km) * per_km_rate)))
     if loc_charge is not None:
         return float(loc_charge)
     return std_fee
+
+
+def _compute_server_delivery_fee(
+    subtotal: float,
+    item_count: int,
+    loc: Optional[Dict[str, Any]],
+    db: Session,
+    has_grocery: Optional[bool] = None,
+    has_food: Optional[bool] = None,
+    grocery_subtotal: float = 0.0,
+    food_subtotal: float = 0.0,
+    grocery_qty: int = 0,
+    food_qty: int = 0,
+) -> float:
+    if item_count <= 0 or subtotal <= 0:
+        return 0.0
+    eff = _get_effective_delivery_settings_dict(db)
+    if has_grocery is True and has_food is True:
+        g_fee = _compute_segment_delivery_fee("grocery", grocery_subtotal, grocery_qty, loc, eff)
+        f_fee = _compute_segment_delivery_fee("food", food_subtotal, food_qty, loc, eff)
+        return float(round(g_fee + f_fee, 2))
+    if has_food is True and not has_grocery:
+        return _compute_segment_delivery_fee("food", subtotal, item_count, loc, eff)
+    return _compute_segment_delivery_fee("grocery", subtotal, item_count, loc, eff)
 
 @app.post("/api/orders", response_model=schemas.OrderResponse)
 def create_order(
@@ -7973,6 +8018,11 @@ def create_order(
     total_qty = 0
     has_parchi_order = False
     has_grocery_order = False
+    has_food_order = False
+    grocery_subtotal = 0.0
+    food_subtotal = 0.0
+    grocery_qty = 0
+    food_qty = 0
     resolved_parchi_note = ""
     resolved_parchi_image = ""
     platform_flags = _get_platform_feature_flags(db)
@@ -8014,6 +8064,7 @@ def create_order(
                 )
             has_parchi_order = True
             has_grocery_order = True
+            grocery_qty += 1
             resolved_parchi_note = resolved_parchi_note or p_note
             resolved_parchi_image = resolved_parchi_image or p_img
             total_qty += 1
@@ -8140,6 +8191,12 @@ def create_order(
             base_prod_id, item_st, str(db_prod.get("category") or ""), is_direct_order_item
         ):
             has_grocery_order = True
+            grocery_subtotal += line_price * qty
+            grocery_qty += qty
+        else:
+            has_food_order = True
+            food_subtotal += line_price * qty
+            food_qty += qty
         clean_item = {
             "id": raw_cid or base_prod_id,
             "baseProductId": base_prod_id,
@@ -8218,18 +8275,24 @@ def create_order(
                 raise HTTPException(status_code=400, detail=f"'{dp_title}' is limited to 1 order per customer.")
             raise HTTPException(status_code=400, detail=f"Daily Steal Deal limit reached: Only 1 ₹1 Deal order per day per customer.")
 
-    # 4. Enforce minimum order value
-    eff_min_order = matched_loc.get("min_order_value")
-    if eff_min_order is None:
-        m_deliv = mongo_db.mongo_get_delivery_settings() if mongo_db.is_mongo_active() else None
-        if m_deliv and m_deliv.get("min_order_value") is not None:
-            eff_min_order = float(m_deliv.get("min_order_value"))
-        else:
-            eff_min_order = float(get_or_create_delivery_settings(db).min_order_value or 50.0)
-    if not has_parchi_order and computed_subtotal < float(eff_min_order):
+    # 4. Enforce Grocery & Food minimum order values independently
+    grocery_min_order = matched_loc.get("min_order_value")
+    if grocery_min_order is None:
+        grocery_min_order = eff_settings.get("min_order_value", 50.0)
+    food_min_order = matched_loc.get("food_min_order_value")
+    if food_min_order is None:
+        food_min_order = eff_settings.get("food_min_order_value", 99.0)
+
+    grocery_regular_items = has_grocery_order and (not has_parchi_order or grocery_subtotal > 0)
+    if grocery_regular_items and grocery_subtotal < float(grocery_min_order):
         raise HTTPException(
             status_code=400,
-            detail=f"Minimum order amount for {matched_loc.get('city')} is ₹{int(eff_min_order)}."
+            detail=f"Minimum Grocery order amount for {matched_loc.get('city')} is ₹{int(float(grocery_min_order))} (current Grocery items: ₹{int(round(grocery_subtotal))})."
+        )
+    if has_food_order and food_subtotal < float(food_min_order):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Minimum Food order amount for {matched_loc.get('city')} is ₹{int(float(food_min_order))} (current Food items: ₹{int(round(food_subtotal))})."
         )
 
     # 5. Validate coupon / partner code and calculate discount strictly server-side
@@ -8310,7 +8373,19 @@ def create_order(
 
     # 6. Compute shipping, optional Partner Wallet Rupee deduction, and authoritative grand total server-side
     fee_basis_subtotal = computed_subtotal if computed_subtotal > 0 else (1.0 if has_parchi_order else 0.0)
-    computed_shipping = _compute_server_delivery_fee(fee_basis_subtotal, total_qty, matched_loc, db)
+    grocery_fee_basis = grocery_subtotal if grocery_subtotal > 0 else (1.0 if has_parchi_order else 0.0)
+    computed_shipping = _compute_server_delivery_fee(
+        fee_basis_subtotal,
+        total_qty,
+        matched_loc,
+        db,
+        has_grocery=has_grocery_order,
+        has_food=has_food_order,
+        grocery_subtotal=grocery_fee_basis,
+        food_subtotal=food_subtotal,
+        grocery_qty=grocery_qty,
+        food_qty=food_qty,
+    )
     pre_partner_total = round(max(0.0, computed_subtotal - computed_discount - wallet_discount + (computed_shipping if (computed_subtotal > 0 or has_parchi_order) else 0.0)), 2)
 
     use_partner_wallet = _parse_bool_flag(del_dict.get("use_partner_wallet") if "use_partner_wallet" in del_dict else del_dict.get("usePartnerWallet"), False)
@@ -9011,8 +9086,10 @@ def get_locations(db: Session = Depends(get_db), token_user: Optional[dict] = De
                     raw_reg = str(l.get("region") or "").strip()
                     region_name = "Jalgaon" if (not raw_reg or raw_reg.lower() == "savda") else raw_reg
                     d_charge = _parse_opt_float(l.get("delivery_charge"))
+                    d_food_charge = _parse_opt_float(l.get("food_delivery_charge"))
                     d_km = _parse_opt_float(l.get("distance_km"))
                     d_min = _parse_opt_float(l.get("min_order_value"))
+                    d_food_min = _parse_opt_float(l.get("food_min_order_value"))
                     lat = _parse_opt_float(l.get("latitude"))
                     lng = _parse_opt_float(l.get("longitude"))
                     if (lat is None or lng is None) and city_name.strip().lower() in DEFAULT_SAVDA_COORDS_LOOKUP:
@@ -9026,8 +9103,10 @@ def get_locations(db: Session = Depends(get_db), token_user: Optional[dict] = De
                         longitude=lng,
                         delivery_time=str(l.get("delivery_time", "Standard Delivery")),
                         delivery_charge=d_charge,
+                        food_delivery_charge=d_food_charge,
                         distance_km=d_km,
                         min_order_value=d_min,
+                        food_min_order_value=d_food_min,
                         is_active=is_act,
                         kirana_enabled=_parse_bool_flag(l.get("kirana_enabled"), True),
                         parchi_enabled=_parse_bool_flag(l.get("parchi_enabled"), True),
@@ -9057,8 +9136,10 @@ def get_locations(db: Session = Depends(get_db), token_user: Optional[dict] = De
                 longitude=lng,
                 delivery_time=l.delivery_time or "Standard Delivery",
                 delivery_charge=l.delivery_charge,
+                food_delivery_charge=getattr(l, "food_delivery_charge", None),
                 distance_km=l.distance_km,
                 min_order_value=getattr(l, "min_order_value", None),
+                food_min_order_value=getattr(l, "food_min_order_value", None),
                 is_active=is_act,
                 kirana_enabled=_parse_bool_flag(getattr(l, "kirana_enabled", True), True),
                 parchi_enabled=_parse_bool_flag(getattr(l, "parchi_enabled", True), True),
@@ -9114,8 +9195,10 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         longitude=lng_val,
         delivery_time=loc_data.delivery_time or "Standard Delivery",
         delivery_charge=loc_data.delivery_charge,
+        food_delivery_charge=getattr(loc_data, "food_delivery_charge", None),
         distance_km=loc_data.distance_km,
         min_order_value=loc_data.min_order_value,
+        food_min_order_value=getattr(loc_data, "food_min_order_value", None),
         is_active=is_active_val,
         kirana_enabled=kirana_val,
         parchi_enabled=parchi_val,
@@ -9142,8 +9225,10 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
                 "longitude": lng_val,
                 "delivery_time": new_loc.delivery_time,
                 "delivery_charge": new_loc.delivery_charge,
+                "food_delivery_charge": getattr(new_loc, "food_delivery_charge", None),
                 "distance_km": new_loc.distance_km,
                 "min_order_value": new_loc.min_order_value,
+                "food_min_order_value": getattr(new_loc, "food_min_order_value", None),
                 "is_active": is_active_val,
                 "kirana_enabled": kirana_val,
                 "parchi_enabled": parchi_val,
@@ -9164,8 +9249,10 @@ def create_location(loc_data: schemas.LocationCreate, db: Session = Depends(get_
         longitude=lng_val,
         delivery_time=new_loc.delivery_time or "Standard Delivery",
         delivery_charge=new_loc.delivery_charge,
+        food_delivery_charge=getattr(new_loc, "food_delivery_charge", None),
         distance_km=new_loc.distance_km,
         min_order_value=new_loc.min_order_value,
+        food_min_order_value=getattr(new_loc, "food_min_order_value", None),
         is_active=is_active_val,
         kirana_enabled=kirana_val,
         parchi_enabled=parchi_val,
@@ -9201,10 +9288,14 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
         if data.delivery_time is not None: target_loc.delivery_time = data.delivery_time
         if "delivery_charge" in fields_set or data.delivery_charge is not None:
             target_loc.delivery_charge = data.delivery_charge
+        if "food_delivery_charge" in fields_set or data.food_delivery_charge is not None:
+            target_loc.food_delivery_charge = data.food_delivery_charge
         if "distance_km" in fields_set or data.distance_km is not None:
             target_loc.distance_km = data.distance_km
         if "min_order_value" in fields_set or data.min_order_value is not None:
             target_loc.min_order_value = data.min_order_value
+        if "food_min_order_value" in fields_set or data.food_min_order_value is not None:
+            target_loc.food_min_order_value = data.food_min_order_value
         if "is_active" in fields_set or data.is_active is not None:
             target_loc.is_active = _parse_loc_is_active(data.is_active)
         if ("kirana_enabled" in fields_set or data.kirana_enabled is not None) and data.kirana_enabled is not None:
@@ -9233,10 +9324,14 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
             if data.delivery_time is not None: update_fields["delivery_time"] = data.delivery_time
             if "delivery_charge" in fields_set or data.delivery_charge is not None:
                 update_fields["delivery_charge"] = data.delivery_charge
+            if "food_delivery_charge" in fields_set or data.food_delivery_charge is not None:
+                update_fields["food_delivery_charge"] = data.food_delivery_charge
             if "distance_km" in fields_set or data.distance_km is not None:
                 update_fields["distance_km"] = data.distance_km
             if "min_order_value" in fields_set or data.min_order_value is not None:
                 update_fields["min_order_value"] = data.min_order_value
+            if "food_min_order_value" in fields_set or data.food_min_order_value is not None:
+                update_fields["food_min_order_value"] = data.food_min_order_value
             if "is_active" in fields_set or data.is_active is not None:
                 update_fields["is_active"] = _parse_loc_is_active(data.is_active)
             if data.kirana_enabled is not None:
@@ -9269,8 +9364,10 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
             print(f"[MONGO LOCATION UPDATE ERR]: {e}")
 
     res_charge = data.delivery_charge if "delivery_charge" in fields_set else (data.delivery_charge if data.delivery_charge is not None else (target_loc.delivery_charge if target_loc else None))
+    res_food_charge = data.food_delivery_charge if "food_delivery_charge" in fields_set else (data.food_delivery_charge if data.food_delivery_charge is not None else (getattr(target_loc, "food_delivery_charge", None) if target_loc else None))
     res_km = data.distance_km if "distance_km" in fields_set else (data.distance_km if data.distance_km is not None else (target_loc.distance_km if target_loc else None))
     res_min = data.min_order_value if "min_order_value" in fields_set else (data.min_order_value if data.min_order_value is not None else (getattr(target_loc, "min_order_value", None) if target_loc else None))
+    res_food_min = data.food_min_order_value if "food_min_order_value" in fields_set else (data.food_min_order_value if data.food_min_order_value is not None else (getattr(target_loc, "food_min_order_value", None) if target_loc else None))
     res_active = _parse_loc_is_active(data.is_active) if ("is_active" in fields_set or data.is_active is not None) else _parse_loc_is_active(getattr(target_loc, "is_active", True) if target_loc else True)
     res_region = (data.region.strip() if (data.region and data.region.strip()) else (getattr(target_loc, "region", None) if target_loc else "Jalgaon")) or "Jalgaon"
     res_lat = _parse_opt_float(data.latitude) if ("latitude" in fields_set or data.latitude is not None) else getattr(target_loc, "latitude", None)
@@ -9291,8 +9388,10 @@ def update_location(location_id: str, data: schemas.LocationUpdate, db: Session 
         longitude=res_lng,
         delivery_time=data.delivery_time or (target_loc.delivery_time if target_loc else "Standard Delivery"),
         delivery_charge=res_charge,
+        food_delivery_charge=res_food_charge,
         distance_km=res_km,
         min_order_value=res_min,
+        food_min_order_value=res_food_min,
         is_active=res_active,
         kirana_enabled=res_kirana,
         parchi_enabled=res_parchi,
@@ -10455,6 +10554,10 @@ def get_or_create_delivery_settings(db: Session) -> models.DeliverySetting:
             is_free_delivery_enabled=True,
             charge_type="threshold",
             min_order_value=50.0,
+            food_free_delivery_threshold=299.0,
+            food_standard_delivery_fee=29.0,
+            food_min_order_value=99.0,
+            food_instant_delivery_enabled=True,
             direct_mandi_open=True,
             parchi_enabled=True,
             grocery_slots_enabled=True,
@@ -10467,20 +10570,27 @@ def get_or_create_delivery_settings(db: Session) -> models.DeliverySetting:
         db.refresh(setting)
     return setting
 
+def _num_or(val: Any, fallback: float) -> float:
+    return float(val) if val is not None else float(fallback)
+
 def _get_effective_delivery_settings_dict(db: Session) -> Dict[str, Any]:
     setting = get_or_create_delivery_settings(db)
     base_slots = grocery_slots_engine.normalize_grocery_slots(getattr(setting, "grocery_slots_json", None))
     base_dict = {
         "id": setting.id or 1,
-        "free_delivery_threshold": float(setting.free_delivery_threshold or 300.0),
-        "standard_delivery_fee": float(setting.standard_delivery_fee or 30.0),
+        "free_delivery_threshold": _num_or(setting.free_delivery_threshold, 300.0),
+        "standard_delivery_fee": _num_or(setting.standard_delivery_fee, 30.0),
         "is_free_delivery_enabled": bool(setting.is_free_delivery_enabled),
         "charge_type": str(setting.charge_type or "threshold"),
-        "min_order_value": float(setting.min_order_value or 50.0),
+        "min_order_value": _num_or(setting.min_order_value, 50.0),
+        "food_free_delivery_threshold": _num_or(getattr(setting, "food_free_delivery_threshold", None), 299.0),
+        "food_standard_delivery_fee": _num_or(getattr(setting, "food_standard_delivery_fee", None), 29.0),
+        "food_min_order_value": _num_or(getattr(setting, "food_min_order_value", None), 99.0),
+        "food_instant_delivery_enabled": _parse_bool_flag(getattr(setting, "food_instant_delivery_enabled", True), True),
         "description": setting.description,
-        "per_km_rate": float(getattr(setting, "per_km_rate", 10.0) or 10.0),
-        "base_km": float(getattr(setting, "base_km", 2.0) or 2.0),
-        "base_delivery_fee": float(getattr(setting, "base_delivery_fee", 20.0) or 20.0),
+        "per_km_rate": _num_or(getattr(setting, "per_km_rate", None), 10.0),
+        "base_km": _num_or(getattr(setting, "base_km", None), 2.0),
+        "base_delivery_fee": _num_or(getattr(setting, "base_delivery_fee", None), 20.0),
         "direct_mandi_open": _parse_bool_flag(getattr(setting, "direct_mandi_open", True), True),
         "parchi_enabled": _parse_bool_flag(getattr(setting, "parchi_enabled", True), True),
         "grocery_slots_enabled": _parse_bool_flag(getattr(setting, "grocery_slots_enabled", True), True),
@@ -10494,15 +10604,19 @@ def _get_effective_delivery_settings_dict(db: Session) -> Dict[str, Any]:
             m_slots = m_settings.get("grocery_slots") or m_settings.get("grocery_slots_json")
             base_dict.update({
                 "id": 1,
-                "free_delivery_threshold": float(m_settings.get("free_delivery_threshold", base_dict["free_delivery_threshold"])),
-                "standard_delivery_fee": float(m_settings.get("standard_delivery_fee", base_dict["standard_delivery_fee"])),
+                "free_delivery_threshold": _num_or(m_settings.get("free_delivery_threshold"), base_dict["free_delivery_threshold"]),
+                "standard_delivery_fee": _num_or(m_settings.get("standard_delivery_fee"), base_dict["standard_delivery_fee"]),
                 "is_free_delivery_enabled": _parse_bool_flag(m_settings.get("is_free_delivery_enabled", base_dict["is_free_delivery_enabled"]), True),
                 "charge_type": str(m_settings.get("charge_type", base_dict["charge_type"])),
-                "min_order_value": float(m_settings.get("min_order_value", base_dict["min_order_value"])),
+                "min_order_value": _num_or(m_settings.get("min_order_value"), base_dict["min_order_value"]),
+                "food_free_delivery_threshold": _num_or(m_settings.get("food_free_delivery_threshold"), base_dict["food_free_delivery_threshold"]),
+                "food_standard_delivery_fee": _num_or(m_settings.get("food_standard_delivery_fee"), base_dict["food_standard_delivery_fee"]),
+                "food_min_order_value": _num_or(m_settings.get("food_min_order_value"), base_dict["food_min_order_value"]),
+                "food_instant_delivery_enabled": _parse_bool_flag(m_settings.get("food_instant_delivery_enabled"), base_dict["food_instant_delivery_enabled"]),
                 "description": m_settings.get("description", base_dict["description"]),
-                "per_km_rate": float(m_settings.get("per_km_rate", base_dict["per_km_rate"])),
-                "base_km": float(m_settings.get("base_km", base_dict["base_km"])),
-                "base_delivery_fee": float(m_settings.get("base_delivery_fee", base_dict["base_delivery_fee"])),
+                "per_km_rate": _num_or(m_settings.get("per_km_rate"), base_dict["per_km_rate"]),
+                "base_km": _num_or(m_settings.get("base_km"), base_dict["base_km"]),
+                "base_delivery_fee": _num_or(m_settings.get("base_delivery_fee"), base_dict["base_delivery_fee"]),
                 "direct_mandi_open": _parse_bool_flag(m_settings.get("direct_mandi_open"), base_dict["direct_mandi_open"]),
                 "parchi_enabled": _parse_bool_flag(m_settings.get("parchi_enabled"), base_dict["parchi_enabled"]),
                 "grocery_slots_enabled": _parse_bool_flag(m_settings.get("grocery_slots_enabled"), base_dict["grocery_slots_enabled"]),
@@ -10527,6 +10641,10 @@ def _build_delivery_settings_response(eff: Dict[str, Any]) -> schemas.DeliverySe
         is_free_delivery_enabled=bool(eff.get("is_free_delivery_enabled", True)),
         charge_type=str(eff.get("charge_type", "threshold")),
         min_order_value=float(eff.get("min_order_value", 50.0)),
+        food_free_delivery_threshold=float(eff.get("food_free_delivery_threshold", 299.0)),
+        food_standard_delivery_fee=float(eff.get("food_standard_delivery_fee", 29.0)),
+        food_min_order_value=float(eff.get("food_min_order_value", 99.0)),
+        food_instant_delivery_enabled=_parse_bool_flag(eff.get("food_instant_delivery_enabled"), True),
         description=eff.get("description"),
         per_km_rate=float(eff.get("per_km_rate", 10.0)),
         base_km=float(eff.get("base_km", 2.0)),
@@ -10546,6 +10664,10 @@ def _sync_delivery_settings_dict_from_model(setting: models.DeliverySetting, eff
         "is_free_delivery_enabled": setting.is_free_delivery_enabled,
         "charge_type": setting.charge_type,
         "min_order_value": setting.min_order_value,
+        "food_free_delivery_threshold": _num_or(getattr(setting, "food_free_delivery_threshold", None), 299.0),
+        "food_standard_delivery_fee": _num_or(getattr(setting, "food_standard_delivery_fee", None), 29.0),
+        "food_min_order_value": _num_or(getattr(setting, "food_min_order_value", None), 99.0),
+        "food_instant_delivery_enabled": bool(getattr(setting, "food_instant_delivery_enabled", True)),
         "description": setting.description,
         "per_km_rate": getattr(setting, "per_km_rate", 10.0),
         "base_km": getattr(setting, "base_km", 2.0),
@@ -10557,6 +10679,26 @@ def _sync_delivery_settings_dict_from_model(setting: models.DeliverySetting, eff
         "grocery_slots": eff_slots,
         "updated_at": setting.updated_at.isoformat() if setting.updated_at else None,
     }
+
+def _copy_preserved_delivery_fields(setting: models.DeliverySetting, cur_eff: Dict[str, Any]) -> None:
+    """Copy base delivery + food + slot config from cur_eff onto ORM model without clobbering sibling fields."""
+    setting.free_delivery_threshold = cur_eff["free_delivery_threshold"]
+    setting.standard_delivery_fee = cur_eff["standard_delivery_fee"]
+    setting.is_free_delivery_enabled = cur_eff["is_free_delivery_enabled"]
+    setting.charge_type = cur_eff["charge_type"]
+    setting.min_order_value = cur_eff["min_order_value"]
+    setting.food_free_delivery_threshold = cur_eff["food_free_delivery_threshold"]
+    setting.food_standard_delivery_fee = cur_eff["food_standard_delivery_fee"]
+    setting.food_min_order_value = cur_eff["food_min_order_value"]
+    setting.food_instant_delivery_enabled = cur_eff["food_instant_delivery_enabled"]
+    setting.per_km_rate = cur_eff["per_km_rate"]
+    setting.base_km = cur_eff["base_km"]
+    setting.base_delivery_fee = cur_eff["base_delivery_fee"]
+    setting.direct_mandi_open = cur_eff["direct_mandi_open"]
+    setting.parchi_enabled = cur_eff["parchi_enabled"]
+    setting.grocery_slots_enabled = cur_eff["grocery_slots_enabled"]
+    setting.grocery_slots_allow_next_day = cur_eff["grocery_slots_allow_next_day"]
+    setting.grocery_slots_json = json.dumps(cur_eff["grocery_slots"])
 
 @app.get("/api/delivery-settings", response_model=schemas.DeliverySettingsResponse)
 def get_delivery_settings(response: Response, db: Session = Depends(get_db)):
@@ -10573,14 +10715,19 @@ def update_delivery_settings(
     db: Session = Depends(get_db),
     _admin: dict = Depends(require_admin)
 ):
-    """Update platform delivery fees, free delivery threshold, and charge modes (Admin Only)."""
+    """Update platform Grocery & Food delivery fees, free delivery thresholds, and charge modes (Admin Only)."""
     cur_eff = _get_effective_delivery_settings_dict(db)
     setting = get_or_create_delivery_settings(db)
+    _copy_preserved_delivery_fields(setting, cur_eff)
     setting.free_delivery_threshold = float(data.free_delivery_threshold)
     setting.standard_delivery_fee = float(data.standard_delivery_fee)
     setting.is_free_delivery_enabled = bool(data.is_free_delivery_enabled)
     setting.charge_type = str(data.charge_type or "threshold").lower()
     setting.min_order_value = float(data.min_order_value)
+    setting.food_free_delivery_threshold = float(data.food_free_delivery_threshold)
+    setting.food_standard_delivery_fee = float(data.food_standard_delivery_fee)
+    setting.food_min_order_value = float(data.food_min_order_value)
+    setting.food_instant_delivery_enabled = bool(data.food_instant_delivery_enabled)
     if data.description:
         setting.description = data.description
     if data.per_km_rate is not None:
@@ -10594,9 +10741,6 @@ def update_delivery_settings(
     eff_parchi = _parse_bool_flag(data.parchi_enabled, cur_eff["parchi_enabled"]) if data.parchi_enabled is not None else cur_eff["parchi_enabled"]
     setting.direct_mandi_open = eff_direct_mandi
     setting.parchi_enabled = eff_parchi
-    setting.grocery_slots_enabled = cur_eff["grocery_slots_enabled"]
-    setting.grocery_slots_allow_next_day = cur_eff["grocery_slots_allow_next_day"]
-    setting.grocery_slots_json = json.dumps(cur_eff["grocery_slots"])
 
     setting.updated_at = datetime.datetime.utcnow()
     db.commit()
@@ -10629,19 +10773,9 @@ def update_platform_toggles(
     else:
         new_parchi = cur_eff["parchi_enabled"]
 
-    setting.free_delivery_threshold = cur_eff["free_delivery_threshold"]
-    setting.standard_delivery_fee = cur_eff["standard_delivery_fee"]
-    setting.is_free_delivery_enabled = cur_eff["is_free_delivery_enabled"]
-    setting.charge_type = cur_eff["charge_type"]
-    setting.min_order_value = cur_eff["min_order_value"]
-    setting.per_km_rate = cur_eff["per_km_rate"]
-    setting.base_km = cur_eff["base_km"]
-    setting.base_delivery_fee = cur_eff["base_delivery_fee"]
+    _copy_preserved_delivery_fields(setting, cur_eff)
     setting.direct_mandi_open = new_direct
     setting.parchi_enabled = new_parchi
-    setting.grocery_slots_enabled = cur_eff["grocery_slots_enabled"]
-    setting.grocery_slots_allow_next_day = cur_eff["grocery_slots_allow_next_day"]
-    setting.grocery_slots_json = json.dumps(cur_eff["grocery_slots"])
     setting.updated_at = datetime.datetime.utcnow()
     db.commit()
     db.refresh(setting)
@@ -10701,16 +10835,7 @@ def update_grocery_slots_config(
 
     cur_eff = _get_effective_delivery_settings_dict(db)
     setting = get_or_create_delivery_settings(db)
-    setting.free_delivery_threshold = cur_eff["free_delivery_threshold"]
-    setting.standard_delivery_fee = cur_eff["standard_delivery_fee"]
-    setting.is_free_delivery_enabled = cur_eff["is_free_delivery_enabled"]
-    setting.charge_type = cur_eff["charge_type"]
-    setting.min_order_value = cur_eff["min_order_value"]
-    setting.per_km_rate = cur_eff["per_km_rate"]
-    setting.base_km = cur_eff["base_km"]
-    setting.base_delivery_fee = cur_eff["base_delivery_fee"]
-    setting.direct_mandi_open = cur_eff["direct_mandi_open"]
-    setting.parchi_enabled = cur_eff["parchi_enabled"]
+    _copy_preserved_delivery_fields(setting, cur_eff)
     setting.grocery_slots_enabled = bool(data.grocery_slots_enabled)
     setting.grocery_slots_allow_next_day = bool(data.grocery_slots_allow_next_day)
     setting.grocery_slots_json = json.dumps(clean_slots)
