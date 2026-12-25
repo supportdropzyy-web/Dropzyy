@@ -157,16 +157,16 @@ window.ensureChartJsLoaded = function() {
 
 window.ensureMenuCardDataLoaded = function() {
     return window.ensureScriptLoaded(
-        'menu_card_data.js?v=8.48',
+        'menu_card_data.js?v=8.49',
         function() { return Boolean(window.BANJOS_MENU_CARD_DATA); }
     );
 };
 
 window.ensureAdminToolsLoaded = function() {
     return window.ensureScriptLoaded(
-        'admin-tools.min.js?v=8.48',
+        'admin-tools.min.js?v=8.49',
         function() { return Boolean(window._adminToolsBundleLoaded); },
-        'admin-tools.js?v=8.48'
+        'admin-tools.js?v=8.49'
     );
 };
 
@@ -23448,7 +23448,7 @@ window._syncFrontWalletVisibilityAndBadges = function() {
     const pSumm = window._partnerWalletSummaryCache;
     const hasPartnerBal = Boolean(state && state.currentUser && pSumm && pSumm.has_partner_codes && Number(pSumm.total_balance_rupees || 0) > 0);
     const pub = window._walletPublicConfig;
-    const cfg = (summ && summ.config) || pub || { is_enabled: true, food_cashback_percent: 5, kirana_cashback_percent: 2, signup_bonus_coins: 100, signup_bonus_rupees: 10 };
+    const cfg = (summ && summ.config) || pub || { is_enabled: true, food_cashback_percent: 0, kirana_cashback_percent: 0, signup_bonus_coins: 0, signup_bonus_rupees: 0 };
     const enabled = cfg.is_enabled !== false;
     const hideAll = (isSup && !hasPartnerBal) || (!enabled && !hasPartnerBal);
 
@@ -23481,19 +23481,28 @@ document.addEventListener('DOMContentLoaded', () => {
 window._syncProfileWalletCard = function() {
     const card = document.getElementById('profileWalletSummaryCard');
     if (!card) return;
-    if (!state || !state.currentUser || state.currentUser.role === 'supplier') {
+    const summ = window._walletSummaryCache || { spendable_coins: 0, spendable_rupees: 0, pending_coins: 0 };
+    const cfg = (summ && summ.config) || window._walletPublicConfig;
+    const isEnabled = !cfg || cfg.is_enabled !== false;
+    if (!state || !state.currentUser || state.currentUser.role === 'supplier' || !isEnabled) {
         card.classList.add('hidden');
         return;
     }
     card.classList.remove('hidden');
-    const summ = window._walletSummaryCache || { spendable_coins: 0, spendable_rupees: 0, pending_coins: 0 };
     const balEl = document.getElementById('profileWalletBalText');
     const pendEl = document.getElementById('profileWalletPendingText');
     if (balEl) balEl.textContent = `${summ.spendable_coins || 0} Coins (₹${Number(summ.spendable_rupees || 0).toFixed(2)})`;
+    const hasCbRule = Boolean(
+        cfg && (_numValOr(cfg.food_cashback_percent, 0) > 0 || _numValOr(cfg.kirana_cashback_percent, 0) > 0)
+    );
     if (pendEl) {
-        pendEl.textContent = (summ.pending_coins || 0) > 0
-            ? `🕒 ${summ.pending_coins} Pending Coins unlock on COD delivery`
-            : 'Cashback unlocks automatically on COD delivery';
+        if ((summ.pending_coins || 0) > 0) {
+            pendEl.textContent = `🕒 ${summ.pending_coins} Pending Coins unlock on COD delivery`;
+        } else if (hasCbRule) {
+            pendEl.textContent = 'Cashback unlocks automatically on COD delivery';
+        } else {
+            pendEl.textContent = 'Redeem Gift & Promo Coins on eligible orders';
+        }
     }
 };
 
@@ -23501,7 +23510,7 @@ window._computeCartWalletState = function(subtotal, couponDiscountAmount) {
     const empty = {
         isEnabled: false, coinsPerRupee: 10, spendableCoins: 0,
         unlockedCoins: 0, unlockedRupees: 0, appliedCoins: 0, appliedRupees: 0,
-        lockedRewards: [], estEarnCoins: 0, blockedReason: ''
+        lockedRewards: [], estEarnCoins: 0, hasCashbackRule: false, blockedReason: ''
     };
     if (!state || !state.currentUser || state.currentUser.role === 'supplier' || !state.cart.length) {
         return empty;
@@ -23509,7 +23518,7 @@ window._computeCartWalletState = function(subtotal, couponDiscountAmount) {
     const summ = window._walletSummaryCache;
     if (!summ || !summ.config || !summ.config.is_enabled) return empty;
     const cfg = summ.config;
-    const cpr = Math.max(1, Number(cfg.coins_per_rupee || 10));
+    const cpr = Math.max(1, _numValOr(cfg.coins_per_rupee, 10));
     const hasCoupon = Boolean(state.appliedCoupon && couponDiscountAmount > 0);
 
     const exDeals = cfg.exclude_deal_items !== false;
@@ -23519,6 +23528,12 @@ window._computeCartWalletState = function(subtotal, couponDiscountAmount) {
     }, 0);
     const eligibleSub = exDeals && regularSubtotal > 0 ? regularSubtotal : subtotal;
 
+    const foodPctRaw = _numValOr(cfg.food_cashback_percent, 5);
+    const kirPctRaw = _numValOr(cfg.kirana_cashback_percent, 2);
+    const foodMaxRs = Math.max(0, _numValOr(cfg.food_max_rupees_per_order, 25));
+    const kirMaxRs = Math.max(0, _numValOr(cfg.kirana_max_rupees_per_order, 15));
+    const hasCashbackRule = Boolean((foodPctRaw > 0 && foodMaxRs > 0) || (kirPctRaw > 0 && kirMaxRs > 0));
+
     const spendable = Number(summ.spendable_coins || 0);
     if (hasCoupon && !cfg.allow_stacking_with_coupon) {
         return {
@@ -23526,13 +23541,14 @@ window._computeCartWalletState = function(subtotal, couponDiscountAmount) {
             isEnabled: true,
             coinsPerRupee: cpr,
             spendableCoins: spendable,
+            hasCashbackRule,
             blockedReason: 'Remove promo coupon first to use Coins (cannot stack).'
         };
     }
 
-    const globalMin = Number(cfg.min_order_value_redeem || 199);
-    const pctCap = Math.floor(eligibleSub * (Number(cfg.max_redeem_percent || 15) / 100.0) * cpr);
-    const rsCap = Math.round(Number(cfg.max_redeem_rupees_per_order || 30) * cpr);
+    const globalMin = _numValOr(cfg.min_order_value_redeem, 199);
+    const pctCap = Math.floor(eligibleSub * (_numValOr(cfg.max_redeem_percent, 15) / 100.0) * cpr);
+    const rsCap = Math.round(_numValOr(cfg.max_redeem_rupees_per_order, 30) * cpr);
     const regCap = Math.max(0, Math.min(pctCap, rsCap));
     let budgetLeft = Math.max(0, Math.floor(eligibleSub * cpr));
 
@@ -23592,9 +23608,9 @@ window._computeCartWalletState = function(subtotal, couponDiscountAmount) {
     const appliedCoins = useFlag ? unlockedCoins : 0;
     const appliedRupees = useFlag ? unlockedRupees : 0;
 
-    // Category-aware client earn preview (backend computes authoritatively)
-    const foodPct = Number(cfg.food_cashback_percent || 5) / 100.0;
-    const kirPct = Number(cfg.kirana_cashback_percent || 2) / 100.0;
+    // Category-aware client earn preview (mirrors server rules, preserves 0%)
+    const foodPct = Math.max(0, foodPctRaw) / 100.0;
+    const kirPct = Math.max(0, kirPctRaw) / 100.0;
     let foodSub = 0, kirSub = 0;
     const foodKws = ['biryani','pizza','burger','chinese','rolls','dessert','thali','paratha','breakfast','south indian','fast food','starter','beverage','snacks','curry','cake','bakery','food'];
     state.cart.forEach(it => {
@@ -23609,8 +23625,8 @@ window._computeCartWalletState = function(subtotal, couponDiscountAmount) {
     });
     const elTotal = foodSub + kirSub;
     const cashRatio = elTotal > 0 ? Math.max(0, (elTotal - couponDiscountAmount - appliedRupees) / elTotal) : 0;
-    const fEarnRs = Math.min(Number(cfg.food_max_rupees_per_order || 25), foodSub * cashRatio * foodPct);
-    const kEarnRs = Math.min(Number(cfg.kirana_max_rupees_per_order || 15), kirSub * cashRatio * kirPct);
+    const fEarnRs = Math.min(foodMaxRs, foodSub * cashRatio * foodPct);
+    const kEarnRs = Math.min(kirMaxRs, kirSub * cashRatio * kirPct);
     const estEarnCoins = Math.max(0, Math.round((fEarnRs + kEarnRs) * cpr));
 
     return {
@@ -23623,6 +23639,7 @@ window._computeCartWalletState = function(subtotal, couponDiscountAmount) {
         appliedRupees,
         lockedRewards,
         estEarnCoins,
+        hasCashbackRule,
         blockedReason: (spendable > 0 && unlockedCoins === 0 && lockedRewards.length)
             ? `Add ₹${Math.ceil(lockedRewards[0].shortfall)} more to unlock ₹${Math.round(lockedRewards[0].rupees)} (${lockedRewards[0].coins} Coins)!`
             : ''
@@ -23634,8 +23651,7 @@ window._renderCartAndCheckoutWalletWidget = function(wInfo) {
     const chkBox = document.getElementById('checkoutWalletBox');
     const shouldShow = Boolean(
         state && state.currentUser && state.currentUser.role !== 'supplier' &&
-        state.cart.length > 0 && wInfo && wInfo.isEnabled &&
-        (wInfo.spendableCoins > 0 || wInfo.estEarnCoins > 0)
+        state.cart.length > 0 && wInfo && wInfo.isEnabled
     );
     if (cartWidget) cartWidget.classList.toggle('hidden', !shouldShow);
     if (chkBox) chkBox.classList.toggle('hidden', !shouldShow || (wInfo.spendableCoins <= 0 && !wInfo.blockedReason));
@@ -23661,8 +23677,10 @@ window._renderCartAndCheckoutWalletWidget = function(wInfo) {
             hintEl.textContent = cb && cb.checked
                 ? `✓ Saving ₹${wInfo.appliedRupees} (${wInfo.appliedCoins} Coins) on COD bill!`
                 : `Eligible to save ₹${wInfo.unlockedRupees} (${wInfo.unlockedCoins} Coins) on this order`;
-        } else {
+        } else if (wInfo.hasCashbackRule) {
             hintEl.textContent = 'Earn Coins on delivered COD orders!';
+        } else {
+            hintEl.textContent = 'Dropzyy Wallet active • Redeem promo or gift Coins here';
         }
     }
     if (lockWrap && lockText && lockBar) {
@@ -23676,9 +23694,14 @@ window._renderCartAndCheckoutWalletWidget = function(wInfo) {
         }
     }
     if (earnEl) {
-        earnEl.textContent = wInfo.estEarnCoins > 0
-            ? `✨ Pending Cashback: +${wInfo.estEarnCoins} Coins (unlocks on COD delivery)`
-            : '';
+        if (wInfo.estEarnCoins > 0) {
+            const earnRs = (wInfo.estEarnCoins / Math.max(1, Number(wInfo.coinsPerRupee || 10))).toFixed(2);
+            earnEl.textContent = `✨ Pending Cashback: +${wInfo.estEarnCoins} Coins (≈ ₹${earnRs} • unlocks on COD delivery)`;
+            earnEl.classList.remove('hidden');
+        } else {
+            earnEl.textContent = '';
+            earnEl.classList.add('hidden');
+        }
     }
 
     // Mirror inside Checkout Modal
