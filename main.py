@@ -582,16 +582,9 @@ _PUBLIC_IMG_HEADERS = {"Cache-Control": "public, max-age=86400"}
 def _root_asset_path(filename: str) -> str:
     return os.path.join(_APP_ROOT_DIR, filename)
 
-_WEBSITE_MAINTENANCE_MODE = os.getenv("DROPZYY_MAINTENANCE_MODE", "true").strip().lower() in ("1", "true", "yes")
-
-
 # ROOT & STATIC FILE SERVING FOR DEPLOYMENT (e.g. Render)
 @app.get("/")
 def read_index():
-    if _WEBSITE_MAINTENANCE_MODE:
-        maint_path = _root_asset_path("maintenance.html")
-        if os.path.exists(maint_path):
-            return FileResponse(maint_path, media_type="text/html", headers=_NO_CACHE_HEADERS)
     index_path = _root_asset_path("index.html")
     if os.path.exists(index_path):
         return FileResponse(index_path, media_type="text/html", headers=_NO_CACHE_HEADERS)
